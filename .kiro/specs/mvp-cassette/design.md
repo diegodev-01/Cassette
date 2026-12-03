@@ -238,18 +238,35 @@ Covers FR-05 (Phase 4). The frontend owns the player and the share payload. The 
 ### Sharing
 
 - **`SharePayloadV1`.** The shape is `{v:1, format, a: track_id[], b?: track_id[], d: TapeDesign, c?: contact}`.
-  - Compress with LZ-String `compressToEncodedURIComponent` and place it in the URL fragment `#s=`.
-  - The hard cap is 1000 characters of encoded URL. Above it, generation is refused with the reason, and nothing is truncated.
-  - Parsing rejects fragments longer than 2000 characters, and validates `v`, `format`, the ID regex `^(sc|sp|dz|it|jm|au|ds)_[A-Za-z0-9]{1,64}$`, at most 100 IDs per side, and `parseTapeDesign`. A failure shows "This tape can't be opened." Parsing never throws.
+  - `encodeShareUrl` builds the payload (`b` is omitted when Side B is empty, and `d` goes through `serializeTapeDesign`), compresses it with LZ-String `compressToEncodedURIComponent`, and returns `${baseUrl}#s=${encoded}`.
+  - The hard cap is 1000 characters of the whole URL. Above it, generation is refused with `{ok: false, reason: "too_large", length}` and nothing is truncated. The UI says what to remove: the contact info, tracks, or label and dedication text. An invalid contact is refused with `reason: "invalid_contact"` and the failing field.
+  - `decodeSharePayload(hash)` returns `SharePayloadV1 | null` and never throws. It rejects an `s` value longer than 2000 characters before decompressing, and a decompressed text longer than 20000 characters before `JSON.parse`. It validates `v`, `format`, the ID regex `^(sc|sp|dz|it|jm|au|ds)_[A-Za-z0-9]{1,64}$`, at most 100 IDs per side, `parseTapeDesign`, and the contact. A track ID may appear once on the whole tape: a repeat inside a side or on both sides is rejected. The result is built field by field from own properties, so `__proto__` and `constructor` keys in the input have no effect. A failure shows "This tape can't be opened."
   - Side B explainability notes are not shared.
-- **Contact.** Contact data is optional. The UI warns that anyone who scans the code can read it.
-- **QR.** The phone camera opens the URL, so there is no in-app scanner.
+  - The recipient flow reads `#s=` at start and on `hashchange`, then removes the fragment with `history.replaceState` and never logs it. A valid payload shows a "Shared tape" card (J-Card title, format, counts) with "Open" and "Dismiss". "Open" asks for confirmation when there are unsaved changes, resolves the tracks through `POST /tracks/resolve` (cached metadata fills in tracks the backend does not return, and the rest become unavailable placeholders), and loads the format, design and tracks as a new tape with no `tapeId`. It is not saved until the user presses "Save tape".
+- **Contact.** Contact data is optional: `{fn ≤ 60, email? ≤ 100, tel? ≤ 30}` in code points. Each field goes through `sanitizeText`. A contact needs a name, and an email or phone must have a plausible shape (basic checks, not full RFC validation). A value over its limit is rejected, never cut. The recipient sees it as text only, and "Download contact (.vcf)" builds a vCard 4.0 Blob with RFC 6350 escaping of `\`, `,`, `;` and newlines and line folding at 75 octets (never inside a UTF-8 sequence). The sharer UI warns: "Anyone who scans this code or opens the link can read this contact info."
+- **Measured size.** All four tapes below are C-90 with 25 + 25 tracks, IDs of 9–10 random digits (`dz_3135556123` style, drawn digit by digit, so they compress about as badly as real ones), every design text at its maximum (40 + 24 + 140 code points), and a maximum contact (60 + 100 + 30). The base URL is `https://mixtape.example/` (24 characters).
+
+  | Variant | URL length | Fits in 1000 |
+  | --- | --- | --- |
+  | Multi-byte (CJK) text, maximum contact | 2153 | no |
+  | ASCII text, maximum contact | 1402 | no |
+  | Multi-byte text, no contact | 1636 | no |
+  | ASCII text, no contact | 1112 | no |
+
+  With the default design and no contact, up to 75 tracks split across both sides fit in 1000 characters. The realistic worst case is therefore refused: the design text and the contact, not the track IDs, take most of the space. The cap stays at 1000 (a product decision), so a full tape with long labels or a contact is refused with the explanation above. The test `payload.size.test.ts` prints these numbers.
+- **QR.**
+  - The share URL is rendered as an SVG (`qrcode.react`, error correction level M, 4-module quiet zone, no automatic level boost) only when encoding succeeded. When the payload is too large nothing is drawn, and the reason is shown instead.
+  - The SVG has the accessible name "QR code for this tape's share link", and "Download QR (SVG)" saves it as a standalone file.
+  - The phone camera opens the URL, so there is no in-app scanner.
 - **Web NFC.**
-  - It writes a URL record to an NFC tag from a user gesture.
-  - It is feature-detected with `"NDEFReader" in window && isSecureContext`, and the control is hidden when unsupported.
-  - The write is disabled when the URL exceeds the tag capacity.
+  - It writes a URL record to an NFC tag from a user gesture: `new NDEFReader().write({records: [{recordType: "url", data: url}]}, {signal})`, started inside the click handler.
+  - It is feature-detected with `"NDEFReader" in window && isSecureContext`, and the control is not rendered when unsupported.
+  - The write is disabled, with a reason, when the URL is longer than 868 UTF-8 bytes (NTAG216 usable capacity).
+  - While writing, the UI shows "Hold your phone near the tag…" and a Cancel button that aborts through the `AbortController` signal. Success shows "Tape written to the tag." `NotAllowedError`, `NotSupportedError`, `AbortError` and `NetworkError` (usually a tag that is too small, or a failed write) map to friendly messages. Any other error shows a generic message, and the raw error text is never shown.
   - Web NFC writes tags. It does not do phone-to-phone transfer.
 
 ## Open risks
 
+- The 1000-character share cap refuses the realistic worst-case tape (see "Measured size" in "Sharing"). A tape with long labels, a dedication and a contact has room for far fewer tracks than a bare tape. Raising the cap or shortening the payload (for example, omitting the default design fields) is a product decision.
+- Sharing, the QR code and Web NFC have only been tested with jsdom and a mocked `NDEFReader`. They need checks on real devices (phone camera, Safari and Chrome on Android, a real NFC tag).
 - The SoundCloud adapter has not been checked against the live API. If SoundCloud stream URLs need authenticated access, SoundCloud stays unusable, because the MVP has no backend audio proxy (see "Player and Sharing"). It stays disabled unless credentials are set.
