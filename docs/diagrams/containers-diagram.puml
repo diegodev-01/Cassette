@@ -10,7 +10,7 @@ actor "Receptor" as Recipient
 
 package "Dispositivo del Usuario (Cliente / PWA)" {
   [Frontend Web / PWA\n(React / Next.js + Tailwind,\nWeb Audio API, Framer Motion)] as PWA
-  database "Almacenamiento Local\n(IndexedDB + Cache Storage\n+ Payload LZ-String / .vcf)" as LocalDB
+  database "Almacenamiento Local\n(IndexedDB + Cache Storage\n+ copia local de cintas)" as LocalDB
   component "Hardware / APIs de Intercambio\n(Cámara QR + Web NFC API)" as ShareHW
 }
 
@@ -33,10 +33,11 @@ package "Servicios y Catálogos Externos" {
 Creator --> PWA : Crea Side A, genera Side B,\npersonaliza cinta y comparte
 Recipient --> PWA : Abre enlace / escanea QR / NFC,\ninserta cinta y reproduce
 
-PWA <--> LocalDB : Lee/guarda cintas offline\ny payloads comprimidos
-PWA <--> ShareHW : Lee/genera QR\ny transmite vía Web NFC
+PWA <--> LocalDB : Lee/guarda cintas offline\ny resuelve IDs de pistas localmente
+PWA <--> ShareHW : Lee/genera QR (LZ-String: IDs compactos\n+ config visual + .vcf opcional)\ny transmite vía Web NFC
 
-PWA --> API : HTTPS / JSON\n(CRUD cintas, /recommend-side-b)
+PWA --> API : HTTPS / JSON\n(CRUD cintas, GET /search,\n/recommend-side-b)
+PWA --> API : Resuelve IDs si no están en local\n(POST /tracks/resolve)
 API --> ML : Invoca perfil Side A,\ncálculo de similitud y BPM
 
 API <--> DB : Lee/escribe mixtapes\ny configuraciones visuales
@@ -46,4 +47,4 @@ ML --> S3 : Carga dataset base\ny features offline
 API --> ExtSources : Consultas en paralelo\n(timeout 1.5s - 2s,\ncon source_badge)
 API ..> SpotifyAPI : Consulta opcional si hay cuota\n(omisión silenciosa en error/429)
 
-@endumlI
+@enduml

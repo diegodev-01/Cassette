@@ -13,9 +13,16 @@ inclusion: always
 
 - Run queries in parallel with a short *timeout* of **1.5s to 2s** per source.
 - Source priority: SoundCloud (primary), Spotify (optional/quota + base dataset), Deezer and iTunes Search API, Jamendo and Audius, and local dataset (CSV/Parquet/JSON in S3).
-- On errors (`401`, `403`, `429`), *timeouts*, or missing valid stream/preview, skip the source silently without showing errors to the user or blocking the flow.
+- On errors (`401`, `403`, `429`) or *timeouts*, skip the source silently without showing errors to the user or blocking the flow.
+- Keep only playable tracks: the aggregator discards tracks whose `playback.type` is `external_only` and tracks without a valid stream/preview URL.
 - Always include `source_badge` (e.g., `via SoundCloud`, `via Deezer`, `via Dataset`) on every normalized track.
 
 ## Base Track Contract (`Track`)
 
 - Every track must normalize to `track_id`, `source`, `source_badge`, `title`, `artist`, `album_art_url`, `duration_sec`, `playback` (`type` and `url`), `tags`, and `audio_features` (`energy`, `valence`, `tempo`).
+- `audio_features` (`energy`, `valence`, `tempo`) may be `null` until the Phase 2 dataset supplies features. Phase 2 enrichment fills it from the dataset, and Side B logic must handle `null`.
+- `source` uses the display values `SoundCloud`, `Spotify`, `Deezer`, `iTunes`, `Jamendo`, `Audius`, `Dataset`. `source_badge` is `"via " + source`.
+- `playback.type` is serialized lowercase: `stream | preview | embed | external_only`. `external_only` exists in the model, but the aggregator discards those tracks.
+- `track_id` is globally unique, in the form `<prefix>_<native_id>` (for example `sc_9847123`, `dz_3135556`, `it_1234`), so it can be resolved through `POST /tracks/resolve`. The prefix is lowercase and comes from a fixed set: `sc` SoundCloud, `sp` Spotify, `dz` Deezer, `it` iTunes, `jm` Jamendo, `au` Audius, `ds` Dataset. Parsing splits on the first `_`.
+- `danceability` is a dataset-only feature and is not part of the `Track` contract.
+- Side B entries wrap a `Track` and add `explainability_note` (string), as required by FR-03. `explainability_note` is not part of the base `Track` contract.

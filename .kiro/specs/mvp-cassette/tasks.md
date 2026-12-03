@@ -2,15 +2,15 @@
 
 ## Phase 1: Foundations, Aggregator, and Side A
 
-- [ ] Set up the base project structure (PWA Frontend + FastAPI Backend).
-- [ ] Implement the normalized `Track` model and the parallel aggregator with a short *timeout* (1.5s–2s), silent error hiding, and `source_badge`.
-- [ ] Build the song search UI, per-side capacity tracking (C-60 / C-90), and *Drag & Drop* reordering on Side A.
+- [x] 1.1 (NFR-01, NFR-03) Set up the base project structure: FastAPI backend in `backend/` and a Vite + React + TypeScript + Tailwind CSS PWA frontend in `frontend/`. Include a web app manifest and Service Worker shell, plus environment-based configuration for source credentials (Spotify optional, S3 dataset). No secrets in code. Stack decision: Vite + React, one of the options allowed by `architecture.md`.
+- [x] 1.2 (FR-02, NFR-02, NFR-03) Implement the normalized `Track` model (architecture.md "Base Track Contract"; `audio_features` nullable until Phase 2) with a contract test, and the parallel aggregator behind `GET /search`. Use a per-source timeout from settings (1.5s–2s), and skip a source silently on 401/403/429, timeout, network or parse errors. Discard tracks that are `external_only` or lack a playable stream/preview URL. Set `source_badge` on every track, and deduplicate by source priority. Phase 1 adapters: Deezer, iTunes, Audius (keyless), plus SoundCloud and Jamendo, which are enabled only when credentials are configured. Spotify and the S3 dataset adapter are wired in Phase 2 task 2.1.
+- [ ] 1.3 (FR-01, FR-02) Build the song search UI over the aggregator, with each result showing its `source_badge`. Add tape-format selection (C-60 = 30 min/side, C-90 = 45 min/side) and a per-side capacity bar computed from the full `duration_sec`, not the preview length. Reject tracks that exceed the remaining side capacity. Add *Drag & Drop* reordering on Side A.
 
 ## Phase 2: ML Engine — Side B
 
-- [ ] Prepare the local audio features dataset (`tempo`, `energy`, `valence`, `danceability`, `tags`) and vector index (FAISS / ChromaDB).
-- [ ] Implement similarity/KNN strategies for *Same Vibe*, *Deep Cut Discovery*, and *Plot Twist*, along with BPM transition smoothing and explainability notes.
-- [ ] Expose the `POST /recommend-side-b` endpoint and connect it to multi-source resolution.
+- [ ] 2.1 (FR-02, FR-03) Prepare the local audio features dataset (`tempo`, `energy`, `valence`, `danceability`, `tags`) and vector index (FAISS / ChromaDB). Wire the Spotify and S3 dataset adapters into the aggregator, and enrich `audio_features` (nullable until this task) from the dataset.
+- [ ] 2.2 (FR-03) Implement similarity/KNN strategies for *Same Vibe*, *Deep Cut Discovery*, and *Plot Twist*, along with BPM transition smoothing and explainability notes.
+- [ ] 2.3 (FR-03) Expose the `POST /recommend-side-b` endpoint and connect it to multi-source resolution.
 
 ## Phase 3: Physical Cassette Customization
 
@@ -21,3 +21,19 @@
 
 - [ ] Implement the player with Web Audio API (mechanical clicks, optional *hiss*, visual equalizer), A/B flip animation, and spinning reels.
 - [ ] Add persistence with PostgreSQL/Supabase + IndexedDB and sharing via QR / LZ-String payload / Web NFC.
+- [ ] Implement `POST /tracks/resolve` (`{track_ids: string[]}` → `{tracks: Track[]}`, unresolvable IDs omitted silently) and the compact share payload: LZ-String of `track_id` values plus the visual config, not full track data. On load, resolve IDs from local IndexedDB first, then through the backend.
+
+## Change log
+
+- Phase 1 tasks now cite requirement IDs (FR/NFR). 1.1 adds the PWA manifest and Service Worker shell, plus env-based credentials (PLANNING.es.md "PWA y Offline-First"). 1.3 adds the `source_badge` display (PLANNING.es.md "Insignia de origen"), format selection, full-duration capacity, and the over-capacity rejection rule (class-diagram `TapeSide.canAddTrack`). 1.2 records two open decisions: nullable `audio_features` (the class diagram says 0..1, PLANNING and steering say required) and `external_only` handling.
+- Decisions D1–D7 and the 1.2 contract alignment were applied. 1.1 is checked: the skeleton was verified with backend pytest (12 passed), frontend `npm run build`, and Vitest. 1.2 is rewritten with the resolved decisions, and Phase 2 tasks are numbered 2.1–2.3.
+- D1: `audio_features` is nullable until Phase 2 dataset enrichment (steering, design.md, class-diagram note, PLANNING Track JSON). This resolves the first open decision in the 1.2 entry above.
+- D2: only playable tracks are kept. The aggregator discards `external_only` tracks and tracks without a valid stream/preview URL (steering, FR-02, design.md, class-diagram note, PLANNING Track JSON). This resolves the second open decision in the 1.2 entry above.
+- D3: *No Track Skipping* and *Tape Wear* are post-MVP backlog (flow-diagram and class-diagram `TapeDesign` marked post-MVP). PLANNING already lists them in the backlog.
+- D4: full retro-deck playback, animations, and flip stay in Phase 4. Phase 4 tasks are unchanged. PLANNING roadmap step 1 notes that Phase 1 only builds the tape builder.
+- D5: the share payload holds `track_id` values plus the visual config. The client resolves IDs from IndexedDB first, then through `POST /tracks/resolve` (FR-05, design.md, containers and flow diagrams, PLANNING "Compartir"/"Sharing"). The containers diagram no longer implies the `.vcf` is local-only. New Phase 4 task added.
+- D6: Side B is optional (FR-03, FR-05, acceptance criteria, design.md, PLANNING intro).
+- D7: sequence diagram queries `DS` and runs `EXT`, `SP`, and `DS` in a `par` block, and `max_minutes` is renamed `max_side_sec`. Fixed the `@enduml` typo in the containers diagram, added `via iTunes` to the badge list in PLANNING.es.md and PLANNING.md, and closed the Track JSON code fence in PLANNING.md.
+- 1.2 contract alignment: `source` display values and `source_badge = "via " + source`, lowercase `playback.type`, `track_id` as `<source_slug>:<native_id>` (superseded by the entry below), `danceability` dataset-only, `explainability_note` on the Side B entry (steering, design.md, class diagram). `GET /search` added to design.md with dedup by normalized (artist, title) and source priority.
+- track_id format aligned to PLANNING.es.md (`<prefix>_<native_id>`, e.g. `sc_9847123`); containers diagram lists GET /search.
+- 1.2 implemented: Track model, parallel aggregator (Deezer, iTunes, Audius; SoundCloud/Jamendo credential-gated), GET /search.

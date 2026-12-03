@@ -2,7 +2,7 @@
 
 ## 1. Purpose and Scope
 
-Define the functional and non-functional requirements for the Minimum Viable Product (**MVP**) of **Mixtape Resurrection**, enabling users to create digital tapes with a hand-curated **Side A**, a Machine Learning-generated **Side B**, customizable cassette aesthetics, tactile PWA playback, and sharing via QR, compressed URL, or Web NFC.
+Define the functional and non-functional requirements for the Minimum Viable Product (**MVP**) of **Mixtape Resurrection**, enabling users to create digital tapes with a hand-curated **Side A**, an optional Machine Learning-generated **Side B**, customizable cassette aesthetics, tactile PWA playback, and sharing via QR, compressed URL, or Web NFC.
 
 ## 2. Functional Requirements
 
@@ -15,11 +15,13 @@ Define the functional and non-functional requirements for the Minimum Viable Pro
 ### FR-02: Multi-Source Aggregator and Normalized Model (`Track`)
 
 - The system must query sources in parallel with a short *timeout* of **1.5s to 2s** per source (SoundCloud, Spotify when applicable/quota allows, Deezer, iTunes Search API, Jamendo, Audius, and local dataset in S3).
-- If a source fails (`401`, `403`, `429`), exceeds the *timeout*, or returns no valid playback, the system must skip it silently without showing blocking errors or slowing down the response.
+- If a source fails (`401`, `403`, `429`) or exceeds the *timeout*, the system must skip it silently without showing blocking errors or slowing down the response.
+- The aggregator keeps only playable tracks: it discards tracks whose `playback.type` is `external_only` and tracks without a valid stream or preview URL.
 - Each track must normalize to the `Track` model and include a visible `source_badge` (for example: `via SoundCloud`, `via Deezer`, `via Dataset`).
 
 ### FR-03: Side B Generation with Machine Learning
 
+- **Side B** is optional: a tape may contain only **Side A**.
 - Users must be able to generate **Side B** from **Side A** by choosing an intent: **Same Vibe**, **Deep Cut Discovery**, or **Plot Twist**.
 - The recommendation engine must extract the acoustic profile and tags from **Side A**, compute vector similarity/KNN against the base dataset, and order tracks by smoothing BPM transitions.
 - Each track on **Side B** must include a brief explainability note justifying its selection relative to **Side A**.
@@ -31,9 +33,10 @@ Define the functional and non-functional requirements for the Minimum Viable Pro
 
 ### FR-05: Retro-Tactile Player and Sharing
 
-- Recipients must see the animation of opening the case, pulling out the tape, and inserting it into the deck, with *Play*, *Pause*, *Rewind*, *Fast Forward*, and *Flip Side (A/B)* controls.
+- Recipients must see the animation of opening the case, pulling out the tape, and inserting it into the deck, with *Play*, *Pause*, *Rewind*, *Fast Forward*, and *Flip Side (A/B)* controls (flip applies when Side B is present).
 - The player must integrate the Web Audio API (mechanical clicks, optional analog *hiss*, and visual equalizer) and synchronized reel-spinning animations.
 - Tapes must be shareable via link, QR code (including optional LZ-String compressed payload and `.vcf` contact data when applicable), or **Web NFC** exchange on supported devices.
+- The LZ-String payload holds compact track references (`track_id` values) plus the visual config (theme or design), not full track data. On load, the client first resolves the IDs from local IndexedDB. If that fails, it calls the backend lookup endpoint (`POST /tracks/resolve`). IDs that cannot be resolved are omitted silently.
 
 ## 3. Non-Functional Requirements
 
@@ -53,4 +56,4 @@ Define the functional and non-functional requirements for the Minimum Viable Pro
 
 - A user creates a **Side A** within the selected tape format's minute limit and reorders its tracks.
 - Clicking *"Generate Magic Side B"* with a selected intent returns a track list with `source_badge`, smoothed transitions, and an explainability note.
-- The user customizes the shell, labels, and dedication, generates the link/QR/NFC share payload, and the recipient loads and plays both sides in the retro player.
+- The user customizes the shell, labels, and dedication, generates the link/QR/NFC share payload, and the recipient loads and plays Side A and Side B (when present) in the retro player.

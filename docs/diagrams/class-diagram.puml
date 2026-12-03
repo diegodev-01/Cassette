@@ -26,6 +26,13 @@ enum PlaybackType {
     EXTERNAL_ONLY
 }
 
+note right of PlaybackType
+  Se serializa en minúsculas:
+  stream | preview | embed | external_only.
+  EXTERNAL_ONLY existe en el modelo,
+  pero el agregador descarta esas pistas.
+end note
+
 enum SourceName {
     SOUNDCLOUD
     SPOTIFY
@@ -36,12 +43,25 @@ enum SourceName {
     DATASET
 }
 
+note right of SourceName
+  Al serializar, las constantes se mapean a:
+  SoundCloud, Spotify, Deezer, iTunes,
+  Jamendo, Audius, Dataset.
+  source_badge = "via " + source.
+end note
+
 class AudioFeatures {
     +float energy
     +float valence
     +float tempo
     +float danceability
 }
+
+note right of AudioFeatures
+  danceability es solo del dataset
+  y no forma parte del contrato Track
+  (Track expone energy, valence, tempo).
+end note
 
 class PlaybackInfo {
     +PlaybackType type
@@ -59,6 +79,19 @@ class Track {
     +PlaybackInfo playback
     +string[] tags
     +AudioFeatures audio_features
+}
+
+note right of Track
+  track_id es único global:
+  <prefix>_<native_id>, prefijo en minúsculas:
+  sc, sp, dz, it, jm, au, ds
+  (ej. dz_3135556). Se separa en el primer "_".
+  explainability_note NO pertenece a Track
+  (ver SideBEntry).
+end note
+
+class SideBEntry {
+    +Track track
     +string explainability_note
 }
 
@@ -70,6 +103,11 @@ class TapeDesign {
     +boolean no_track_skipping
     +float tape_wear_level
 }
+
+note right of TapeDesign
+  no_track_skipping y tape_wear_level
+  son post-MVP (backlog).
+end note
 
 class TapeSide {
     +SideLabel label
@@ -90,6 +128,13 @@ class Mixtape {
     +string toCompactPayload()
 }
 
+note right of Mixtape
+  El payload compacto (LZ-String) contiene
+  track_id + config visual, no datos completos de Track.
+  El receptor resuelve IDs: IndexedDB local y luego
+  POST /tracks/resolve.
+end note
+
 interface MusicSourceAdapter {
     +SourceName source_name
     +int timeout_ms
@@ -103,13 +148,19 @@ class ParallelAggregator {
     +Track? resolveFirstPlayable(string title, string artist)
 }
 
+note right of ParallelAggregator
+  Descarta pistas external_only y sin stream/preview válido.
+  Deduplica por (artist, title) normalizado
+  conservando la fuente de mayor prioridad.
+end note
+
 interface SideBStrategy {
     +Track[] recommend(Track[] side_a, int target_count)
 }
 
 class SideBRecommender {
     -SideBStrategy strategy
-    +Track[] generateSideB(Track[] side_a, SideBIntent intent)
+    +SideBEntry[] generateSideB(Track[] side_a, SideBIntent intent)
     +Track[] smoothBpmTransitions(Track[] tracks)
 }
 
@@ -124,9 +175,15 @@ Mixtape "1" *-- "1" TapeDesign
 TapeSide "1" o-- "*" Track
 Track "1" *-- "1" PlaybackInfo
 Track "1" *-- "0..1" AudioFeatures
+note on link
+  audio_features es null hasta el
+  enriquecimiento con el dataset (Fase 2).
+end note
 ParallelAggregator "1" o-- "*" MusicSourceAdapter
 SideBRecommender "1" --> "1" SideBStrategy
-SideBRecommender ..> Track : recomienda
+SideBEntry "1" *-- "1" Track : envuelve
+TapeSide "1" o-- "*" SideBEntry : solo Side B
+SideBRecommender ..> SideBEntry : recomienda
 ParallelAggregator ..> Track : normaliza
 ShareService ..> Mixtape : serializa
 @enduml

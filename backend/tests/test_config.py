@@ -1,0 +1,41 @@
+import pytest
+from pydantic import SecretStr, ValidationError
+
+from app.config import Settings
+
+
+def make(**kwargs) -> Settings:
+    # Ignore any local .env so tests are deterministic.
+    return Settings(_env_file=None, **kwargs)
+
+
+def test_defaults():
+    s = make()
+    assert s.source_timeout_sec == 1.75
+    assert s.spotify_client_id is None
+    assert s.dataset_s3_bucket is None
+
+
+@pytest.mark.parametrize("value", [1.5, 1.75, 2.0])
+def test_timeout_within_range_accepted(value):
+    assert make(source_timeout_sec=value).source_timeout_sec == value
+
+
+@pytest.mark.parametrize("value", [0.5, 1.49, 2.01, 5])
+def test_timeout_outside_range_rejected(value):
+    with pytest.raises(ValidationError):
+        make(source_timeout_sec=value)
+
+
+def test_timeout_from_env_outside_range_rejected(monkeypatch):
+    monkeypatch.setenv("SOURCE_TIMEOUT_SEC", "3")
+    with pytest.raises(ValidationError):
+        make()
+
+
+def test_secrets_are_secretstr_and_masked(monkeypatch):
+    monkeypatch.setenv("SPOTIFY_CLIENT_SECRET", "s3cret")
+    s = make()
+    assert isinstance(s.spotify_client_secret, SecretStr)
+    assert "s3cret" not in repr(s)
+    assert s.spotify_client_secret.get_secret_value() == "s3cret"

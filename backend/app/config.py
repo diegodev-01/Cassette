@@ -1,0 +1,38 @@
+from functools import lru_cache
+
+from pydantic import Field, SecretStr
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+class Settings(BaseSettings):
+    """Environment-based configuration. All source credentials are optional."""
+
+    model_config = SettingsConfigDict(
+        env_file=".env",
+        env_file_encoding="utf-8",
+        extra="ignore",
+        # Empty values (as in .env.example) fall back to defaults.
+        env_ignore_empty=True,
+    )
+
+    # Per-source timeout; steering requires 1.5s to 2s.
+    source_timeout_sec: float = Field(default=1.75, ge=1.5, le=2.0)
+
+    # Allowed CORS origins (frontend dev origin by default). JSON list in env.
+    cors_origins: list[str] = ["http://localhost:5173"]
+
+    spotify_client_id: SecretStr | None = None
+    spotify_client_secret: SecretStr | None = None
+    soundcloud_client_id: SecretStr | None = None
+    jamendo_client_id: SecretStr | None = None
+
+    # Audius is keyless but asks API consumers to identify themselves.
+    audius_app_name: str = "mixtape-resurrection"
+
+    dataset_s3_bucket: str | None = None
+    dataset_s3_key: str | None = None
+
+
+@lru_cache
+def get_settings() -> Settings:
+    return Settings()

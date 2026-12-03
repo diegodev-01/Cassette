@@ -5,7 +5,7 @@
 # 📼 PLANNING.md — Proyecto: *Mixtape Resurrection* (Nombre clave)
 
 **Concepto:** *Tu Lado A, nuestro Lado B.*
-**Resurrección (IrDA → QR/NFC):** Revive el intercambio directo, privado y sin fricciones de la era infrarroja (IrDA) combinado con la cultura física de regalar mixtapes. Cada cinta digital contiene un **Lado A** curado a mano, un **Lado B** descubierto mediante Machine Learning y una tarjeta de contacto `.vcf` local incrustada en el mismo código QR.
+**Resurrección (IrDA → QR/NFC):** Revive el intercambio directo, privado y sin fricciones de la era infrarroja (IrDA) combinado con la cultura física de regalar mixtapes. Cada cinta digital contiene un **Lado A** curado a mano, un **Lado B** descubierto mediante Machine Learning y una tarjeta de contacto `.vcf` local incrustada en el mismo código QR. El Lado B es opcional: una cinta puede contener solo el Lado A.
 
 ## 1. Resumen y Concepto ("Resurrección")
 
@@ -33,7 +33,7 @@ Para maximizar la disponibilidad del catálogo sin depender de restricciones o c
 
 - **Consultas en paralelo con timeout corto (1.5s–2s):** Todas las fuentes activas se consultan de forma simultánea.
 - **Ocultamiento automático de errores:** Si una fuente devuelve un error (`401`, `403`, `429`), agota el tiempo de espera o carece de un enlace/stream de audio válido (por ejemplo, restricciones de Spotify), se omite silenciosamente sin mostrar errores al usuario ni ralentizar la respuesta.
-- **Insignia de origen visible (`source_badge`):** Cada pista en el tracklist del Lado A y del Lado B muestra una etiqueta clara con su procedencia real (`via SoundCloud`, `via Spotify`, `via Audius`, `via Deezer`, `via Jamendo`, `via Dataset`), aportando transparencia y sensación de compilación artesanal.
+- **Insignia de origen visible (`source_badge`):** Cada pista en el tracklist del Lado A y del Lado B muestra una etiqueta clara con su procedencia real (`via SoundCloud`, `via Spotify`, `via Audius`, `via Deezer`, `via iTunes`, `via Jamendo`, `via Dataset`), aportando transparencia y sensación de compilación artesanal.
 
 ---
 
@@ -57,7 +57,7 @@ Para maximizar la disponibilidad del catálogo sin depender de restricciones o c
 
 ### Compartir e Intercambio (Inspiración IrDA / Tangibilidad)
 
-- **QR dinámico / Payload compacto:** Generación de QR de alta densidad (`qrcode.react`) apuntando a `tuapp.com/tape/{id}` o codificando una versión ligera del mixtape (IDs de pistas + tema visual) directamente en la URL mediante compresión LZ-String (¡funciona incluso sin base de datos!).
+- **QR dinámico / Payload compacto:** Generación de QR de alta densidad (`qrcode.react`) apuntando a `tuapp.com/tape/{id}` o codificando una versión ligera del mixtape (IDs de pistas + tema visual) directamente en la URL mediante compresión LZ-String (¡funciona incluso sin base de datos!). Al cargar, el cliente resuelve primero los IDs desde IndexedDB local y, si no puede, los consulta al backend (`POST /tracks/resolve`).
 - **Web NFC API:** En dispositivos Android compatibles (Chrome), permitir que dos teléfonos se toquen para "pasar el casete" físicamente.
 
 ### Modelo de Pista Normalizado (`Track`)
@@ -85,6 +85,8 @@ Todas las fuentes se mapean a una estructura común antes de llegar al frontend 
   }
 }
 ```
+
+`audio_features` puede ser `null` hasta que se enriquezca desde el dataset. `external_only` existe en el modelo, pero el agregador descarta esas pistas.
 
 ### Flujo del Motor de Recomendación — Lado B (Con paso de enriquecimiento)
 
@@ -130,7 +132,7 @@ Todas las fuentes se mapean a una estructura común antes de llegar al frontend 
 
 ## 5. Roadmap de Desarrollo (4 Pasos)
 
-- **1: Fundamentos y Audio.** Configuración del proyecto, integración con la API de Deezer/iTunes, reproductor básico con Web Audio API y diseño visual animado del casete en CSS/SVG.
+- **1: Fundamentos y Audio.** Configuración del proyecto, integración con la API de Deezer/iTunes, reproductor básico con Web Audio API y diseño visual animado del casete en CSS/SVG. *Nota:* la reproducción completa con deck retro, las animaciones y el volteo se entregan en la Fase 4 del MVP (ver sección 4); la Fase 1 solo construye el creador de cintas (búsqueda, capacidad, reordenamiento).
 - **2: Motor de ML (Lado B).** Limpieza del dataset musical, script en Python (Scikit-Learn / FAISS) para similitud vectorial y exposición del endpoint `/recommend-side-b`.
 - **3: Estudio de Personalización.** Editor de etiquetas, selección de carcasa, límites de minutos por cinta y persistencia de datos.
 - **4: Compartir, NFC/QR y Pulido.** URLs comprimidas + implementación de QR, soporte experimental de Web NFC, efectos de sonido mecánicos y despliegue en producción.

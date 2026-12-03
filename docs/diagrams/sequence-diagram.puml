@@ -11,7 +11,7 @@ participant "Fuentes Externas\n(SoundCloud, Deezer,\niTunes, Audius, Jamendo)" a
 participant "Spotify API\n(Opcional/Cuota)" as SP
 
 Usuario -> FE: Pulsa "Generar Lado B Mágico"\n(elige Side A + Intención)
-FE -> API: POST /recommend-side-b\n{side_a_tracks, intent, max_minutes}
+FE -> API: POST /recommend-side-b\n{side_a_tracks, intent, max_side_sec}
 
 API -> ML: Extraer perfil Side A\n(tags, género, tempo, energy, valence)
 ML -> DS: Consultar features base y vectores
@@ -19,18 +19,25 @@ DS --> ML: Vectores y metadatos locales
 ML -> ML: Calcular similitud / KNN\n+ ordenar transiciones BPM
 ML --> API: Lista de candidatos Side B
 
-loop Para cada candidato (en paralelo, timeout 1.5s - 2s)
-    API -> EXT: Buscar pista y stream/preview
-    EXT --> API: Metadatos + URL reproducible / Timeout / Error
-
-    opt Si cuota activa y habilitado
-        API -> SP: Consultar pista/features
-        SP --> API: Respuesta o 401/403/429
+loop Para cada candidato
+    par Fuentes externas
+        API -> EXT: Buscar pista y stream/preview
+        EXT --> API: Metadatos + URL reproducible / Timeout / Error
+    else Spotify
+        opt Si cuota activa y habilitado
+            API -> SP: Consultar pista/features
+            SP --> API: Respuesta o 401/403/429
+        end
+    else Dataset local
+        API -> DS: Buscar pista en dataset local
+        DS --> API: Metadatos / sin coincidencia
     end
+
+    note over API, SP: timeout 1.5–2s por fuente; 401/403/429/timeout/sin stream → se omite en silencio
 
     alt Existe versión reproducible válida
         API -> API: Mapear a modelo Track\n+ asignar source_badge
-    else Error, timeout o sin audio válido
+    else Error, timeout, external_only o sin audio válido
         API -> API: Omitir silenciosamente\n(graceful degradation)
     end
 end

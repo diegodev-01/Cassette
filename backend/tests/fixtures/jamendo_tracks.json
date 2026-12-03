@@ -1,0 +1,24 @@
+{
+  "headers": {"status": "success", "code": 0, "error_message": "", "warnings": "", "results_count": 2},
+  "results": [
+    {
+      "id": "1532190",
+      "name": "Sunrise Over Waves",
+      "duration": 187,
+      "artist_id": "5",
+      "artist_name": "Wave Rider",
+      "album_name": "Tides",
+      "image": "https://usercontent.jamendo.com/?type=album&id=100&width=300",
+      "audio": "https://prod-1.storage.jamendo.com/?trackid=1532190&format=mp32&from=app-xyz",
+      "audiodownload_allowed": true,
+      "musicinfo": {"tags": {"genres": ["electronic", "ambient"], "instruments": [], "vartags": ["chill"]}}
+    },
+    {
+      "id": "2",
+      "name": "Missing audio",
+      "duration": 90,
+      "artist_name": "Nobody",
+      "audio": ""
+    }
+  ]
+}

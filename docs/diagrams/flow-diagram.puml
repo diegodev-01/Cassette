@@ -12,7 +12,7 @@ else (No)
     :Mantiene cinta solo con Side A\no edición manual;
 endif
 
-:Personaliza carcasa, J-Card,\ndedicatoria y reglas opcionales\n(ej. No Track Skipping, Tape Wear);
+:Personaliza carcasa, J-Card,\ndedicatoria y reglas opcionales\n(post-MVP: No Track Skipping, Tape Wear);
 
 fork
     :Guarda en Backend (PostgreSQL/Supabase)\ny genera URL corta / QR dinámico;
@@ -24,8 +24,12 @@ end fork
 
 :Receptor escanea QR / acerca NFC / abre enlace;
 
-if (¿Payload completo en URL o caché local?) then (Sí)
-    :Carga cinta directamente\n(soporte offline-first);
+if (¿Payload compacto: IDs + config visual\nen URL o caché local?) then (Sí)
+    :Resuelve IDs de pistas en IndexedDB local;
+    if (¿Algún ID sin resolver en local?) then (Sí)
+        :Consulta Backend: POST /tracks/resolve\n(IDs irresolubles se omiten en silencio);
+    endif
+    :Carga cinta (soporte offline-first);
 else (No)
     :Consulta Backend por ID de cinta;
 endif
@@ -34,12 +38,14 @@ endif
 
 repeat
     :Reproduce pista actual (Web Audio API);
-    if (¿Tape Wear activo?) then (Sí)
+    if (¿Tape Wear activo? [post-MVP]) then (Sí)
         :Incrementa sutilmente hiss\ny marca de desgaste de cinta;
+        note right: post-MVP (backlog)
     endif
     if (¿Usuario intenta saltar pista?) then (Sí)
-        if (¿No Track Skipping activo?) then (Sí)
+        if (¿No Track Skipping activo? [post-MVP]) then (Sí)
             :Bloquea salto directo;\nexige mantener Fast Forward (>>);
+            note right: post-MVP (backlog)
         else (No)
             :Avanza a siguiente pista;
         endif
