@@ -2,12 +2,20 @@ import { useCallback, useEffect, useRef, useState, type Dispatch } from "react";
 import { resolveTracks } from "../api/resolve";
 import { DEFAULT_TAPE_DESIGN, type TapeDesign } from "../domain/design";
 import type { Mixtape } from "../domain/mixtape";
-import { isPlaceholder, placeholderTrack, trackFromMeta } from "../domain/trackMeta";
+import { isPlaceholder, isPlayable, placeholderTrack, trackFromMeta } from "../domain/trackMeta";
 import { buildMixtape } from "../state/buildMixtape";
 import type { DesignAction } from "../state/designReducer";
 import { initialTapeState, type TapeAction, type TapeState } from "../state/tapeReducer";
 import { mixtapeSignature, stateSignature } from "../state/tapeSignature";
-import { InvalidTapeError, deleteTape, listTapes, loadTape, saveTape } from "../storage/tapes";
+import type { SharePayloadV1 } from "../share/payload";
+import {
+  InvalidTapeError,
+  deleteTape,
+  listTapes,
+  loadTape,
+  loadTrackMetas,
+  saveTape,
+} from "../storage/tapes";
 import type { Track } from "../types/track";
 
 interface UseTapeLibraryOptions {
@@ -32,10 +40,20 @@ export interface TapeLibrary {
   startNew: () => void;
   save: () => Promise<void>;
   load: (id: string) => Promise<void>;
+  /**
+   * Puts a shared tape on screen as a new, unsaved tape (it has no `tapeId`, so "Save tape"
+   * creates a record). Resolves its tracks, and tracks that cannot be resolved stay as
+   * unavailable placeholders. `true` when the tape is on screen.
+   */
+  openShared: (payload: SharePayloadV1) => Promise<boolean>;
   remove: (id: string) => Promise<void>;
 }
 
 const BLANK_SIGNATURE = stateSignature(initialTapeState, DEFAULT_TAPE_DESIGN);
+
+function isPlayableTrack(track: Track | undefined): boolean {
+  return track !== undefined && isPlayable(track);
+}
 
 function isOnline(): boolean {
   return typeof navigator === "undefined" || navigator.onLine !== false;
@@ -163,6 +181,70 @@ export function useTapeLibrary({
     [dispatch, designDispatch],
   );
 
+  const openShared = useCallback(
+    async (payload: SharePayloadV1): Promise<boolean> => {
+      loadController.current?.abort();
+      const controller = new AbortController();
+      loadController.current = controller;
+      setStatus("Opening the shared tape…");
+
+      const ids = [...payload.a, ...(payload.b ?? [])];
+      const online = isOnline();
+      try {
+        const found = new Map<string, Track>();
+        if (online) {
+          for (const track of await resolveTracks(ids, { signal: controller.signal })) {
+            found.set(track.track_id, track);
+          }
+        }
+        if (controller.signal.aborted) return false;
+
+        // Tracks the backend did not return: use cached metadata when this device has it.
+        const missing = ids.filter((id) => !found.has(id));
+        if (missing.length > 0) {
+          try {
+            for (const meta of await loadTrackMetas(missing)) {
+              found.set(meta.track_id, trackFromMeta(meta));
+            }
+          } catch {
+            // No saved metadata on this device: those tracks become placeholders.
+          }
+        }
+        if (controller.signal.aborted) return false;
+
+        const lookup = (trackId: string): Track => found.get(trackId) ?? placeholderTrack(trackId);
+        dispatch({
+          type: "loadTape",
+          tapeId: null,
+          format: payload.format,
+          sideA: payload.a.map(lookup),
+          // Side B notes are not shared.
+          sideB: (payload.b ?? []).map((trackId) => ({ track: lookup(trackId), explainability_note: "" })),
+        });
+        designDispatch({ type: "load", design: payload.d });
+        // The shared tape is not saved, so it counts as unsaved changes until the user saves it.
+        setBaseline(BLANK_SIGNATURE);
+
+        const unavailable = ids.filter((id) => !isPlayableTrack(found.get(id))).length;
+        if (!online) {
+          setStatus("You're offline. The shared tape is opened without audio. Save tape keeps it on this device.");
+        } else if (unavailable > 0) {
+          setStatus(
+            `Shared tape opened. ${unavailable} ${unavailable === 1 ? "track" : "tracks"} couldn't be loaded and ${unavailable === 1 ? "is" : "are"} marked unavailable. Save tape keeps it on this device.`,
+          );
+        } else {
+          setStatus("Shared tape opened. Save tape keeps it on this device.");
+        }
+        return true;
+      } catch {
+        if (controller.signal.aborted) return false;
+        setStatus("That tape can't be opened.");
+        return false;
+      }
+    },
+    [dispatch, designDispatch],
+  );
+
   const remove = useCallback(
     async (id: string) => {
       try {
@@ -188,5 +270,17 @@ export function useTapeLibrary({
     setStatus("Started a new tape.");
   }, [dispatch, designDispatch]);
 
-  return { tapes, skipped, status, storageUnavailable, saving, dirty, startNew, save, load, remove };
+  return {
+    tapes,
+    skipped,
+    status,
+    storageUnavailable,
+    saving,
+    dirty,
+    startNew,
+    save,
+    load,
+    openShared,
+    remove,
+  };
 }

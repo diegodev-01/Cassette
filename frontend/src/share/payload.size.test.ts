@@ -1,0 +1,154 @@
+import { describe, expect, it } from "vitest";
+import { DEFAULT_TAPE_DESIGN, DESIGN_LIMITS, codePointLength, type TapeDesign } from "../domain/design";
+import { CONTACT_LIMITS } from "./contact";
+import { MAX_SHARE_URL_LENGTH, decodeSharePayload, encodeShareUrl, type ShareableTape } from "./payload";
+
+/**
+ * Measures the URL of a worst-case tape against the 1000-character cap (design.md "Sharing").
+ * The numbers are printed so they can be recorded. The test fails only when the encoding is
+ * wrong, not when the cap is exceeded: a tape that does not fit is refused, and the cap is a
+ * product decision.
+ */
+
+const BASE = "https://mixtape.example/";
+
+/** A small deterministic generator, so the measurement is the same on every run. */
+function lcg(seed: number): () => number {
+  let state = seed;
+  return () => {
+    state = (Math.imul(state, 1664525) + 1013904223) >>> 0;
+    return state;
+  };
+}
+
+/** Distinct CJK characters (3 UTF-8 octets each), like text typed by someone who writes them. */
+function cjk(count: number, next: () => number): string {
+  return Array.from({ length: count }, () => String.fromCodePoint(0x4e00 + (next() % 0x51a5))).join("");
+}
+
+const ALPHANUM = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789";
+function ascii(count: number, next: () => number): string {
+  return Array.from({ length: count }, () => ALPHANUM[next() % ALPHANUM.length]).join("");
+}
+
+/**
+ * 9–10 digit native ids, like Deezer's `dz_3135556123`. Every digit is drawn independently, so
+ * the ids compress no better than real ones would (real ids share prefixes, a little better).
+ */
+function realisticIds(count: number, next: () => number): string[] {
+  const digit = () => (next() >>> 16) % 10;
+  const seen = new Set<string>();
+  while (seen.size < count) {
+    const length = 9 + ((next() >>> 16) % 2);
+    const digits = [1 + ((next() >>> 16) % 9), ...Array.from({ length: length - 1 }, digit)];
+    seen.add(`dz_${digits.join("")}`);
+  }
+  return [...seen];
+}
+
+type TextKind = "multibyte" | "ascii";
+
+function worstCase(kind: TextKind, withContact: boolean) {
+  const next = lcg(2024);
+  const text = (count: number) => (kind === "multibyte" ? cjk(count, next) : ascii(count, next));
+  const ids = realisticIds(50, next);
+
+  const design: TapeDesign = {
+    ...DEFAULT_TAPE_DESIGN,
+    shell: "neon",
+    j_card: { title: text(DESIGN_LIMITS.jCardTitle), typography: "typewriter", ink: "green" },
+    center_sticker: { text: text(DESIGN_LIMITS.stickerText), typography: "pencil", ink: "red" },
+    // 4 lines and 140 code points in all, so 3 are line breaks.
+    dedication: [text(34), text(34), text(34), text(35)].join("\n"),
+  };
+  expect(codePointLength(design.dedication)).toBe(DESIGN_LIMITS.dedication);
+
+  const tape: ShareableTape = {
+    format: "C-90",
+    side_a: ids.slice(0, 25).map((track_id) => ({ track_id })),
+    side_b: ids.slice(25).map((track_id) => ({ track_id, explainability_note: "" })),
+    design,
+  };
+
+  const email = `${ascii(CONTACT_LIMITS.email - "@mail.example".length, next)}@mail.example`;
+  const contact = withContact
+    ? { fn: text(CONTACT_LIMITS.fn), email, tel: `+${"1234567890".repeat(3)}`.slice(0, CONTACT_LIMITS.tel) }
+    : undefined;
+  if (contact) {
+    expect(codePointLength(contact.fn)).toBe(CONTACT_LIMITS.fn);
+    expect(contact.email).toHaveLength(CONTACT_LIMITS.email);
+    expect(contact.tel).toHaveLength(CONTACT_LIMITS.tel);
+  }
+  return { tape, contact };
+}
+
+function measure(label: string, kind: TextKind, withContact: boolean): number {
+  const { tape, contact } = worstCase(kind, withContact);
+  const result = encodeShareUrl(tape, contact, BASE);
+  if (!result.ok && result.reason === "invalid_contact") throw new Error("the test contact is invalid");
+  const verdict = result.ok ? "fits" : "TOO LARGE";
+  // eslint-disable-next-line no-console
+  console.info(`[share-size] ${label}: ${result.length} characters (${verdict}, cap ${MAX_SHARE_URL_LENGTH})`);
+
+  // Whatever the size, a URL that was produced must decode back to the same tape.
+  if (result.ok) {
+    const decoded = decodeSharePayload(result.url.slice(result.url.indexOf("#")));
+    expect(decoded?.a).toEqual(tape.side_a.map((entry) => entry.track_id));
+    expect(decoded?.b).toEqual(tape.side_b.map((entry) => entry.track_id));
+    expect(decoded?.c?.fn).toBe(contact?.fn);
+  } else {
+    expect(result.reason).toBe("too_large");
+    expect(result).not.toHaveProperty("url");
+  }
+  return result.length;
+}
+
+describe("share URL size, C-90 with 25 + 25 tracks and every text at its maximum", () => {
+  it("measures the multi-byte worst case with a maximum contact", () => {
+    expect(measure("multi-byte text + max contact", "multibyte", true)).toBeGreaterThan(0);
+  });
+
+  it("measures the same tape with ASCII text", () => {
+    expect(measure("ASCII text + max contact", "ascii", true)).toBeGreaterThan(0);
+  });
+
+  it("measures the multi-byte worst case with no contact", () => {
+    expect(measure("multi-byte text, no contact", "multibyte", false)).toBeGreaterThan(0);
+  });
+
+  it("measures ASCII text with no contact", () => {
+    expect(measure("ASCII text, no contact", "ascii", false)).toBeGreaterThan(0);
+  });
+
+  it("orders the measurements: removing the contact or using ASCII never makes the URL longer", () => {
+    const lengths = {
+      multiContact: measure("multi-byte + contact (again)", "multibyte", true),
+      multiNone: measure("multi-byte, no contact (again)", "multibyte", false),
+      asciiContact: measure("ASCII + contact (again)", "ascii", true),
+    };
+    expect(lengths.multiNone).toBeLessThan(lengths.multiContact);
+    expect(lengths.asciiContact).toBeLessThan(lengths.multiContact);
+  });
+});
+
+describe("how many tracks fit in 1000 characters", () => {
+  it("measures the largest tape with the default design, realistic ids and no contact", () => {
+    const next = lcg(7);
+    const ids = realisticIds(100, next);
+    let fits = 0;
+    for (let count = 1; count <= ids.length; count += 1) {
+      const half = Math.ceil(count / 2);
+      const tape: ShareableTape = {
+        format: "C-90",
+        side_a: ids.slice(0, half).map((track_id) => ({ track_id })),
+        side_b: ids.slice(half, count).map((track_id) => ({ track_id, explainability_note: "" })),
+        design: DEFAULT_TAPE_DESIGN,
+      };
+      if (!encodeShareUrl(tape, undefined, BASE).ok) break;
+      fits = count;
+    }
+    // eslint-disable-next-line no-console
+    console.info(`[share-size] default design, no contact: up to ${fits} tracks fit (split across both sides)`);
+    expect(fits).toBeGreaterThan(0);
+  });
+});

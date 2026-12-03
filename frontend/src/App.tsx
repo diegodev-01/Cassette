@@ -5,6 +5,8 @@ import { FormatSelector } from "./components/FormatSelector";
 import { JCardPreview } from "./components/JCardPreview";
 import { LabelEditor } from "./components/LabelEditor";
 import { Player } from "./components/Player";
+import { SharedTapeCard } from "./components/SharedTapeCard";
+import { SharePanel } from "./components/SharePanel";
 import { ShellSelector } from "./components/ShellSelector";
 import { SideAList } from "./components/SideAList";
 import { SideBPanel } from "./components/SideBPanel";
@@ -15,6 +17,8 @@ import { DEFAULT_TAPE_DESIGN } from "./domain/design";
 import { canAddTrack, remainingSeconds } from "./domain/tape";
 import { useTapeLibrary } from "./hooks/useTapeLibrary";
 import { addRejectionMessage } from "./lib/tapeMessages";
+import type { ShareableTape } from "./share/payload";
+import { useSharedLink } from "./share/useSharedLink";
 import { designReducer } from "./state/designReducer";
 import { initialTapeState, isSideBStale, tapeReducer } from "./state/tapeReducer";
 import type { Track } from "./types/track";
@@ -32,6 +36,33 @@ export default function App() {
 
   // A stable list, so the player is not given a new Side B on every render.
   const sideBTracks = useMemo(() => state.sideB.map((entry) => entry.track), [state.sideB]);
+
+  const { link, dismiss } = useSharedLink();
+
+  // What the Share panel encodes. A tape with no Side A track cannot be shared.
+  const shareTape: ShareableTape | null = useMemo(
+    () =>
+      state.sideA.length === 0
+        ? null
+        : {
+            format: state.format,
+            side_a: state.sideA.map((track) => ({ track_id: track.track_id })),
+            side_b: state.sideB.map((entry) => ({
+              track_id: entry.track.track_id,
+              explainability_note: entry.explainability_note,
+            })),
+            design,
+          },
+    [state.format, state.sideA, state.sideB, design],
+  );
+
+  const openShared = async (): Promise<boolean> => {
+    if (link?.kind !== "valid") return false;
+    if (library.dirty && !window.confirm("Open this shared tape? Your unsaved changes will be lost.")) {
+      return false;
+    }
+    return library.openShared(link.payload);
+  };
 
   const getAddAvailability = (track: Track): AddAvailability => {
     const check = canAddTrack(
@@ -52,6 +83,10 @@ export default function App() {
       <h1 className="font-mono text-4xl font-bold tracking-tight text-amber-400">
         Mixtape Resurrection
       </h1>
+
+      {link && (
+        <SharedTapeCard key={link.id} link={link} onOpen={openShared} onDismiss={dismiss} />
+      )}
 
       <section aria-labelledby="side-a-heading" className="flex flex-col gap-3">
         <h2 id="side-a-heading" className="font-mono text-lg font-bold text-amber-400">
@@ -132,6 +167,8 @@ export default function App() {
           onChange={(text) => designDispatch({ type: "setDedication", text })}
         />
       </section>
+
+      <SharePanel tape={shareTape} />
 
       <TapeLibrary
         library={library}

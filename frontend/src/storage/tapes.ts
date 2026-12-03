@@ -88,6 +88,20 @@ export async function loadTape(id: string): Promise<LoadedTape | null> {
   }
 }
 
+/** Cached metadata for the given ids. An id without a valid record is absent. */
+export async function loadTrackMetas(ids: readonly string[]): Promise<TrackMeta[]> {
+  const db = await openMixtapeDB();
+  try {
+    const tx = db.transaction(TRACK_META_STORE, "readonly");
+    const records = await Promise.all(
+      [...new Set(ids)].map(async (trackId) => parseTrackMeta(await tx.store.get(trackId))),
+    );
+    return records.filter((meta): meta is TrackMeta => meta !== null);
+  } finally {
+    db.close();
+  }
+}
+
 /** Saved tapes, newest first. Unreadable records are skipped and counted, never thrown. */
 export async function listTapes(): Promise<TapeList> {
   const db = await openMixtapeDB();

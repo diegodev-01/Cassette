@@ -34,7 +34,9 @@ export function SideBList({ entries }: SideBListProps) {
                 </>
               )}
             </p>
-            <p className="mt-1 text-sm italic text-stone-300">{explainability_note}</p>
+            {explainability_note !== "" && (
+              <p className="mt-1 text-sm italic text-stone-300">{explainability_note}</p>
+            )}
           </div>
         </li>
       ))}

@@ -24,8 +24,8 @@ export type TapeAction =
   /** Replaces Side B with generated entries. An empty list clears it. */
   | { type: "setSideB"; entries: SideBEntry[] }
   | { type: "clearSideB" }
-  /** Replaces the whole tape with a saved one. */
-  | { type: "loadTape"; tapeId: string; format: TapeFormat; sideA: Track[]; sideB: SideBEntry[] }
+  /** Replaces the whole tape with a saved one, or with an unsaved one when `tapeId` is `null`. */
+  | { type: "loadTape"; tapeId: string | null; format: TapeFormat; sideA: Track[]; sideB: SideBEntry[] }
   /** The tape was written to storage under this id. */
   | { type: "markSaved"; tapeId: string }
   /** Starts a blank tape: no tracks, no Side B, no `tapeId`, C-60. */
