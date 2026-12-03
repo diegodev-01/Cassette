@@ -22,7 +22,7 @@ Define the technical architecture for creating digital tapes with a hand-curated
 
 1. The user builds **Side A** within the minute limit of the selected tape format.
 2. Optionally, when **Side B** is requested, FastAPI extracts acoustic features and tags from Side A, computes similarity/KNN against the local dataset, orders tracks by BPM, and resolves each candidate through the external sources in parallel until a playable version with `source_badge` is obtained (see "Side B Engine").
-3. The tape is saved to backend/IndexedDB, and a share link/QR (with optional LZ-String payload) or Web NFC exchange is generated. The LZ-String payload holds compact track references (`track_id` values) plus the visual config (theme or design), not full track data. When the tape has `.vcf` contact data, it travels in the QR payload (FR-05).
+3. The tape is saved to backend/IndexedDB, and a share link/QR (with optional LZ-String payload) or Web NFC exchange is generated. The LZ-String payload holds compact track references (`track_id` values) plus the visual config (design (`TapeDesign`, see design.md "Tape Design Model")), not full track data. When the tape has `.vcf` contact data, it travels in the QR payload (FR-05).
 4. On load, the recipient's client resolves the `track_id` values from local IndexedDB first. If that fails, it calls `POST /tracks/resolve`. Side B is loaded and playable only when the tape has one. When a shared tape is loaded or played, the client always resolves fresh `playback` URLs through `POST /tracks/resolve` while online. IndexedDB caches metadata only, and offline playback uses only audio already cached by the Service Worker.
 
 ## Track Model Rules
