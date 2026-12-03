@@ -11,7 +11,7 @@
 - [x] 2.1a (FR-03) Local audio-features dataset loader (CSV/JSON, canonical schema: dataset_id, artist, title, energy, valence, tempo, danceability, tags, duration_sec) and post-merge enrichment of Track.audio_features in GET /search, matched by normalized (artist, title); ambiguous or missing matches leave null.
 - [ ] 2.1b (optional) S3 dataset loading behind configuration (boto3; pyarrow only if Parquet is enabled). Local DATASET_PATH (CSV/JSON) is the MVP default.
 - [ ] 2.1c (post-MVP) Spotify adapter — deferred: API restrictions for new apps and developer-terms limits on ML use.
-- [ ] 2.2 (FR-03) Implement similarity/KNN strategies for *Same Vibe*, *Deep Cut Discovery*, and *Plot Twist* over the in-process FAISS index, along with BPM transition smoothing and explainability notes, as specified in design.md "Side B Engine". Backend engine module only; the endpoint is 2.3.
+- [x] 2.2 (FR-03) Implement similarity/KNN strategies for *Same Vibe*, *Deep Cut Discovery*, and *Plot Twist* over the in-process FAISS index, along with BPM transition smoothing and explainability notes, as specified in design.md "Side B Engine". Backend engine module only; the endpoint is 2.3.
 - [ ] 2.3 (FR-03) Expose the `POST /recommend-side-b` endpoint and connect it to multi-source resolution.
 
 ## Phase 3: Physical Cassette Customization
@@ -50,3 +50,4 @@
 - Phase 4 playback: a shared tape always resolves fresh `playback` URLs through `POST /tracks/resolve` while online. IndexedDB caches metadata only, and offline playback uses only audio cached by the Service Worker (FR-05, design.md, Phase 4 sharing task).
 - Commit convention recorded in `.kiro/steering/git-conventions.md`.
 - Side B engine rules (vector, intents, BPM smoothing, explainability, output contract) recorded in design.md "Side B Engine"; task 2.2 references it.
+- 2.2 implemented: FAISS-backed Side B engine (Same Vibe, Deep Cut Discovery, Plot Twist), BPM smoothing, explainability notes; endpoint follows in 2.3.
