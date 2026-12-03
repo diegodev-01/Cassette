@@ -24,10 +24,10 @@ To maximize catalog availability without depending on restrictions or outages fr
 ### Connected Sources (by priority and availability)
 
 1. **SoundCloud (Primary source):** Open catalog ideal for independent tracks, remixes, mixes, and rich metadata.
-2. **Spotify (Optional / Live if quota allows + Base dataset):** Queried live when credentials and API rate limits respond properly; also feeds the static offline dataset used to train and power the recommender.
+2. **Spotify (post-MVP, optional / live if quota allows):** Out of the MVP because of API restrictions for new apps and developer-terms limits on using Spotify data for ML. When enabled, it will be queried live if credentials and API rate limits respond properly. The MVP dataset does not use Spotify-derived data for training.
 3. **Deezer & iTunes Search API:** Fast search without complex OAuth, great for high-resolution cover art and 30s audio previews.
 4. **Jamendo & Audius:** Open, independent catalogs with direct streaming, fitting the alternative discovery spirit of Side B.
-5. **Local Dataset (CSV/Parquet/JSON in S3):** Static base with audio features (tempo, energy, valence, genre) ensuring the Side B recommender always works even without external APIs.
+5. **Local Dataset (local CSV/JSON; S3/Parquet optional):** Not a search source, because its rows have no playable URL. It is a static base with audio features (tempo, energy, valence, genre) used to enrich `audio_features` and to discover Side B candidates. The Side B recommendation works offline against the local dataset, but playback requires resolving each recommendation to a playable external source.
 
 ### Aggregator Rules
 
@@ -95,7 +95,7 @@ All sources map to a common structure before reaching the frontend or recommenda
 ### Side B Pipeline (ML + Multi-Source)
 1. **Side A profile extraction:** Extract tags, genres, and audio features from user-selected tracks (matching API metadata against the local dataset).
 2. **Similarity scoring:** A lightweight Python model (cosine similarity / KNN on features and tags) picks candidate tracks that match the Side A vibe while introducing discovery.
-3. **Multi-source resolution:** Each candidate is queried in parallel across SoundCloud, Spotify (when active), Deezer, iTunes, Audius, and Jamendo. Keep the first playable version and attach its `source_badge` on the Side B sleeve.
+3. **Multi-source resolution:** Each candidate is queried in parallel across SoundCloud, Spotify (post-MVP), Deezer, iTunes, Audius, and Jamendo. Keep the first playable version and attach its `source_badge` on the Side B sleeve.
 ```
 
 ---

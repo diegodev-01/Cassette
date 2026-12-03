@@ -14,10 +14,10 @@ Define the functional and non-functional requirements for the Minimum Viable Pro
 
 ### FR-02: Multi-Source Aggregator and Normalized Model (`Track`)
 
-- The system must query sources in parallel with a short *timeout* of **1.5s to 2s** per source (SoundCloud, Spotify when applicable/quota allows, Deezer, iTunes Search API, Jamendo, Audius, and local dataset in S3).
+- The system must query sources in parallel with a short *timeout* of **1.5s to 2s** per source (SoundCloud, Deezer, iTunes Search API, Jamendo, and Audius). Spotify is post-MVP. The local dataset is not a search source: it enriches `audio_features` and supplies Side B candidates.
 - If a source fails (`401`, `403`, `429`) or exceeds the *timeout*, the system must skip it silently without showing blocking errors or slowing down the response.
 - The aggregator keeps only playable tracks: it discards tracks whose `playback.type` is `external_only` and tracks without a valid stream or preview URL.
-- Each track must normalize to the `Track` model and include a visible `source_badge` (for example: `via SoundCloud`, `via Deezer`, `via Dataset`).
+- Each track must normalize to the `Track` model and include a visible `source_badge` (for example: `via SoundCloud`, `via Deezer`, `via iTunes`).
 
 ### FR-03: Side B Generation with Machine Learning
 
@@ -36,7 +36,7 @@ Define the functional and non-functional requirements for the Minimum Viable Pro
 - Recipients must see the animation of opening the case, pulling out the tape, and inserting it into the deck, with *Play*, *Pause*, *Rewind*, *Fast Forward*, and *Flip Side (A/B)* controls (flip applies when Side B is present).
 - The player must integrate the Web Audio API (mechanical clicks, optional analog *hiss*, and visual equalizer) and synchronized reel-spinning animations.
 - Tapes must be shareable via link, QR code (including optional LZ-String compressed payload and `.vcf` contact data when applicable), or **Web NFC** exchange on supported devices.
-- The LZ-String payload holds compact track references (`track_id` values) plus the visual config (theme or design), not full track data. On load, the client first resolves the IDs from local IndexedDB. If that fails, it calls the backend lookup endpoint (`POST /tracks/resolve`). IDs that cannot be resolved are omitted silently.
+- The LZ-String payload holds compact track references (`track_id` values) plus the visual config (theme or design), not full track data. On load, the client first resolves the IDs from local IndexedDB. If that fails, it calls the backend lookup endpoint (`POST /tracks/resolve`). IDs that cannot be resolved are omitted silently. When a shared tape is loaded or played, the client always resolves fresh `playback` URLs through `POST /tracks/resolve` while online. IndexedDB caches metadata only, and offline playback uses only audio already cached by the Service Worker.
 
 ## 3. Non-Functional Requirements
 

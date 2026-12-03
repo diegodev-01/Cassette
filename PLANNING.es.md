@@ -24,10 +24,10 @@ Para maximizar la disponibilidad del catálogo sin depender de restricciones o c
 ### Fuentes conectadas (por prioridad y disponibilidad)
 
 1. **SoundCloud (Fuente principal):** Catálogo abierto ideal para temas independientes, remixes, mixes y metadatos enriquecidos.
-2. **Spotify (Opcional / En vivo si la cuota lo permite + Dataset base):** Se consulta en vivo cuando las credenciales y los límites de tasa de la API responden correctamente; también alimenta el dataset estático offline usado para entrenar y potenciar el recomendador.
+2. **Spotify (post-MVP, opcional / en vivo si la cuota lo permite):** Fuera del MVP por las restricciones de la API para apps nuevas y los límites de los términos de desarrollador sobre el uso de datos de Spotify para ML. Cuando se active, se consultará en vivo si las credenciales y los límites de tasa responden correctamente. El dataset del MVP no usa datos derivados de Spotify para entrenar.
 3. **Deezer e iTunes Search API:** Búsqueda rápida sin OAuth complejo, ideal para portadas en alta resolución y previews de audio de 30s.
 4. **Jamendo y Audius:** Catálogos abiertos e independientes con streaming directo, acordes con el espíritu de descubrimiento alternativo del Lado B.
-5. **Dataset local (CSV/Parquet/JSON en S3):** Base estática con características de audio (tempo, energía, valencia, género) que garantiza que el recomendador del Lado B siempre funcione incluso sin APIs externas.
+5. **Dataset local (CSV/JSON local; S3/Parquet opcional):** No es una fuente de búsqueda, porque sus filas no tienen URL reproducible. Es una base estática con características de audio (tempo, energía, valencia, género) que enriquece `audio_features` y permite descubrir candidatas del Lado B. La recomendación del Lado B funciona sin conexión contra el dataset local, aunque la reproducción exige resolver cada recomendación a una fuente externa reproducible.
 
 ### Reglas del agregador
 
@@ -94,7 +94,7 @@ Todas las fuentes se mapean a una estructura común antes de llegar al frontend 
 ### Pipeline del Lado B (ML + Multi-Fuente)
 1. **Extracción del perfil del Lado A:** Extraer etiquetas, géneros y características de audio de las pistas seleccionadas por el usuario (emparejando los metadatos de la API con el dataset local).
 2. **Puntuación de similitud:** Un modelo ligero en Python (similitud del coseno / KNN sobre características y etiquetas) selecciona pistas candidatas que encajan con la vibra del Lado A e incorporan descubrimiento.
-3. **Resolución multi-fuente:** Cada candidata se consulta en paralelo en SoundCloud, Spotify (cuando esté activo), Deezer, iTunes, Audius y Jamendo. Se conserva la primera versión reproducible y se adjunta su `source_badge` en el inserto/funda del Lado B.
+3. **Resolución multi-fuente:** Cada candidata se consulta en paralelo en SoundCloud, Spotify (post-MVP), Deezer, iTunes, Audius y Jamendo. Se conserva la primera versión reproducible y se adjunta su `source_badge` en el inserto/funda del Lado B.
 ```
 
 ---

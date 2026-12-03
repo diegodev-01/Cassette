@@ -9,9 +9,9 @@
 ## Phase 2: ML Engine — Side B
 
 - [x] 2.1a (FR-03) Local audio-features dataset loader (CSV/JSON, canonical schema: dataset_id, artist, title, energy, valence, tempo, danceability, tags, duration_sec) and post-merge enrichment of Track.audio_features in GET /search, matched by normalized (artist, title); ambiguous or missing matches leave null.
-- [ ] 2.1b S3 dataset loading (format and location pending user decision) and the vector index (FAISS / ChromaDB) used by 2.2.
-- [ ] 2.1c Spotify adapter: scope pending user decision (API restrictions on new apps since Nov 2024, preview_url often null, developer-terms limits on using Spotify data for ML).
-- [ ] 2.2 (FR-03) Implement similarity/KNN strategies for *Same Vibe*, *Deep Cut Discovery*, and *Plot Twist*, along with BPM transition smoothing and explainability notes.
+- [ ] 2.1b (optional) S3 dataset loading behind configuration (boto3; pyarrow only if Parquet is enabled). Local DATASET_PATH (CSV/JSON) is the MVP default.
+- [ ] 2.1c (post-MVP) Spotify adapter — deferred: API restrictions for new apps and developer-terms limits on ML use.
+- [ ] 2.2 (FR-03) Implement similarity/KNN strategies for *Same Vibe*, *Deep Cut Discovery*, and *Plot Twist* over the in-process FAISS index, along with BPM transition smoothing and explainability notes, as specified in design.md "Side B Engine". Backend engine module only; the endpoint is 2.3.
 - [ ] 2.3 (FR-03) Expose the `POST /recommend-side-b` endpoint and connect it to multi-source resolution.
 
 ## Phase 3: Physical Cassette Customization
@@ -23,7 +23,7 @@
 
 - [ ] Implement the player with Web Audio API (mechanical clicks, optional *hiss*, visual equalizer), A/B flip animation, and spinning reels.
 - [ ] Add persistence with PostgreSQL/Supabase + IndexedDB and sharing via QR / LZ-String payload / Web NFC.
-- [ ] Implement `POST /tracks/resolve` (`{track_ids: string[]}` → `{tracks: Track[]}`, unresolvable IDs omitted silently) and the compact share payload: LZ-String of `track_id` values plus the visual config, not full track data. On load, resolve IDs from local IndexedDB first, then through the backend.
+- [ ] Implement `POST /tracks/resolve` (`{track_ids: string[]}` → `{tracks: Track[]}`, unresolvable IDs omitted silently) and the compact share payload: LZ-String of `track_id` values plus the visual config, not full track data. On load, resolve IDs from local IndexedDB first, then through the backend. When a shared tape is loaded or played, always resolve fresh `playback` URLs through `POST /tracks/resolve` while online. IndexedDB caches metadata only, and offline playback uses only audio already cached by the Service Worker.
 
 ## Change log
 
@@ -44,3 +44,9 @@
 - 2.1 split into 2.1a (done), 2.1b and 2.1c. The dataset is an enrichment and Side B candidate source, not a search adapter: dataset rows have no playable URL.
 - `is_playable` is now strict (stream/preview only, as the spec requires).
 - `danceability` lives in `DatasetRow` only.
+- Dataset role: the local dataset is used for `audio_features` enrichment and Side B candidate discovery, not as a search source (no playable URL). Side B works offline against it, and playback requires resolving each candidate to an external playable source (steering, FR-02, PLANNING, sequence diagram).
+- Spotify is out of the MVP: 2.1c is marked post-MVP, and the MVP dataset does not use Spotify-derived data for training (steering, FR-02, design.md, PLANNING, sequence diagram). `SOURCE_PRIORITY` and the `Source` enum are unchanged.
+- Dataset and index: 2.1b is optional (S3 behind configuration, local `DATASET_PATH` is the default). design.md records the canonical columns (`track_id`, `artist`, `title`, `tags`, `energy`, `valence`, `tempo`, `danceability`, optional `duration_sec` and `popularity`) and an in-process FAISS index.
+- Phase 4 playback: a shared tape always resolves fresh `playback` URLs through `POST /tracks/resolve` while online. IndexedDB caches metadata only, and offline playback uses only audio cached by the Service Worker (FR-05, design.md, Phase 4 sharing task).
+- Commit convention recorded in `.kiro/steering/git-conventions.md`.
+- Side B engine rules (vector, intents, BPM smoothing, explainability, output contract) recorded in design.md "Side B Engine"; task 2.2 references it.

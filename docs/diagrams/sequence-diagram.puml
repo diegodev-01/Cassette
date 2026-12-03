@@ -8,32 +8,23 @@ participant "Backend API\n(FastAPI)" as API
 participant "Motor ML\n(Vector/KNN)" as ML
 database "Dataset Local\n(S3 CSV/Parquet)" as DS
 participant "Fuentes Externas\n(SoundCloud, Deezer,\niTunes, Audius, Jamendo)" as EXT
-participant "Spotify API\n(Opcional/Cuota)" as SP
 
 Usuario -> FE: Pulsa "Generar Lado B Mágico"\n(elige Side A + Intención)
 FE -> API: POST /recommend-side-b\n{side_a_tracks, intent, max_side_sec}
 
 API -> ML: Extraer perfil Side A\n(tags, género, tempo, energy, valence)
-ML -> DS: Consultar features base y vectores
+ML -> DS: Consultar features del Lado A\ny vectores de candidatas
 DS --> ML: Vectores y metadatos locales
 ML -> ML: Calcular similitud / KNN\n+ ordenar transiciones BPM
 ML --> API: Lista de candidatos Side B
 
-loop Para cada candidato
+loop Para cada candidato (resolver a pista reproducible)
     par Fuentes externas
         API -> EXT: Buscar pista y stream/preview
         EXT --> API: Metadatos + URL reproducible / Timeout / Error
-    else Spotify
-        opt Si cuota activa y habilitado
-            API -> SP: Consultar pista/features
-            SP --> API: Respuesta o 401/403/429
-        end
-    else Dataset local
-        API -> DS: Buscar pista en dataset local
-        DS --> API: Metadatos / sin coincidencia
     end
 
-    note over API, SP: timeout 1.5–2s por fuente; 401/403/429/timeout/sin stream → se omite en silencio
+    note over API, EXT: timeout 1.5–2s por fuente; 401/403/429/timeout/sin stream → se omite en silencio\nSpotify queda fuera del MVP (post-MVP); el dataset no es fuente de búsqueda ni de reproducción
 
     alt Existe versión reproducible válida
         API -> API: Mapear a modelo Track\n+ asignar source_badge

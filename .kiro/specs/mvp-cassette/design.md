@@ -13,17 +13,17 @@ Define the technical architecture for creating digital tapes with a hand-curated
    - Player built with Web Audio API (mechanical clicks, optional *hiss*, visual equalizer), A/B flip and spinning reel animations, and QR / LZ-String / Web NFC support.
 2. **FastAPI Backend:**
    - Endpoints for tape management, `GET /search`, `POST /tracks/resolve`, and `POST /recommend-side-b`.
-   - Parallel aggregator with a 1.5s–2s *timeout*, silent failure hiding, and mapping to the `Track` model. It keeps only playable tracks: it discards `external_only` tracks and tracks without a valid stream/preview URL.
+   - Parallel aggregator with a 1.5s–2s *timeout*, silent failure hiding, and mapping to the `Track` model. It queries SoundCloud, Deezer, iTunes, Jamendo, and Audius. Spotify is post-MVP, and the local dataset is not a search source (its rows have no playable URL). It keeps only playable tracks: it discards `external_only` tracks and tracks without a valid stream/preview URL.
 3. **ML Engine and Persistence:**
-   - Side A profile extraction against the local dataset (S3), vector search (FAISS / ChromaDB), and BPM transition ordering.
+   - Side A profile extraction against the local dataset, in-process FAISS vector search, and BPM transition ordering (see "Side B Engine").
    - Relational persistence in PostgreSQL / Supabase and local fallback in IndexedDB.
 
 ## Key Data Flow
 
 1. The user builds **Side A** within the minute limit of the selected tape format.
-2. Optionally, when **Side B** is requested, FastAPI extracts acoustic features and tags from Side A, computes similarity/KNN, orders tracks by BPM, and resolves candidates in parallel until playable versions with `source_badge` are obtained.
+2. Optionally, when **Side B** is requested, FastAPI extracts acoustic features and tags from Side A, computes similarity/KNN against the local dataset, orders tracks by BPM, and resolves each candidate through the external sources in parallel until a playable version with `source_badge` is obtained (see "Side B Engine").
 3. The tape is saved to backend/IndexedDB, and a share link/QR (with optional LZ-String payload) or Web NFC exchange is generated. The LZ-String payload holds compact track references (`track_id` values) plus the visual config (theme or design), not full track data. When the tape has `.vcf` contact data, it travels in the QR payload (FR-05).
-4. On load, the recipient's client resolves the `track_id` values from local IndexedDB first. If that fails, it calls `POST /tracks/resolve`. Side B is loaded and playable only when the tape has one.
+4. On load, the recipient's client resolves the `track_id` values from local IndexedDB first. If that fails, it calls `POST /tracks/resolve`. Side B is loaded and playable only when the tape has one. When a shared tape is loaded or played, the client always resolves fresh `playback` URLs through `POST /tracks/resolve` while online. IndexedDB caches metadata only, and offline playback uses only audio already cached by the Service Worker.
 
 ## Track Model Rules
 
@@ -41,9 +41,39 @@ Define the technical architecture for creating digital tapes with a hand-curated
 
 ## API Contracts
 
-- `GET /search?q=<query>&limit=<n>` returns `{tracks: Track[]}` from the aggregator. Results are deduplicated by normalized (artist, title), keeping the result from the higher-priority source. Priority: SoundCloud > Spotify > Deezer > iTunes > Jamendo > Audius > Dataset.
+- `GET /search?q=<query>&limit=<n>` returns `{tracks: Track[]}` from the aggregator. Results are deduplicated by normalized (artist, title), keeping the result from the higher-priority source. Priority: SoundCloud > Spotify > Deezer > iTunes > Jamendo > Audius > Dataset. Spotify is post-MVP and the dataset is not a search source, but both stay in `SOURCE_PRIORITY` and the `Source` enum.
 - `POST /tracks/resolve` takes `{track_ids: string[]}` and returns `{tracks: Track[]}`. Unresolvable IDs are omitted silently. The client calls it only when IDs from a shared payload cannot be resolved from local IndexedDB.
-- `POST /tracks/resolve` re-fetches fresh `playback` URLs from the sources. Preview URLs from some sources (Deezer, for example) are signed and short-lived, so shared payloads must never rely on stored URLs.
+- `POST /tracks/resolve` re-fetches fresh `playback` URLs from the sources. Preview URLs from some sources (Deezer, for example) are signed and short-lived, so shared payloads must never rely on stored URLs. The client resolves fresh `playback` URLs on every load or play of a shared tape while online. IndexedDB caches metadata only, and offline playback uses only audio already cached by the Service Worker.
+
+## Dataset
+
+- Canonical columns: `track_id` (dataset row id), `artist`, `title`, `tags`, `energy`, `valence`, `tempo`, `danceability`, with optional `duration_sec` and `popularity` (0–100). The loader keeps the internal field name `dataset_id` and accepts both `track_id` and `dataset_id` as the column name.
+- The default is a local `DATASET_PATH` (CSV/JSON). S3 loading is optional (task 2.1b).
+- The dataset is used for `audio_features` enrichment and for Side B candidate discovery. It is not a search source.
+- Vector index: FAISS, in-process.
+- The MVP dataset does not use Spotify-derived data for training.
+
+## Side B Engine
+
+The engine is a pure module (`app/recommender/`) that works on the loaded dataset rows. It does not call external sources. Resolving candidates to playable tracks and the `POST /recommend-side-b` endpoint belong to task 2.3.
+
+**Vector.** `[energy, valence, tempo_norm, danceability]`, with `tempo_norm = clip((tempo - 60) / 140, 0, 1)`. A missing `danceability` is imputed with the dataset mean, or 0.5 when no row has it. Distance is L2 over float32 vectors (`faiss.IndexFlatL2`). Ties break by `dataset_id`, so results are deterministic.
+
+**Side A profile.** The mean vector of the Side A tracks. A track uses its own `audio_features` when present, and otherwise the dataset row found by normalized (artist, title). Tracks without features are ignored and counted. When none has features, the result is empty with `reason = "insufficient_audio_features"` and the engine never raises. The same applies when there is no vector index or it is empty.
+
+**Common rules.** Dataset rows whose normalized (artist, title) key matches a Side A track are always excluded. At most 2 tracks per artist (1 for Deep Cut).
+
+**Intents** (`Intent` values: `SAME_VIBE`, `DEEP_CUT_DISCOVERY`, `PLOT_TWIST`):
+
+- *Same Vibe:* rank by L2 distance to the profile.
+- *Deep Cut Discovery:* search with `k >= limit * 10` (capped at the index size). Exclude artists that appear on Side A (case-insensitive, normalized). Score = distance + `0.15 * obscurity_penalty`, where `obscurity_penalty = popularity / 100`, or, when `popularity` is missing, the artist's row count in the dataset divided by the maximum artist row count. Rank by score ascending.
+- *Plot Twist:* target = profile with `valence' = 1 - valence`. When `|valence' - valence| < 0.3`, move `valence'` to `valence ± 0.3`, clamped to [0, 1], in the direction away from the profile. Energy, tempo, and danceability stay. Rank by distance to the target.
+
+**BPM smoothing.** After selecting the top `limit` candidates, reorder them greedily by nearest tempo, starting from the tempo of the last Side A track with features (or the profile tempo). Half and double tempo count as equivalent: `min(|a-b|, |2a-b|, |a-2b|)`. Ties break by score, then `dataset_id`. Smoothing never changes which candidates were selected.
+
+**Explainability.** Deterministic English templates per intent, with rounded values, and no source names or URLs. When the tempo delta from the previous track is 8 BPM or less (half/double included), the note ends with " Smooth transition from X to Y BPM."
+
+**Engine output** (internal, not the public API contract): `SideBResult { intent, entries: SideBCandidate[], reason: str | None, profile: {energy, valence, tempo} | None }` and `SideBCandidate { row: DatasetRow, score: float, explainability_note: str }`. Task 2.3 maps each candidate to a playable `Track` and wraps it with `explainability_note`.
 
 ## Open risks
 
