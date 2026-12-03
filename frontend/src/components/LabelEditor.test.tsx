@@ -1,4 +1,5 @@
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { act, render, screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { useReducer } from "react";
 import { describe, expect, it } from "vitest";
 import { DEFAULT_TAPE_DESIGN, DESIGN_LIMITS, type LabelId } from "../domain/design";
@@ -32,8 +33,8 @@ function Editor({ label }: { label: LabelId }) {
   );
 }
 
-const type = (name: string, value: string) =>
-  fireEvent.change(screen.getByRole("textbox", { name }), { target: { value } });
+const field = (name: string) => screen.getByRole("textbox", { name }) as HTMLInputElement;
+const radio = (name: string) => screen.getByRole("radio", { name });
 
 describe("LabelEditor", () => {
   it("labels the field and links the counter with aria-describedby", () => {
@@ -50,13 +51,14 @@ describe("LabelEditor", () => {
     }
     const radios = screen.getAllByRole("radio");
     expect(radios).toHaveLength(7);
-    for (const radio of radios) expect((radio as HTMLInputElement).type).toBe("radio");
+    for (const r of radios) expect((r as HTMLInputElement).type).toBe("radio");
     for (const label of ["Marker", "Typewriter", "Pencil", "Black", "Blue", "Red", "Green"]) {
-      expect(screen.getByRole("radio", { name: label })).toBeInTheDocument();
+      expect(radio(label)).toBeInTheDocument();
     }
   });
 
-  it("keeps the radios of the two editors apart", () => {
+  it("keeps the radios of the two editors apart", async () => {
+    const user = userEvent.setup();
     render(
       <>
         <Editor label="j_card" />
@@ -64,97 +66,179 @@ describe("LabelEditor", () => {
       </>,
     );
     const j = within(screen.getByRole("group", { name: "J-Card typography" }));
-    fireEvent.click(j.getByRole("radio", { name: "Pencil" }));
+    await user.click(j.getByRole("radio", { name: "Pencil" }));
     const s = within(screen.getByRole("group", { name: "Center sticker typography" }));
     expect(j.getByRole("radio", { name: "Pencil" })).toBeChecked();
     expect(s.getByRole("radio", { name: "Marker" })).toBeChecked();
   });
 
-  it("updates the sticker preview as the user edits text, typography and ink", () => {
+  it("updates the sticker preview as the user edits text, typography and ink", async () => {
+    const user = userEvent.setup();
     render(<Editor label="center_sticker" />);
-    type("Sticker text", "Road trip");
-    fireEvent.click(screen.getByRole("radio", { name: "Typewriter" }));
-    fireEvent.click(screen.getByRole("radio", { name: "Blue" }));
+    await user.type(field("Sticker text"), "Road trip");
+    await user.click(radio("Typewriter"));
+    await user.click(radio("Blue"));
     const text = screen.getAllByText("Road trip", { selector: "span.truncate" })[0];
     expect(text).toHaveStyle({ fontFamily: TYPOGRAPHIES.typewriter.fontFamily, color: INKS.blue.hex });
     expect(screen.getByText(/reads: Road trip, in Typewriter typography, Blue ink/)).toBeInTheDocument();
   });
 
-  it("updates the J-Card preview as the user edits", () => {
+  it("updates the J-Card preview as the user edits", async () => {
+    const user = userEvent.setup();
     render(<Editor label="j_card" />);
     expect(screen.getByText("Untitled")).toBeInTheDocument();
-    type("J-Card title", "Summer ’94");
-    fireEvent.click(screen.getByRole("radio", { name: "Pencil" }));
-    fireEvent.click(screen.getByRole("radio", { name: "Green" }));
+    await user.type(field("J-Card title"), "Summer ’94");
+    await user.click(radio("Pencil"));
+    await user.click(radio("Green"));
     const title = screen.getByText("Summer ’94");
     expect(title).toHaveStyle({ fontFamily: TYPOGRAPHIES.pencil.fontFamily, color: INKS.green.hex });
     expect(screen.queryByText("Untitled")).toBeNull();
   });
 
-  it("enforces the 40 code point cap on the J-Card title", () => {
+  it("enforces the 40 code point cap on the J-Card title while typing", async () => {
+    const user = userEvent.setup();
     render(<Editor label="j_card" />);
-    type("J-Card title", "a".repeat(60));
-    const input = screen.getByRole("textbox", { name: "J-Card title" }) as HTMLInputElement;
+    await user.type(field("J-Card title"), "a".repeat(60));
+    const input = field("J-Card title");
     expect(input.value).toBe("a".repeat(DESIGN_LIMITS.jCardTitle));
     expect(input).toHaveAccessibleDescription("40 / 40 characters");
   });
 
-  it("enforces the 24 code point cap on the sticker text and keeps a typed space", () => {
+  it("enforces the 24 code point cap on the sticker text and keeps a typed space", async () => {
+    const user = userEvent.setup();
     render(<Editor label="center_sticker" />);
-    type("Sticker text", "abc ");
-    expect((screen.getByRole("textbox", { name: "Sticker text" }) as HTMLInputElement).value).toBe("abc ");
-    type("Sticker text", "b".repeat(40));
-    expect((screen.getByRole("textbox", { name: "Sticker text" }) as HTMLInputElement).value).toBe(
-      "b".repeat(DESIGN_LIMITS.stickerText),
-    );
+    await user.type(field("Sticker text"), "abc ");
+    expect(field("Sticker text").value).toBe("abc ");
+    await user.type(field("Sticker text"), "b".repeat(40));
+    expect(field("Sticker text").value).toBe("abc " + "b".repeat(DESIGN_LIMITS.stickerText - 4));
+    expect(Array.from(field("Sticker text").value)).toHaveLength(DESIGN_LIMITS.stickerText);
   });
 
-  it("counts emoji by code point", () => {
+  it("counts emoji by code point", async () => {
+    const user = userEvent.setup();
     render(<Editor label="center_sticker" />);
-    type("Sticker text", "😀😀😀");
-    expect(screen.getByRole("textbox", { name: "Sticker text" })).toHaveAccessibleDescription(
-      "3 / 24 characters",
-    );
-    type("Sticker text", "😀".repeat(30));
-    const input = screen.getByRole("textbox", { name: "Sticker text" }) as HTMLInputElement;
+    await user.type(field("Sticker text"), "😀😀😀");
+    expect(field("Sticker text")).toHaveAccessibleDescription("3 / 24 characters");
+    await user.type(field("Sticker text"), "😀".repeat(30));
+    const input = field("Sticker text");
     expect(Array.from(input.value)).toHaveLength(24);
+    expect(input.value).toBe("😀".repeat(24));
     expect(input).toHaveAccessibleDescription("24 / 24 characters");
   });
 
-  it("announces politely, and only when the limit is reached", () => {
+  it("announces politely, and only when the limit is reached", async () => {
+    const user = userEvent.setup();
     render(<Editor label="center_sticker" />);
     const status = screen.getByRole("status");
     expect(status).toHaveAttribute("aria-live", "polite");
     expect(screen.getByText("0 / 24 characters")).not.toHaveAttribute("aria-live");
-    type("Sticker text", "a");
+    await user.type(field("Sticker text"), "a");
     expect(status).toBeEmptyDOMElement();
-    type("Sticker text", "a".repeat(23));
+    await user.type(field("Sticker text"), "a".repeat(22));
     expect(status).toBeEmptyDOMElement();
-    type("Sticker text", "a".repeat(24));
+    await user.type(field("Sticker text"), "a");
     expect(status).toHaveTextContent("Limit of 24 characters reached");
   });
 
-  it("renders hostile text literally, as text only", () => {
-    const hostile = '<img src=x onerror=alert(1)><script>alert(2)</script>';
+  it("renders hostile text literally, as text only", async () => {
+    const user = userEvent.setup();
+    const hostile = "<img src=x onerror=alert(1)><script>alert(2)</script>";
     const { container } = render(<Editor label="j_card" />);
-    type("J-Card title", hostile.slice(0, 40));
+    await user.type(field("J-Card title"), hostile.slice(0, 40));
     expect(container.querySelector("img")).toBeNull();
     expect(container.querySelector("script")).toBeNull();
     expect(screen.getByText(hostile.slice(0, 40))).toBeInTheDocument();
   });
+});
 
-  it("selects typography and ink with radios that are focusable and native", () => {
+describe("LabelEditor keyboard", () => {
+  // user-event emulates what browsers do for radios (one tab stop per group, arrows move and
+  // select, Space selects). jsdom does none of this by itself.
+  const j = () => within(screen.getByRole("group", { name: "J-Card typography" }));
+  const ink = () => within(screen.getByRole("group", { name: "J-Card ink" }));
+
+  it("keeps the radios native and focusable, with no negative tabindex", () => {
     render(<Editor label="j_card" />);
-    for (const radio of screen.getAllByRole("radio")) {
-      expect(radio).not.toBeDisabled();
-      expect(radio.getAttribute("tabindex")).toBeNull();
+    for (const r of screen.getAllByRole("radio")) {
+      expect(r).not.toBeDisabled();
+      expect(r.getAttribute("tabindex")).toBeNull();
     }
-    const red = screen.getByRole("radio", { name: "Red" });
-    red.focus();
-    expect(red).toHaveFocus();
-    // A browser turns Space on a focused radio into a click. jsdom does not.
-    fireEvent.click(red);
-    expect(red).toBeChecked();
-    expect(screen.getByRole("radio", { name: "Black" })).not.toBeChecked();
+  });
+
+  it("Tab goes from the text field to one stop per radio group, on the checked radio", async () => {
+    const user = userEvent.setup();
+    render(<Editor label="j_card" />);
+    await user.tab();
+    expect(field("J-Card title")).toHaveFocus();
+    await user.tab();
+    expect(j().getByRole("radio", { name: "Marker" })).toHaveFocus();
+    await user.tab();
+    expect(ink().getByRole("radio", { name: "Black" })).toHaveFocus();
+    await user.tab({ shift: true });
+    expect(j().getByRole("radio", { name: "Marker" })).toHaveFocus();
+  });
+
+  it("arrow keys move and select the typography, and the preview follows", async () => {
+    const user = userEvent.setup();
+    render(<Editor label="j_card" />);
+    await user.type(field("J-Card title"), "Mix");
+    await user.tab();
+    await user.keyboard("{ArrowRight}");
+    expect(radio("Typewriter")).toHaveFocus();
+    expect(radio("Typewriter")).toBeChecked();
+    expect(screen.getByText("Mix")).toHaveStyle({ fontFamily: TYPOGRAPHIES.typewriter.fontFamily });
+    await user.keyboard("{ArrowDown}");
+    expect(radio("Pencil")).toBeChecked();
+    expect(screen.getByText("Mix")).toHaveStyle({ fontFamily: TYPOGRAPHIES.pencil.fontFamily });
+    await user.keyboard("{ArrowRight}");
+    expect(radio("Marker")).toBeChecked();
+    await user.keyboard("{ArrowLeft}");
+    expect(radio("Pencil")).toBeChecked();
+    await user.keyboard("{ArrowUp}");
+    expect(radio("Typewriter")).toBeChecked();
+    expect(ink().getByRole("radio", { name: "Black" })).toBeChecked();
+  });
+
+  it("arrow keys move and select the ink, wrapping at both ends, and the preview follows", async () => {
+    const user = userEvent.setup();
+    render(<Editor label="j_card" />);
+    await user.type(field("J-Card title"), "Mix");
+    await user.tab();
+    await user.tab();
+    expect(radio("Black")).toHaveFocus();
+    await user.keyboard("{ArrowLeft}");
+    expect(radio("Green")).toBeChecked();
+    expect(screen.getByText("Mix")).toHaveStyle({ color: INKS.green.hex });
+    await user.keyboard("{ArrowRight}");
+    expect(radio("Black")).toBeChecked();
+    await user.keyboard("{ArrowDown}{ArrowDown}");
+    expect(radio("Red")).toBeChecked();
+    expect(radio("Red")).toHaveFocus();
+    expect(screen.getByText("Mix")).toHaveStyle({ color: INKS.red.hex });
+    expect(j().getByRole("radio", { name: "Marker" })).toBeChecked();
+  });
+
+  it("Space selects the focused radio", async () => {
+    const user = userEvent.setup();
+    render(<Editor label="j_card" />);
+    // Focus an unchecked radio directly: Space on the checked one changes nothing.
+    act(() => radio("Red").focus());
+    await user.keyboard(" ");
+    expect(radio("Red")).toBeChecked();
+    expect(radio("Black")).not.toBeChecked();
+    expect(radio("Red")).toHaveFocus();
+    act(() => radio("Pencil").focus());
+    await user.keyboard("[Space]");
+    expect(radio("Pencil")).toBeChecked();
+    expect(radio("Marker")).not.toBeChecked();
+  });
+
+  it("arrow keys in the text field move the caret and do not change the radios", async () => {
+    const user = userEvent.setup();
+    render(<Editor label="j_card" />);
+    await user.type(field("J-Card title"), "ab");
+    await user.keyboard("{ArrowLeft}X");
+    expect(field("J-Card title").value).toBe("aXb");
+    expect(radio("Marker")).toBeChecked();
   });
 });
