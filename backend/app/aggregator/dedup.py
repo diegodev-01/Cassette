@@ -53,10 +53,13 @@ def dedup_key(artist: str, title: str) -> tuple[str, str]:
     return _squash(artist), _squash(_strip_suffixes(title))
 
 
+_PLAYABLE_TYPES = frozenset({PlaybackType.STREAM, PlaybackType.PREVIEW})
+
+
 def is_playable(track: Track) -> bool:
+    """Only stream/preview tracks with a URL are playable; embed is not."""
     return (
-        track.playback.type is not PlaybackType.EXTERNAL_ONLY
-        and track.playback.url is not None
+        track.playback.type in _PLAYABLE_TYPES and track.playback.url is not None
     )
 
 

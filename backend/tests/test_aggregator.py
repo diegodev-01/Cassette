@@ -10,7 +10,7 @@ from pydantic import SecretStr
 
 from app.aggregator import aggregate
 from app.aggregator.adapters import build_adapters
-from app.aggregator.dedup import dedup_key
+from app.aggregator.dedup import dedup_key, is_playable
 from app.models.track import (
     Playback,
     PlaybackType,
@@ -206,6 +206,51 @@ async def test_external_only_and_missing_url_are_discarded():
     async with routed_client({}) as client:
         tracks = await aggregate(adapters, client, "q", 20, 1.75)
     assert [t.title for t in tracks] == ["Fine"]
+
+
+async def test_embed_is_discarded_even_with_url():
+    adapters = [
+        FakeAdapter(
+            Source.DEEZER,
+            [
+                track(Source.DEEZER, "1", "Embedded", ptype=PlaybackType.EMBED),
+                track(Source.DEEZER, "2", "Streamed", ptype=PlaybackType.STREAM),
+                track(Source.DEEZER, "3", "Previewed", ptype=PlaybackType.PREVIEW),
+            ],
+        )
+    ]
+    async with routed_client({}) as client:
+        tracks = await aggregate(adapters, client, "q", 20, 1.75)
+    assert [t.title for t in tracks] == ["Streamed", "Previewed"]
+
+
+async def test_discarded_embed_does_not_shadow_playable_duplicate():
+    adapters = [
+        FakeAdapter(
+            Source.DEEZER,
+            [track(Source.DEEZER, "1", "Song", "The Band", ptype=PlaybackType.EMBED)],
+        ),
+        FakeAdapter(Source.ITUNES, [track(Source.ITUNES, "2", "Song", "The Band")]),
+    ]
+    async with routed_client({}) as client:
+        tracks = await aggregate(adapters, client, "q", 20, 1.75)
+    assert [t.track_id for t in tracks] == ["it_2"]
+
+
+@pytest.mark.parametrize(
+    "ptype,url,expected",
+    [
+        (PlaybackType.STREAM, "https://cdn.example.com/a.mp3", True),
+        (PlaybackType.PREVIEW, "https://cdn.example.com/a.mp3", True),
+        (PlaybackType.EMBED, "https://cdn.example.com/a", False),
+        (PlaybackType.EXTERNAL_ONLY, "https://cdn.example.com/a", False),
+        (PlaybackType.STREAM, None, False),
+        (PlaybackType.PREVIEW, None, False),
+        (PlaybackType.EMBED, None, False),
+    ],
+)
+def test_is_playable_only_stream_or_preview_with_url(ptype, url, expected):
+    assert is_playable(track(Source.DEEZER, "1", "T", ptype=ptype, url=url)) is expected
 
 
 async def test_dedup_keeps_higher_priority_source():
