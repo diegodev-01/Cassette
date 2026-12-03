@@ -16,10 +16,10 @@
 
 ## Phase 3: Physical Cassette Customization
 
-- [ ] 3.1 (FR-04) Versioned TapeDesign model, sanitization, parseTapeDesign, designReducer (see design.md "Tape Design Model").
-- [ ] 3.2 (FR-04) Shell selector (Clear plastic 90s, Matte black, Bone white, Neon Edition, Gold Edition) with cassette preview.
-- [ ] 3.3 (FR-04) J-Card and center sticker editors with marker / typewriter / pencil typography and fixed ink palette; self-hosted fonts precached offline.
-- [ ] 3.4 (FR-04) Back-case dedication editor (≤140 code points, ≤4 lines).
+- [x] 3.1 (FR-04) Versioned TapeDesign model, sanitization, parseTapeDesign, designReducer (see design.md "Tape Design Model").
+- [x] 3.2 (FR-04) Shell selector (Clear plastic 90s, Matte black, Bone white, Neon Edition, Gold Edition) with cassette preview.
+- [x] 3.3 (FR-04) J-Card and center sticker editors with marker / typewriter / pencil typography and fixed ink palette; self-hosted fonts precached offline.
+- [x] 3.4 (FR-04) Back-case dedication editor (≤140 code points, ≤4 lines).
 
 ## Phase 4: Retro Player, Sharing, and Persistence
 
@@ -61,3 +61,4 @@
 - `reason` value `no_candidates` added to `POST /recommend-side-b` (engine returned no candidates for the intent, e.g. Plot Twist without a 0.3 valence contrast); `no_playable_matches` now means candidates existed but none resolved and fit. design.md API Contracts and sequence diagram updated.
 - Phase 3 split into 3.1–3.4 and tied to FR-04. design.md gains "Tape Design Model": the versioned `TapeDesign` object (`schema_version: 1`, `shell`, `j_card`, `center_sticker`, `dedication`) is the share payload's visual config, with sanitization, never-throwing `parseTapeDesign`, React-text-only rendering, self-hosted offline fonts, and WCAG 4.5:1 ink contrast. The class diagram's `TapeDesign` is aligned to it.
 - Phase 3 tasks reconcile the UI wording with FR-04: the typography option is labelled "Marker" (FR-04 and PLANNING say "Sharpie marker") to avoid a brand name in the UI.
+- Phase 3 implemented (3.1–3.4): versioned `TapeDesign` with sanitization, `parseTapeDesign` and `designReducer`; shell selector with a static cassette preview; J-Card and center sticker editors with self-hosted woff2 fonts precached by the Service Worker and a WCAG 4.5:1 ink contrast test; back-case dedication editor (≤140 code points, ≤4 lines). Design state is not persisted or shared yet: serialization into the share payload is Phase 4.
