@@ -15,3 +15,9 @@ def test_cors_allows_frontend_dev_origin():
     origin = "http://localhost:5173"
     response = client.get("/health", headers={"Origin": origin})
     assert response.headers["access-control-allow-origin"] == origin
+
+
+def test_cors_allows_frontend_preview_origin():
+    origin = "http://localhost:4173"
+    response = client.get("/health", headers={"Origin": origin})
+    assert response.headers["access-control-allow-origin"] == origin

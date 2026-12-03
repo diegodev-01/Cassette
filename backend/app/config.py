@@ -25,8 +25,9 @@ class Settings(BaseSettings):
     # Overall deadline for `POST /tracks/resolve` (lookups by track ID).
     tracks_resolve_deadline_sec: float = Field(default=8.0, ge=2.0, le=15.0)
 
-    # Allowed CORS origins (frontend dev origin by default). JSON list in env.
-    cors_origins: list[str] = ["http://localhost:5173"]
+    # Allowed CORS origins: the Vite dev server (5173) and `vite preview` (4173)
+    # by default. JSON list in env.
+    cors_origins: list[str] = ["http://localhost:5173", "http://localhost:4173"]
 
     spotify_client_id: SecretStr | None = None
     spotify_client_secret: SecretStr | None = None
