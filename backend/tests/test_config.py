@@ -67,3 +67,23 @@ def test_side_b_resolve_deadline_within_range_accepted(value):
 def test_side_b_resolve_deadline_outside_range_rejected(value):
     with pytest.raises(ValidationError):
         make(side_b_resolve_deadline_sec=value)
+
+
+def test_tracks_resolve_deadline_default():
+    assert make().tracks_resolve_deadline_sec == 8.0
+
+
+@pytest.mark.parametrize("value", [2.0, 8.0, 15.0])
+def test_tracks_resolve_deadline_within_range_accepted(value):
+    assert make(tracks_resolve_deadline_sec=value).tracks_resolve_deadline_sec == value
+
+
+@pytest.mark.parametrize("value", [0, 1.99, 15.01, 60])
+def test_tracks_resolve_deadline_outside_range_rejected(value):
+    with pytest.raises(ValidationError):
+        make(tracks_resolve_deadline_sec=value)
+
+
+def test_tracks_resolve_deadline_from_env(monkeypatch):
+    monkeypatch.setenv("TRACKS_RESOLVE_DEADLINE_SEC", "5")
+    assert make().tracks_resolve_deadline_sec == 5.0

@@ -3,7 +3,14 @@ from typing import Any, ClassVar
 import httpx
 from pydantic import SecretStr
 
-from app.aggregator.base import SourceError, clean, get_json, normalize_items, or_none
+from app.aggregator.base import (
+    SourceError,
+    clean,
+    first_or_none,
+    get_json,
+    normalize_items,
+    or_none,
+)
 from app.config import Settings
 from app.models.track import (
     Playback,
@@ -46,6 +53,32 @@ class JamendoAdapter:
         if (payload.get("headers") or {}).get("status") != "success":
             raise SourceError("jamendo error payload")
         return normalize_items(self.source, payload["results"], self.parse)
+
+    async def lookup(
+        self, client: httpx.AsyncClient, native_id: str
+    ) -> Track | None:
+        # UNVERIFIED: no credentials were available to check this against the
+        # live API. It assumes the documented `id` filter of `/tracks/`
+        # returns the same envelope and item shape as the search above, with
+        # an empty `results` list for an unknown ID. httpx percent-encodes the
+        # query value.
+        if self._client_id is None:
+            raise SourceError("jamendo not configured")
+        payload = await get_json(
+            client,
+            TRACKS_URL,
+            {
+                "client_id": self._client_id.get_secret_value(),
+                "format": "json",
+                "id": native_id,
+                "include": "musicinfo",
+            },
+        )
+        if (payload.get("headers") or {}).get("status") != "success":
+            raise SourceError("jamendo error payload")
+        return first_or_none(
+            normalize_items(self.source, payload["results"], self.parse)
+        )
 
     @staticmethod
     def parse(raw: dict[str, Any]) -> Track:

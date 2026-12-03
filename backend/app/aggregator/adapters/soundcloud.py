@@ -1,10 +1,18 @@
 import re
 from typing import Any, ClassVar
+from urllib.parse import quote
 
 import httpx
 from pydantic import SecretStr
 
-from app.aggregator.base import SourceError, clean, get_json, normalize_items, or_none
+from app.aggregator.base import (
+    SourceError,
+    clean,
+    first_or_none,
+    get_json,
+    normalize_items,
+    or_none,
+)
 from app.config import Settings
 from app.models.track import (
     Playback,
@@ -46,6 +54,21 @@ class SoundCloudAdapter:
             },
         )
         return normalize_items(self.source, payload, self.parse)
+
+    async def lookup(
+        self, client: httpx.AsyncClient, native_id: str
+    ) -> Track | None:
+        # UNVERIFIED: no credentials were available to check this against the
+        # live API. It assumes `GET /tracks/{id}` returns one track object
+        # shaped like a search item. An unknown ID raises on HTTP 404.
+        if self._client_id is None:
+            raise SourceError("soundcloud not configured")
+        payload = await get_json(
+            client,
+            f"{TRACKS_URL}/{quote(native_id, safe='')}",
+            {"client_id": self._client_id.get_secret_value()},
+        )
+        return first_or_none(normalize_items(self.source, [payload], self.parse))
 
     @staticmethod
     def parse(raw: dict[str, Any]) -> Track:

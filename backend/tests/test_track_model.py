@@ -1,7 +1,10 @@
+import re
+
 import pytest
 from pydantic import ValidationError
 
 from app.models.track import (
+    TRACK_ID_PATTERN,
     AudioFeatures,
     Playback,
     PlaybackType,
@@ -164,3 +167,17 @@ def test_parse_rejects_invalid(bad):
 def test_make_rejects_empty_native_id():
     with pytest.raises(ValueError):
         make_track_id(Source.DEEZER, "")
+
+
+@pytest.mark.parametrize(
+    "value", ["dz_1", "sc_9847123", "au_bVrd2zW", "ds_" + "a" * 64, "sp_0"]
+)
+def test_track_id_pattern_accepts_valid_ids(value):
+    assert re.fullmatch(TRACK_ID_PATTERN, value)
+
+
+@pytest.mark.parametrize(
+    "value", ["", "dz_", "xx_1", "DZ_1", "dz-1", "dz_a b", "dz_1\n", "dz_" + "a" * 65, "dz_é"]
+)
+def test_track_id_pattern_rejects_invalid_ids(value):
+    assert not re.fullmatch(TRACK_ID_PATTERN, value)

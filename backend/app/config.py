@@ -22,6 +22,9 @@ class Settings(BaseSettings):
     # Overall deadline for resolving Side B candidates to playable tracks.
     side_b_resolve_deadline_sec: float = Field(default=8.0, ge=2.0, le=15.0)
 
+    # Overall deadline for `POST /tracks/resolve` (lookups by track ID).
+    tracks_resolve_deadline_sec: float = Field(default=8.0, ge=2.0, le=15.0)
+
     # Allowed CORS origins (frontend dev origin by default). JSON list in env.
     cors_origins: list[str] = ["http://localhost:5173"]
 

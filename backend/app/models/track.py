@@ -45,6 +45,12 @@ SOURCE_PREFIX: dict[Source, str] = {
 }
 _PREFIX_SOURCE: dict[str, Source] = {p: s for s, p in SOURCE_PREFIX.items()}
 
+# Shape accepted on the wire (`POST /tracks/resolve`, share payloads):
+# `^(sc|sp|dz|it|jm|au|ds)_[A-Za-z0-9]{1,64}$`. Written without Python-only
+# syntax so Pydantic's Rust regex engine accepts it, and `$` never matches
+# before a trailing newline there.
+TRACK_ID_PATTERN = "^(" + "|".join(SOURCE_PREFIX.values()) + ")_[A-Za-z0-9]{1,64}$"
+
 
 def make_track_id(source: Source, native_id: str | int) -> str:
     """Build `<prefix>_<native_id>` for `source`."""

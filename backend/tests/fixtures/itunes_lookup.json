@@ -1,0 +1,20 @@
+{
+  "resultCount": 1,
+  "results": [
+    {
+      "wrapperType": "track",
+      "kind": "song",
+      "artistId": 5468295,
+      "collectionId": 697194953,
+      "trackId": 697195462,
+      "artistName": "Daft Punk",
+      "collectionName": "Discovery",
+      "trackName": "One More Time",
+      "previewUrl": "https://audio-ssl.itunes.apple.com/itunes-assets/AudioPreview221/v4/5d/93/d8/5d93d83f-ad1e-da4d-1d79-9937bdff24ec/mzaf_14396932211949300852.plus.aac.p.m4a",
+      "artworkUrl100": "https://is1-ssl.mzstatic.com/image/thumb/Music221/v4/fd/4a/77/fd4a77db-0ebc-d043-41a2-f32fa1bb0fb4/dj.qrikkdwj.jpg/100x100bb.jpg",
+      "trackTimeMillis": 320357,
+      "primaryGenreName": "Dance",
+      "isStreamable": true
+    }
+  ]
+}

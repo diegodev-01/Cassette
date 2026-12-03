@@ -17,6 +17,7 @@ import httpx
 
 from app.aggregator import aggregate
 from app.aggregator.base import SourceAdapter
+from app.aggregator.deadline import wait_until_deadline
 from app.aggregator.dedup import dedup_key
 from app.config import Settings
 from app.dataset import FeatureIndex, enrich_tracks
@@ -110,17 +111,7 @@ async def resolve_candidates(
         asyncio.create_task(_resolve_one(c, semaphore, adapters, client, timeout))
         for c in candidates
     ]
-    pending = 0
-    try:
-        if tasks:
-            _, not_done = await asyncio.wait(tasks, timeout=deadline)
-            pending = len(not_done)
-    finally:
-        # Also runs when the request itself is cancelled.
-        for task in tasks:
-            if not task.done():
-                task.cancel()
-        await asyncio.gather(*tasks, return_exceptions=True)
+    pending = await wait_until_deadline(tasks, deadline)
 
     resolved: list[Resolved] = []
     for candidate, task in zip(candidates, tasks, strict=True):

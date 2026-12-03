@@ -3,7 +3,13 @@ from urllib.parse import quote
 
 import httpx
 
-from app.aggregator.base import clean, get_json, normalize_items, or_none
+from app.aggregator.base import (
+    clean,
+    first_or_none,
+    get_json,
+    normalize_items,
+    or_none,
+)
 from app.config import Settings
 from app.models.track import (
     Playback,
@@ -37,6 +43,22 @@ class AudiusAdapter:
             {"query": query, "limit": limit, "app_name": self._app_name},
         )
         return normalize_items(self.source, payload["data"], self.parse)
+
+    async def lookup(
+        self, client: httpx.AsyncClient, native_id: str
+    ) -> Track | None:
+        # `data` is one track object (a list for search). An unknown or
+        # malformed ID answers HTTP 400 `{"error": "invalid trackId"}`, which
+        # raises like any HTTP error.
+        payload = await get_json(
+            client,
+            f"{API_HOST}/v1/tracks/{quote(native_id, safe='')}",
+            {"app_name": self._app_name},
+        )
+        data = payload.get("data")
+        if not isinstance(data, dict):
+            return None
+        return first_or_none(normalize_items(self.source, [data], self.parse))
 
     def parse(self, raw: dict[str, Any]) -> Track:
         track_id = clean(raw["id"])

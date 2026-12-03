@@ -2,7 +2,7 @@
 
 import logging
 from collections.abc import Callable, Iterable
-from typing import Any, ClassVar, Protocol
+from typing import Any, ClassVar, Protocol, runtime_checkable
 
 import httpx
 from pydantic import ValidationError
@@ -22,6 +22,22 @@ class SourceAdapter(Protocol):
     async def search(
         self, client: httpx.AsyncClient, query: str, limit: int
     ) -> list[Track]: ...
+
+
+@runtime_checkable
+class LookupAdapter(Protocol):
+    """An adapter that can fetch one track by its source-native ID.
+
+    Used by `POST /tracks/resolve`. Like `search`, `lookup` raises on HTTP
+    errors and error payloads. It returns None when the source answered but
+    has no such track (or the item cannot be normalized).
+    """
+
+    source: ClassVar[Source]
+
+    async def lookup(
+        self, client: httpx.AsyncClient, native_id: str
+    ) -> Track | None: ...
 
 
 class SourceError(Exception):
@@ -52,6 +68,11 @@ def normalize_items(
         except (ValidationError, KeyError, TypeError, ValueError, AttributeError) as exc:
             logger.debug("%s: skipped item (%s)", source.value, type(exc).__name__)
     return tracks
+
+
+def first_or_none(tracks: list[Track]) -> Track | None:
+    """The first normalized track, or None when there is none."""
+    return tracks[0] if tracks else None
 
 
 def clean(value: Any) -> str:

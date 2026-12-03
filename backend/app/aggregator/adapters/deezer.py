@@ -1,8 +1,16 @@
 from typing import Any, ClassVar
+from urllib.parse import quote
 
 import httpx
 
-from app.aggregator.base import SourceError, clean, get_json, normalize_items, or_none
+from app.aggregator.base import (
+    SourceError,
+    clean,
+    first_or_none,
+    get_json,
+    normalize_items,
+    or_none,
+)
 from app.config import Settings
 from app.models.track import (
     Playback,
@@ -13,6 +21,11 @@ from app.models.track import (
 )
 
 SEARCH_URL = "https://api.deezer.com/search"
+TRACK_URL = "https://api.deezer.com/track/"
+
+# Error code of `{"error": {"type": "DataException", "code": 800}}`, returned
+# with HTTP 200 for an unknown track ID (checked live).
+_NO_DATA_CODE = 800
 
 
 class DeezerAdapter:
@@ -33,6 +46,19 @@ class DeezerAdapter:
         if "error" in payload:
             raise SourceError("deezer error payload")
         return normalize_items(self.source, payload["data"], self.parse)
+
+    async def lookup(
+        self, client: httpx.AsyncClient, native_id: str
+    ) -> Track | None:
+        payload = await get_json(client, TRACK_URL + quote(native_id, safe=""), {})
+        error = payload.get("error")
+        if error:
+            if isinstance(error, dict) and error.get("code") == _NO_DATA_CODE:
+                return None
+            raise SourceError("deezer error payload")
+        # The response is one track object shaped like a search item, with a
+        # fresh signed `preview` URL.
+        return first_or_none(normalize_items(self.source, [payload], self.parse))
 
     @staticmethod
     def parse(raw: dict[str, Any]) -> Track:
