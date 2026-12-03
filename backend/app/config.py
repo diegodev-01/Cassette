@@ -1,4 +1,5 @@
 from functools import lru_cache
+from pathlib import Path
 
 from pydantic import Field, SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -31,6 +32,10 @@ class Settings(BaseSettings):
 
     dataset_s3_bucket: str | None = None
     dataset_s3_key: str | None = None
+
+    # Local audio-features dataset (.csv or .json). Optional: without it,
+    # `audio_features` stays null. Loading from S3 arrives in a later task.
+    dataset_path: Path | None = None
 
 
 @lru_cache

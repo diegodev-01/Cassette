@@ -1,0 +1,10 @@
+[
+  {"dataset_id": "ds1", "artist": "Velvet Comet", "title": "Glass Hours", "energy": 0.82, "valence": 0.64, "tempo": 124.0, "danceability": 0.71, "tags": ["synthwave", "night drive"], "duration_sec": 215},
+  {"dataset_id": "ds2", "artist": "The Paper Lanterns", "title": "Slow Orbit", "energy": 0.35, "valence": 0.28, "tempo": 86.5, "danceability": 0.42, "tags": ["dream pop", "chill"], "duration_sec": 243},
+  {"dataset_id": "ds3", "artist": "Quartz Avenue", "title": "Static Bloom (feat. Mira Voss)", "energy": 0.91, "valence": 0.77, "tempo": 140.0, "danceability": 0.83, "tags": ["Electronic", "dance"], "duration_sec": 198},
+  {"dataset_id": "ds4", "artist": "Hollow Pines", "title": "Last Train Home", "energy": 0.48, "valence": 0.35, "tempo": 102.0, "danceability": null, "tags": ["folk", "Indie"], "duration_sec": 267},
+  {"dataset_id": "ds5", "artist": "Marble Echo", "title": "Paper Moons", "energy": 0.66, "valence": 0.52, "tempo": 118.0, "danceability": 0.60, "tags": [], "duration_sec": null},
+  {"dataset_id": "ds6", "artist": "Marble Echo", "title": "Paper Moons - Remastered 2011", "energy": 0.64, "valence": 0.50, "tempo": 117.0, "danceability": 0.58, "tags": ["remaster"], "duration_sec": 230},
+  {"dataset_id": "ds7", "artist": "Nova Tide", "title": "Salt Light", "energy": 0.57, "valence": 0.81, "tempo": 96.0, "danceability": 0.69, "tags": ["pop", "summer"], "duration_sec": 205},
+  {"dataset_id": "ds8", "artist": "Copper Fields", "title": "Late Bloom", "energy": 0.12, "valence": 0.20, "tempo": 70.0, "danceability": 0.15, "tags": ["ambient", "Chill"], "duration_sec": 310}
+]

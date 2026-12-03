@@ -1,14 +1,16 @@
 import asyncio
+import logging
 
 import httpx
 import pytest
 from fastapi.testclient import TestClient
-from helpers import json_response, make_settings, routed_client, status_response
+from helpers import FIXTURES, json_response, make_settings, routed_client, status_response
 
 from app.aggregator.adapters import build_adapters
 from app.config import get_settings
+from app.dataset import DatasetRow, FeatureIndex
 from app.main import app
-from app.routers.search import get_adapters, get_http_client
+from app.routers.search import get_adapters, get_feature_index, get_http_client
 
 ALL_OK = {
     "api.deezer.com": json_response("deezer_search.json"),
@@ -21,9 +23,10 @@ ALL_OK = {
 def make_client():
     clients: list[TestClient] = []
 
-    def factory(routes) -> TestClient:
+    def factory(routes, index: FeatureIndex | None = None) -> TestClient:
         settings = make_settings()
         mock = routed_client(routes)
+        app.dependency_overrides[get_feature_index] = lambda: index or FeatureIndex.empty()
         app.dependency_overrides[get_settings] = lambda: settings
         app.dependency_overrides[get_http_client] = lambda: mock
         app.dependency_overrides[get_adapters] = lambda: build_adapters(settings)
@@ -117,3 +120,121 @@ def test_lifespan_creates_and_closes_shared_client():
         assert {a.source.value for a in app.state.adapters} >= {"Deezer", "iTunes", "Audius"}
         assert client.get("/health").status_code == 200
     assert shared.is_closed
+
+
+def dataset_row(artist: str, title: str, **overrides) -> DatasetRow:
+    data = {
+        "dataset_id": "r",
+        "artist": artist,
+        "title": title,
+        "energy": 0.8,
+        "valence": 0.6,
+        "tempo": 120.0,
+        "danceability": 0.9,
+        "tags": ["Dance", "electro"],
+    }
+    data.update(overrides)
+    return DatasetRow(**data)
+
+
+def test_search_enriches_matching_tracks_only(make_client):
+    # Matches the Deezer track despite its "(feat. ...)" suffix. The iTunes
+    # track has no entry.
+    index = FeatureIndex.from_rows([dataset_row("daft punk", "Instant Crush")])
+    tracks = make_client(ALL_OK, index).get("/search", params={"q": "x"}).json()["tracks"]
+    by_id = {t["track_id"]: t for t in tracks}
+    assert by_id["dz_67238732"]["audio_features"] == {
+        "energy": 0.8,
+        "valence": 0.6,
+        "tempo": 120.0,
+    }
+    assert by_id["dz_67238732"]["tags"] == ["Dance", "electro"]
+    assert "danceability" not in by_id["dz_67238732"]["audio_features"]
+    assert "danceability" not in by_id["dz_67238732"]
+    assert by_id["it_697195462"]["audio_features"] is None
+    assert by_id["it_697195462"]["tags"] == ["Dance"]
+    assert by_id["au_bVrd2zW"]["audio_features"] is None
+    # Order and the rest of the payload are unchanged.
+    assert [t["track_id"] for t in tracks] == ["dz_67238732", "it_697195462", "au_bVrd2zW"]
+    assert by_id["dz_67238732"]["source_badge"] == "via Deezer"
+
+
+def test_search_ambiguous_dataset_match_stays_null(make_client):
+    index = FeatureIndex.from_rows(
+        [
+            dataset_row("Daft Punk", "One More Time", dataset_id="a"),
+            dataset_row("Daft Punk", "One More Time (feat. X)", dataset_id="b"),
+        ]
+    )
+    tracks = make_client(ALL_OK, index).get("/search", params={"q": "x"}).json()["tracks"]
+    assert all(t["audio_features"] is None for t in tracks)
+
+
+def test_search_without_index_is_unchanged(make_client):
+    with_empty = make_client(ALL_OK).get("/search", params={"q": "x"}).json()
+    assert all(t["audio_features"] is None for t in with_empty["tracks"])
+    assert [t["tags"] for t in with_empty["tracks"]] == [[], ["Dance"], ["Dubstep", "Energizing"]]
+
+
+def test_search_falls_back_to_no_enrichment_when_state_has_no_index(make_client, monkeypatch):
+    client = make_client(ALL_OK)
+    del app.dependency_overrides[get_feature_index]
+    monkeypatch.setattr(app.state, "feature_index", FeatureIndex.empty(), raising=False)
+    monkeypatch.delattr(app.state, "feature_index")
+    tracks = client.get("/search", params={"q": "x"}).json()["tracks"]
+    assert len(tracks) == 3
+    assert all(t["audio_features"] is None for t in tracks)
+
+
+@pytest.fixture
+def lifespan_settings(monkeypatch):
+    """Return a setter for the settings the lifespan reads.
+
+    The lifespan stores the index on the shared `app.state`, so monkeypatch
+    restores (or removes) it afterwards to keep other tests unaffected.
+    """
+    from app import main
+
+    monkeypatch.setattr(app.state, "feature_index", FeatureIndex.empty(), raising=False)
+
+    def use(**kwargs) -> None:
+        monkeypatch.setattr(main, "settings", make_settings(**kwargs))
+
+    return use
+
+
+def test_lifespan_with_bad_dataset_path_still_starts(lifespan_settings, tmp_path, caplog):
+    missing = tmp_path / "private-dir" / "missing.csv"
+    lifespan_settings(dataset_path=missing)
+    caplog.set_level(logging.DEBUG)
+    with TestClient(app) as client:
+        assert client.get("/health").status_code == 200
+        assert len(app.state.feature_index) == 0
+    warnings = [r for r in caplog.records if r.levelno == logging.WARNING]
+    assert len(warnings) == 1
+    assert "missing.csv" in warnings[0].getMessage()
+    assert "private-dir" not in caplog.text
+
+
+def test_lifespan_with_unsupported_dataset_still_starts(lifespan_settings, tmp_path):
+    path = tmp_path / "data.parquet"
+    path.write_bytes(b"PAR1")
+    lifespan_settings(dataset_path=path)
+    with TestClient(app) as client:
+        assert client.get("/health").status_code == 200
+        assert len(app.state.feature_index) == 0
+
+
+def test_lifespan_without_dataset_path_has_empty_index(lifespan_settings):
+    lifespan_settings()
+    with TestClient(app):
+        assert len(app.state.feature_index) == 0
+
+
+def test_lifespan_loads_dataset_into_state(lifespan_settings):
+    lifespan_settings(dataset_path=FIXTURES / "dataset_sample.csv")
+    with TestClient(app):
+        index = app.state.feature_index
+        assert len(index) == 6
+        found = index.lookup("Velvet Comet", "Glass Hours")
+        assert found is not None and found.dataset_id == "ds1"

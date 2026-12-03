@@ -1,3 +1,5 @@
+from pathlib import Path
+
 import pytest
 from pydantic import SecretStr, ValidationError
 
@@ -14,6 +16,7 @@ def test_defaults():
     assert s.source_timeout_sec == 1.75
     assert s.spotify_client_id is None
     assert s.dataset_s3_bucket is None
+    assert s.dataset_path is None
 
 
 @pytest.mark.parametrize("value", [1.5, 1.75, 2.0])
@@ -39,3 +42,13 @@ def test_secrets_are_secretstr_and_masked(monkeypatch):
     assert isinstance(s.spotify_client_secret, SecretStr)
     assert "s3cret" not in repr(s)
     assert s.spotify_client_secret.get_secret_value() == "s3cret"
+
+
+def test_dataset_path_from_env(monkeypatch):
+    monkeypatch.setenv("DATASET_PATH", "/data/audio_features.csv")
+    assert make().dataset_path == Path("/data/audio_features.csv")
+
+
+def test_empty_dataset_path_env_means_unset(monkeypatch):
+    monkeypatch.setenv("DATASET_PATH", "")
+    assert make().dataset_path is None
