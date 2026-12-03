@@ -1,0 +1,41 @@
+@startuml sequence-diagram
+title Secuencia: Generación de Side B y Agregación Multi-Fuente
+
+autonumber
+actor Usuario
+participant "Frontend\n(React/PWA)" as FE
+participant "Backend API\n(FastAPI)" as API
+participant "Motor ML\n(Vector/KNN)" as ML
+database "Dataset Local\n(S3 CSV/Parquet)" as DS
+participant "Fuentes Externas\n(SoundCloud, Deezer,\niTunes, Audius, Jamendo)" as EXT
+participant "Spotify API\n(Opcional/Cuota)" as SP
+
+Usuario -> FE: Pulsa "Generar Lado B Mágico"\n(elige Side A + Intención)
+FE -> API: POST /recommend-side-b\n{side_a_tracks, intent, max_minutes}
+
+API -> ML: Extraer perfil Side A\n(tags, género, tempo, energy, valence)
+ML -> DS: Consultar features base y vectores
+DS --> ML: Vectores y metadatos locales
+ML -> ML: Calcular similitud / KNN\n+ ordenar transiciones BPM
+ML --> API: Lista de candidatos Side B
+
+loop Para cada candidato (en paralelo, timeout 1.5s - 2s)
+    API -> EXT: Buscar pista y stream/preview
+    EXT --> API: Metadatos + URL reproducible / Timeout / Error
+
+    opt Si cuota activa y habilitado
+        API -> SP: Consultar pista/features
+        SP --> API: Respuesta o 401/403/429
+    end
+
+    alt Existe versión reproducible válida
+        API -> API: Mapear a modelo Track\n+ asignar source_badge
+    else Error, timeout o sin audio válido
+        API -> API: Omitir silenciosamente\n(graceful degradation)
+    end
+end
+
+API --> FE: Respuesta 200 OK\n{side_b_tracks[], explainability}
+FE -> FE: Guardar en IndexedDB y renderizar\ntracklist con insignias de origen
+FE --> Usuario: Muestra Lado B listo para reproducir
+@enduml

@@ -1,0 +1,132 @@
+@startuml class-diagram
+title Clases: Dominio de Mixtape Resurrection, Agregador y ML
+
+skinparam classAttributeIconSize 0
+
+enum TapeFormat {
+    C60
+    C90
+}
+
+enum SideLabel {
+    SIDE_A
+    SIDE_B
+}
+
+enum SideBIntent {
+    SAME_VIBE
+    DEEP_CUT_DISCOVERY
+    PLOT_TWIST
+}
+
+enum PlaybackType {
+    STREAM
+    PREVIEW
+    EMBED
+    EXTERNAL_ONLY
+}
+
+enum SourceName {
+    SOUNDCLOUD
+    SPOTIFY
+    DEEZER
+    ITUNES
+    JAMENDO
+    AUDIUS
+    DATASET
+}
+
+class AudioFeatures {
+    +float energy
+    +float valence
+    +float tempo
+    +float danceability
+}
+
+class PlaybackInfo {
+    +PlaybackType type
+    +string url
+}
+
+class Track {
+    +string track_id
+    +SourceName source
+    +string source_badge
+    +string title
+    +string artist
+    +string album_art_url
+    +int duration_sec
+    +PlaybackInfo playback
+    +string[] tags
+    +AudioFeatures audio_features
+    +string explainability_note
+}
+
+class TapeDesign {
+    +string shell_style
+    +string j_card_font
+    +string center_label_text
+    +string dedication
+    +boolean no_track_skipping
+    +float tape_wear_level
+}
+
+class TapeSide {
+    +SideLabel label
+    +int max_duration_sec
+    +Track[] tracks
+    +int totalDurationSec()
+    +int remainingDurationSec()
+    +boolean canAddTrack(Track t)
+}
+
+class Mixtape {
+    +string id
+    +string title
+    +TapeFormat format
+    +TapeSide side_a
+    +TapeSide side_b
+    +TapeDesign design
+    +string toCompactPayload()
+}
+
+interface MusicSourceAdapter {
+    +SourceName source_name
+    +int timeout_ms
+    +Track[] search(string query)
+    +Track? resolveCandidate(string title, string artist)
+}
+
+class ParallelAggregator {
+    -MusicSourceAdapter[] adapters
+    +Track[] searchAll(string query)
+    +Track? resolveFirstPlayable(string title, string artist)
+}
+
+interface SideBStrategy {
+    +Track[] recommend(Track[] side_a, int target_count)
+}
+
+class SideBRecommender {
+    -SideBStrategy strategy
+    +Track[] generateSideB(Track[] side_a, SideBIntent intent)
+    +Track[] smoothBpmTransitions(Track[] tracks)
+}
+
+class ShareService {
+    +string buildShareUrl(Mixtape tape, boolean use_lz_string)
+    +string generateVCardPayload(string contact_info)
+    +boolean supportsWebNfc()
+}
+
+Mixtape "1" *-- "2" TapeSide
+Mixtape "1" *-- "1" TapeDesign
+TapeSide "1" o-- "*" Track
+Track "1" *-- "1" PlaybackInfo
+Track "1" *-- "0..1" AudioFeatures
+ParallelAggregator "1" o-- "*" MusicSourceAdapter
+SideBRecommender "1" --> "1" SideBStrategy
+SideBRecommender ..> Track : recomienda
+ParallelAggregator ..> Track : normaliza
+ShareService ..> Mixtape : serializa
+@enduml

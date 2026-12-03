@@ -1,0 +1,51 @@
+@startuml flow-diagram
+title Flujo: Creación, Intercambio (QR/NFC) y Reproducción
+
+start
+:Usuario crea cinta en PWA;
+:Añade canciones al Side A\n(verifica límite C-60 / C-90);
+
+if (¿Generar Side B con ML?) then (Sí)
+    :Selecciona intención\n(Same Vibe / Deep Cut / Plot Twist);
+    :Genera y ordena Side B por transición BPM;
+else (No)
+    :Mantiene cinta solo con Side A\no edición manual;
+endif
+
+:Personaliza carcasa, J-Card,\ndedicatoria y reglas opcionales\n(ej. No Track Skipping, Tape Wear);
+
+fork
+    :Guarda en Backend (PostgreSQL/Supabase)\ny genera URL corta / QR dinámico;
+fork again
+    :Comprime payload (LZ-String) en URL\ny guarda copia local (IndexedDB);
+end fork
+
+:Comparte vía QR, enlace o Web NFC;
+
+:Receptor escanea QR / acerca NFC / abre enlace;
+
+if (¿Payload completo en URL o caché local?) then (Sí)
+    :Carga cinta directamente\n(soporte offline-first);
+else (No)
+    :Consulta Backend por ID de cinta;
+endif
+
+:Animación de abrir caja e insertar cinta en deck;
+
+repeat
+    :Reproduce pista actual (Web Audio API);
+    if (¿Tape Wear activo?) then (Sí)
+        :Incrementa sutilmente hiss\ny marca de desgaste de cinta;
+    endif
+    if (¿Usuario intenta saltar pista?) then (Sí)
+        if (¿No Track Skipping activo?) then (Sí)
+            :Bloquea salto directo;\nexige mantener Fast Forward (>>);
+        else (No)
+            :Avanza a siguiente pista;
+        endif
+    endif
+repeat while (¿Continúa escuchando y volteando A/B?) is (Sí)
+
+:Detiene reproducción;
+stop
+@enduml
