@@ -12,7 +12,7 @@
 - [ ] 2.1b (optional) S3 dataset loading behind configuration (boto3; pyarrow only if Parquet is enabled). Local DATASET_PATH (CSV/JSON) is the MVP default.
 - [ ] 2.1c (post-MVP) Spotify adapter — deferred: API restrictions for new apps and developer-terms limits on ML use.
 - [x] 2.2 (FR-03) Implement similarity/KNN strategies for *Same Vibe*, *Deep Cut Discovery*, and *Plot Twist* over the in-process FAISS index, along with BPM transition smoothing and explainability notes, as specified in design.md "Side B Engine". Backend engine module only; the endpoint is 2.3.
-- [ ] 2.3 (FR-03) Expose the `POST /recommend-side-b` endpoint and connect it to multi-source resolution.
+- [ ] 2.3 (FR-03) Expose `POST /recommend-side-b` as specified in design.md "API Contracts" and "Side B Engine > Resolution and fitting": over-fetch candidates, resolve them through the aggregator with bounded concurrency and an overall deadline, fit them to `max_side_sec`, enrich `audio_features`, apply BPM smoothing, and rebuild each `explainability_note` on the final order. Return `{side_b_tracks: [{track, explainability_note}], reason}`, with `reason` set only when the list is empty.
 
 ## Phase 3: Physical Cassette Customization
 
@@ -53,3 +53,5 @@
 - 2.2 implemented: FAISS-backed Side B engine (Same Vibe, Deep Cut Discovery, Plot Twist), BPM smoothing, explainability notes; endpoint follows in 2.3.
 - Spotify post-MVP and dataset-not-a-search-source alignment: PLANNING.es.md and PLANNING.md badge list marks `via Spotify` post-MVP and `via Dataset` as unused in search; containers diagram labels the Spotify container and relation "(post-MVP)"; class-diagram `SourceName` note added; Sharing sections state that online loads always resolve fresh playback URLs via `POST /tracks/resolve`; task 2.1a canonical column is now `track_id (alias dataset_id)`.
 - Side B review fixes: Deep Cut note no longer claims "lesser-known"; Plot Twist keeps only candidates with valence contrast of at least 0.3 and may return fewer than `limit`; `DatasetRow` is frozen; `VectorIndex` precomputes dedup and artist keys; index build failures at startup fall back to empty indexes. Rules recorded in design.md "Side B Engine".
+- Side B similarity is L2 (Euclidean) distance, not cosine: L2 keeps the level of each feature, while cosine treats calm and intense tracks with the same proportions as identical (PLANNING.es.md and PLANNING.md, matching the FAISS `IndexFlatL2` engine).
+- 2.3 contract: `POST /recommend-side-b` request/response, `reason` values (`insufficient_audio_features`, `dataset_unavailable`, `no_playable_matches`) and the "Resolution and fitting" rules (over-fetch, bounded-concurrency resolution with an 8s deadline, strict `dedup_key` match, capacity fitting, final BPM order, per-track notes) recorded in design.md; sequence diagram updated, class-diagram `generateSideB` takes `max_side_sec`.

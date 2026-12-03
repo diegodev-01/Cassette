@@ -44,6 +44,11 @@ Define the technical architecture for creating digital tapes with a hand-curated
 - `GET /search?q=<query>&limit=<n>` returns `{tracks: Track[]}` from the aggregator. Results are deduplicated by normalized (artist, title), keeping the result from the higher-priority source. Priority: SoundCloud > Spotify > Deezer > iTunes > Jamendo > Audius > Dataset. Spotify is post-MVP and the dataset is not a search source, but both stay in `SOURCE_PRIORITY` and the `Source` enum.
 - `POST /tracks/resolve` takes `{track_ids: string[]}` and returns `{tracks: Track[]}`. Unresolvable IDs are omitted silently. The client calls it only when IDs from a shared payload cannot be resolved from local IndexedDB.
 - `POST /tracks/resolve` re-fetches fresh `playback` URLs from the sources. Preview URLs from some sources (Deezer, for example) are signed and short-lived, so shared payloads must never rely on stored URLs. The client resolves fresh `playback` URLs on every load or play of a shared tape while online. IndexedDB caches metadata only, and offline playback uses only audio already cached by the Service Worker.
+- `POST /recommend-side-b` generates Side B.
+  - Request: `{side_a_tracks: Track[] (1–100), intent: "SAME_VIBE" | "DEEP_CUT_DISCOVERY" | "PLOT_TWIST", max_side_sec: int 60–2700}`. `max_side_sec` is the full Side B capacity.
+  - Response 200: `{side_b_tracks: [{track: Track, explainability_note: string}], reason: string | null}`.
+  - `reason` is set only when `side_b_tracks` is empty. Values: `insufficient_audio_features`, `dataset_unavailable`, `no_playable_matches`.
+  - Invalid input returns 422. Any valid request returns 200, even when every source fails.
 
 ## Dataset
 
@@ -76,6 +81,26 @@ The engine is a pure module (`app/recommender/`) that works on the loaded datase
 **Index data.** `VectorIndex` precomputes, once per row, the `dedup_key`, the normalized artist key and the artist row counts, so the engine does not recompute them per request. `DatasetRow` is frozen, and rows are shared across requests by the vector and feature indexes. Frozen is shallow: `tags` is still a list and must not be modified. If building either index fails at startup, the app starts with an empty feature index and no vector index.
 
 **Engine output** (internal, not the public API contract): `SideBResult { intent, entries: SideBCandidate[], reason: str | None, profile: {energy, valence, tempo} | None }` and `SideBCandidate { row: DatasetRow, score: float, explainability_note: str }`. Task 2.3 maps each candidate to a playable `Track` and wraps it with `explainability_note`.
+
+### Resolution and fitting
+
+`POST /recommend-side-b` turns the engine's dataset candidates into playable tracks that fit the side.
+
+- **Over-fetch.** Request `N = min(60, ceil(max_side_sec / 210) * 3)` candidates from the engine, in score order.
+- **Resolution.**
+  - Search each candidate through the aggregator with the query `"{artist} {title}"` and `limit=5`.
+  - Accept only the first result whose normalized `dedup_key(artist, title)` exactly equals the candidate's. The aggregator keeps one result per key and prefers the higher-priority source, so the match comes from the highest-priority source that has a playable version.
+  - Run at most 5 resolutions at once.
+  - The overall deadline is 8s. When it expires, cancel what is still pending and use what has resolved.
+  - Failures are skipped silently.
+- **Fitting.**
+  - Go through the resolved candidates in engine score order.
+  - Use the resolved `Track.duration_sec`.
+  - Skip any track that doesn't fit and keep going. A track that fills the remaining capacity exactly is allowed.
+  - Drop tracks whose `dedup_key` or `track_id` matches Side A or a track already in Side B.
+- Enrich the final tracks' `audio_features` from the feature index.
+- Reorder the final selection with BPM smoothing, starting from Side A's last tempo.
+- Rebuild every `explainability_note` on the final order, so the transition suffix always refers to the previous track on the tape.
 
 ## Open risks
 

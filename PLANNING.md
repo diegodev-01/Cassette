@@ -53,7 +53,7 @@ To maximize catalog availability without depending on restrictions or outages fr
 - **API & Logic:** FastAPI (Python) — ideal for serving both REST endpoints and the recommendation model in one place.
 - **Database:** PostgreSQL or Supabase (to store created mixtapes, visual configs, and stats) + ChromaDB / FAISS (for fast vector similarity search of music).
 - **ML Engine (Side B):**
-  - **Approach 1 (Content-Based Filtering):** Vectorization of acoustic features (`valence`, `energy`, `tempo`, `danceability`) + Cosine Similarity to preserve Side A's "vibe."
+  - **Approach 1 (Content-Based Filtering):** Vectorization of acoustic features (`valence`, `energy`, `tempo`, `danceability`) + L2 (Euclidean) distance to preserve Side A's "vibe." L2 is used because it keeps the level of each feature, while cosine treats a calm track and an intense one with the same proportions as identical.
   - **Approach 2 (Smart Transitions):** Ordering Side B tracks by smoothing BPM (tempo) shifts so it feels like a mix made by a DJ or a thoughtful friend.
 
 ### Sharing and Exchange (IrDA / Tangibility Inspiration)
@@ -94,7 +94,7 @@ All sources map to a common structure before reaching the frontend or recommenda
 ```markdown
 ### Side B Pipeline (ML + Multi-Source)
 1. **Side A profile extraction:** Extract tags, genres, and audio features from user-selected tracks (matching API metadata against the local dataset).
-2. **Similarity scoring:** A lightweight Python model (cosine similarity / KNN on features and tags) picks candidate tracks that match the Side A vibe while introducing discovery.
+2. **Similarity scoring:** A lightweight Python model (L2 distance / KNN on features and tags; L2 keeps the level of each feature, which cosine ignores) picks candidate tracks that match the Side A vibe while introducing discovery.
 3. **Multi-source resolution:** Each candidate is queried in parallel across SoundCloud, Spotify (post-MVP), Deezer, iTunes, Audius, and Jamendo. Keep the first playable version and attach its `source_badge` on the Side B sleeve.
 ```
 

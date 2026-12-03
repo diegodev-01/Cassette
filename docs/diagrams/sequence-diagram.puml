@@ -15,25 +15,39 @@ FE -> API: POST /recommend-side-b\n{side_a_tracks, intent, max_side_sec}
 API -> ML: Extraer perfil Side A\n(tags, género, tempo, energy, valence)
 ML -> DS: Consultar features del Lado A\ny vectores de candidatas
 DS --> ML: Vectores y metadatos locales
-ML -> ML: Calcular similitud / KNN\n+ ordenar transiciones BPM
-ML --> API: Lista de candidatos Side B
+ML -> ML: Calcular distancia L2 / KNN\n(sobre-pedir N = min(60, ceil(max_side_sec/210)*3)\ncandidatas, en orden de puntuación)
+ML --> API: Candidatas Side B (orden de puntuación)
 
-loop Para cada candidato (resolver a pista reproducible)
-    par Fuentes externas
-        API -> EXT: Buscar pista y stream/preview
-        EXT --> API: Metadatos + URL reproducible / Timeout / Error
+group Resolución de candidatas (concurrencia acotada a 5, plazo global 8 s)
+    loop Para cada candidata (máx. 5 a la vez)
+        par Fuentes externas
+            API -> EXT: Buscar "{artista} {título}" (limit=5)
+            EXT --> API: Metadatos + URL reproducible / Timeout / Error
+        end
+
+        note over API, EXT: timeout 1.5–2s por fuente; 401/403/429/timeout/sin stream → se omite en silencio\nSpotify queda fuera del MVP (post-MVP); el dataset no es fuente de búsqueda ni de reproducción
+
+        alt El primer resultado con dedup_key(artista, título) igual al de la candidata
+            API -> API: Aceptar como Track\n+ source_badge de la fuente de mayor prioridad
+        else Sin coincidencia exacta, error, timeout, external_only o sin audio válido
+            API -> API: Omitir silenciosamente\n(graceful degradation)
+        end
     end
 
-    note over API, EXT: timeout 1.5–2s por fuente; 401/403/429/timeout/sin stream → se omite en silencio\nSpotify queda fuera del MVP (post-MVP); el dataset no es fuente de búsqueda ni de reproducción
-
-    alt Existe versión reproducible válida
-        API -> API: Mapear a modelo Track\n+ asignar source_badge
-    else Error, timeout, external_only o sin audio válido
-        API -> API: Omitir silenciosamente\n(graceful degradation)
+    alt Vence el plazo global de 8 s
+        API -> API: Cancelar lo pendiente\ny usar lo ya resuelto
     end
 end
 
-API --> FE: Respuesta 200 OK\n{side_b_tracks[], explainability}
+API -> API: Ajustar a max_side_sec en orden de puntuación\n(usa Track.duration_sec; omite la que no cabe y sigue;\ndescarta duplicados del Lado A o del Lado B)
+API -> DS: Enriquecer audio_features de las pistas finales
+DS --> API: energy, valence, tempo
+API -> ML: Ordenar con suavizado de BPM\n(desde el último tempo del Lado A)
+ML --> API: Orden final
+API -> API: Reconstruir explainability_note por pista\nsobre el orden final (sufijo de transición\nrefiere a la pista previa de la cinta)
+
+API --> FE: Respuesta 200 OK\n{side_b_tracks[{track, explainability_note}], reason}
+note right of API: reason solo se informa cuando la lista está vacía\n(insufficient_audio_features, dataset_unavailable,\nno_playable_matches)
 FE -> FE: Guardar en IndexedDB y renderizar\ntracklist con insignias de origen
 FE --> Usuario: Muestra Lado B listo para reproducir
 @enduml

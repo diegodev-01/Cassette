@@ -171,7 +171,7 @@ interface SideBStrategy {
 
 class SideBRecommender {
     -SideBStrategy strategy
-    +SideBEntry[] generateSideB(Track[] side_a, SideBIntent intent)
+    +SideBEntry[] generateSideB(Track[] side_a, SideBIntent intent, int max_side_sec)
     +Track[] smoothBpmTransitions(Track[] tracks)
 }
 

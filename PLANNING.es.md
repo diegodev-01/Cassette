@@ -52,7 +52,7 @@ Para maximizar la disponibilidad del catálogo sin depender de restricciones o c
 - **API y Lógica:** FastAPI (Python) — ideal para servir tanto los endpoints REST como el modelo de recomendación en un mismo lugar.
 - **Base de datos:** PostgreSQL o Supabase (para almacenar mixtapes creados, configuraciones visuales y estadísticas) + ChromaDB / FAISS (para búsqueda rápida de similitud vectorial musical).
 - **Motor de ML (Lado B):**
-  - **Enfoque 1 (Filtrado basado en contenido):** Vectorización de características acústicas (`valence`, `energy`, `tempo`, `danceability`) + Similitud del Coseno para preservar la "vibra" del Lado A.
+  - **Enfoque 1 (Filtrado basado en contenido):** Vectorización de características acústicas (`valence`, `energy`, `tempo`, `danceability`) + distancia L2 (euclidiana) para preservar la "vibra" del Lado A. Se usa L2 porque conserva el nivel de cada característica, mientras que el coseno trata como idénticas una pista calmada y una intensa con las mismas proporciones.
   - **Enfoque 2 (Transiciones inteligentes):** Ordenar las pistas del Lado B suavizando los cambios de BPM (tempo) para que se sienta como un mix hecho por un DJ o un amigo atento.
 
 ### Compartir e Intercambio (Inspiración IrDA / Tangibilidad)
@@ -93,7 +93,7 @@ Todas las fuentes se mapean a una estructura común antes de llegar al frontend 
 ```markdown
 ### Pipeline del Lado B (ML + Multi-Fuente)
 1. **Extracción del perfil del Lado A:** Extraer etiquetas, géneros y características de audio de las pistas seleccionadas por el usuario (emparejando los metadatos de la API con el dataset local).
-2. **Puntuación de similitud:** Un modelo ligero en Python (similitud del coseno / KNN sobre características y etiquetas) selecciona pistas candidatas que encajan con la vibra del Lado A e incorporan descubrimiento.
+2. **Puntuación de similitud:** Un modelo ligero en Python (distancia L2 / KNN sobre características y etiquetas; L2 conserva el nivel de cada característica, que el coseno ignora) selecciona pistas candidatas que encajan con la vibra del Lado A e incorporan descubrimiento.
 3. **Resolución multi-fuente:** Cada candidata se consulta en paralelo en SoundCloud, Spotify (post-MVP), Deezer, iTunes, Audius y Jamendo. Se conserva la primera versión reproducible y se adjunta su `source_badge` en el inserto/funda del Lado B.
 ```
 
