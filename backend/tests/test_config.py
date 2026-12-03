@@ -52,3 +52,18 @@ def test_dataset_path_from_env(monkeypatch):
 def test_empty_dataset_path_env_means_unset(monkeypatch):
     monkeypatch.setenv("DATASET_PATH", "")
     assert make().dataset_path is None
+
+
+def test_side_b_resolve_deadline_default():
+    assert make().side_b_resolve_deadline_sec == 8.0
+
+
+@pytest.mark.parametrize("value", [2, 8, 15])
+def test_side_b_resolve_deadline_within_range_accepted(value):
+    assert make(side_b_resolve_deadline_sec=value).side_b_resolve_deadline_sec == value
+
+
+@pytest.mark.parametrize("value", [0.5, 1.99, 15.01, 60])
+def test_side_b_resolve_deadline_outside_range_rejected(value):
+    with pytest.raises(ValidationError):
+        make(side_b_resolve_deadline_sec=value)

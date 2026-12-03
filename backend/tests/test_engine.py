@@ -496,3 +496,37 @@ def test_feature_index_may_be_missing_when_tracks_carry_features():
     side_a = [track("Side", "A", features())]
     result = recommend_side_b(side_a, Intent.SAME_VIBE, VectorIndex.from_rows(rows), None)
     assert set(ids(result)) == {"a", "b"}
+
+
+# --- smooth=False (used by POST /recommend-side-b) ----------------------------
+
+
+def test_smooth_false_keeps_score_order_without_notes(sample_rows, side_a):
+    smoothed = run(side_a, Intent.SAME_VIBE, sample_rows, limit=8)
+    raw = recommend_side_b(
+        side_a, Intent.SAME_VIBE, *engine(sample_rows), limit=8, smooth=False
+    )
+    assert top_by_score(raw) == ids(raw)
+    assert sorted(ids(raw)) == sorted(ids(smoothed))
+    assert all(entry.explainability_note == "" for entry in raw.entries)
+    assert all(entry.explainability_note for entry in smoothed.entries)
+
+
+def test_smooth_defaults_to_true(sample_rows, side_a):
+    default = run(side_a, Intent.SAME_VIBE, sample_rows, limit=8)
+    explicit = recommend_side_b(
+        side_a, Intent.SAME_VIBE, *engine(sample_rows), limit=8, smooth=True
+    )
+    assert default == explicit
+
+
+def test_result_exposes_the_tempo_smoothing_starts_from():
+    rows = [drow("r1", tempo=120.0), drow("r2", tempo=140.0)]
+    side_a = [track("A", "One", features(tempo=100.0)), track("B", "Two", features(tempo=90.0))]
+    for smooth in (True, False):
+        result = recommend_side_b(side_a, Intent.SAME_VIBE, *engine(rows), smooth=smooth)
+        assert result.last_tempo == 90.0
+
+
+def test_last_tempo_is_none_without_a_profile():
+    assert run([track("A", "One")], Intent.SAME_VIBE, [drow("r1")]).last_tempo is None
