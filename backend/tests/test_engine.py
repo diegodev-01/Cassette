@@ -64,6 +64,12 @@ def run(side_a, intent, rows, limit=20):
     return recommend_side_b(side_a, intent, vector_index, feature_index, limit=limit)
 
 
+def top_by_score(result: SideBResult) -> list[str]:
+    """Selected rows in ranking order (BPM smoothing reorders `entries`)."""
+    ranked = sorted(result.entries, key=lambda e: (e.score, e.row.dataset_id))
+    return [e.row.dataset_id for e in ranked]
+
+
 @pytest.fixture(scope="module")
 def sample_rows() -> list[DatasetRow]:
     return load_dataset(SAMPLE)
@@ -108,23 +114,23 @@ def test_intent_can_be_given_as_its_string_value(sample_rows, side_a):
 
 def test_same_vibe_on_the_fixture(sample_rows, side_a):
     result = run(side_a, Intent.SAME_VIBE, sample_rows, limit=8)
-    assert ids(result) == ["ds9", "ds3", "ds10", "ds26", "ds28", "ds5", "ds6", "ds13"]
-    scores = [e.score for e in result.entries]
-    assert scores == sorted(scores)
+    # Selected by distance, then ordered by BPM from Side A's last tempo (128).
+    assert ids(result) == ["ds10", "ds9", "ds5", "ds6", "ds26", "ds13", "ds28", "ds3"]
+    assert top_by_score(result) == ["ds9", "ds3", "ds10", "ds26", "ds28", "ds5", "ds6", "ds13"]
 
 
 def test_deep_cut_on_the_fixture(sample_rows, side_a):
     result = run(side_a, Intent.DEEP_CUT_DISCOVERY, sample_rows, limit=8)
-    assert ids(result) == ["ds26", "ds28", "ds5", "ds19", "ds25", "ds18", "ds30", "ds13"]
-    scores = [e.score for e in result.entries]
-    assert scores == sorted(scores)
+    assert ids(result) == ["ds28", "ds5", "ds25", "ds26", "ds30", "ds18", "ds19", "ds13"]
+    assert top_by_score(result) == ["ds26", "ds28", "ds5", "ds19", "ds25", "ds18", "ds30", "ds13"]
 
 
 def test_plot_twist_on_the_fixture(sample_rows, side_a):
     result = run(side_a, Intent.PLOT_TWIST, sample_rows, limit=8)
-    assert ids(result) == ["ds32", "ds31", "ds15", "ds10", "ds16", "ds9", "ds5", "ds6"]
-    top = [e.row.valence for e in result.entries[:3]]
-    assert all(v < result.profile["valence"] - 0.3 for v in top)
+    assert ids(result) == ["ds32", "ds10", "ds31", "ds9", "ds5", "ds6", "ds16", "ds15"]
+    assert top_by_score(result) == ["ds32", "ds31", "ds15", "ds10", "ds16", "ds9", "ds5", "ds6"]
+    best = [e.row.valence for e in result.entries if e.row.dataset_id in {"ds32", "ds31", "ds15"}]
+    assert all(v < result.profile["valence"] - 0.3 for v in best)
 
 
 @pytest.mark.parametrize("intent", list(Intent))

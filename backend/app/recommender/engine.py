@@ -7,8 +7,7 @@ playable tracks. Resolving them to playable `Track`s is task 2.3.
 
 from collections import Counter
 from collections.abc import Sequence
-from dataclasses import dataclass, field
-from enum import StrEnum
+from dataclasses import dataclass, replace
 
 import numpy as np
 
@@ -16,7 +15,10 @@ from app.aggregator.dedup import dedup_key
 from app.dataset.index import FeatureIndex
 from app.dataset.schema import DatasetRow
 from app.models.track import Track
+from app.recommender.explain import explain
 from app.recommender.index import VectorIndex
+from app.recommender.models import Intent, SideBCandidate, SideBResult
+from app.recommender.smoothing import smooth_bpm
 from app.recommender.vectors import (
     Vector,
     make_vector,
@@ -32,34 +34,6 @@ _MAX_PER_ARTIST = 2
 _MAX_PER_ARTIST_DEEP_CUT = 1
 _OBSCURITY_WEIGHT = 0.15
 _MIN_VALENCE_CONTRAST = 0.3
-
-
-class Intent(StrEnum):
-    SAME_VIBE = "SAME_VIBE"
-    DEEP_CUT_DISCOVERY = "DEEP_CUT_DISCOVERY"
-    PLOT_TWIST = "PLOT_TWIST"
-
-
-@dataclass(frozen=True)
-class SideBCandidate:
-    """A dataset row picked for Side B. Not the public API contract."""
-
-    row: DatasetRow
-    score: float
-    explainability_note: str = ""
-
-
-@dataclass(frozen=True)
-class SideBResult:
-    """Engine output. Not the public API contract."""
-
-    intent: Intent
-    entries: list[SideBCandidate] = field(default_factory=list)
-    reason: str | None = None
-    # Mean `{energy, valence, tempo}` of the Side A tracks that have features.
-    profile: dict[str, float] | None = None
-    # Side A tracks left out of the profile because they have no features.
-    ignored_side_a: int = 0
 
 
 @dataclass(frozen=True)
@@ -263,9 +237,20 @@ def recommend_side_b(
     picked = _select(
         query, intent, vector_index, excluded_titles, excluded_artists, limit
     )
+    # Smoothing only reorders the selection. Notes come last because the
+    # transition suffix depends on the final order.
+    selection = [SideBCandidate(row=row, score=score) for row, score in picked]
+    ordered = smooth_bpm(selection, profile.last_tempo)
+    summary = profile.as_dict()
+    entries: list[SideBCandidate] = []
+    previous_tempo: float | None = None
+    for candidate in ordered:
+        note = explain(intent, candidate.row, summary, previous_tempo)
+        entries.append(replace(candidate, explainability_note=note))
+        previous_tempo = candidate.row.tempo
     return SideBResult(
         intent=intent,
-        entries=[SideBCandidate(row=row, score=score) for row, score in picked],
-        profile=profile.as_dict(),
+        entries=entries,
+        profile=summary,
         ignored_side_a=profile.ignored,
     )
