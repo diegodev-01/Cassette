@@ -8,6 +8,10 @@ enum TapeFormat {
     C90
 }
 
+note right of TapeFormat
+  C60 y C90 se serializan como "C-60" y "C-90".
+end note
+
 enum SideLabel {
     SIDE_A
     SIDE_B
@@ -98,19 +102,91 @@ class SideBEntry {
     +string explainability_note
 }
 
+enum ShellStyle {
+    CLEAR_90S
+    MATTE_BLACK
+    BONE_WHITE
+    NEON
+    GOLD
+}
+
+note right of ShellStyle
+  Se serializa en snake_case minúsculas:
+  clear_90s | matte_black | bone_white | neon | gold.
+  Valor por defecto: clear_90s.
+end note
+
+enum LabelTypography {
+    MARKER
+    TYPEWRITER
+    PENCIL
+}
+
+note right of LabelTypography
+  Se serializa en minúsculas:
+  marker | typewriter | pencil.
+end note
+
+enum InkColor {
+    BLACK
+    BLUE
+    RED
+    GREEN
+}
+
+note right of InkColor
+  Paleta fija. Se serializa en minúsculas:
+  black | blue | red | green.
+end note
+
+class LabelStyle {
+    +LabelTypography typography
+    +InkColor ink
+}
+
+class JCardLabel {
+    +string title
+}
+
+class StickerLabel {
+    +string text
+}
+
+LabelStyle <|-- JCardLabel
+LabelStyle <|-- StickerLabel
+
+note right of JCardLabel
+  title: máx. 40 puntos de código.
+end note
+
+note right of StickerLabel
+  text: máx. 24 puntos de código, una sola línea.
+end note
+
 class TapeDesign {
-    +string shell_style
-    +string j_card_font
-    +string center_label_text
+    +int schema_version
+    +ShellStyle shell
+    +JCardLabel j_card
+    +StickerLabel center_sticker
     +string dedication
     +boolean no_track_skipping
     +float tape_wear_level
 }
 
 note right of TapeDesign
-  no_track_skipping y tape_wear_level
-  son post-MVP (backlog).
+  schema_version = 1. Es la config visual del payload
+  compartido (no existe un concepto "theme" aparte).
+  dedication: máx. 140 puntos de código y 4 líneas;
+  "" significa sin dedicatoria.
+  no_track_skipping y tape_wear_level son post-MVP (backlog)
+  y NO forman parte del esquema v1.
 end note
+
+TapeDesign "1" *-- "1" JCardLabel
+TapeDesign "1" *-- "1" StickerLabel
+TapeDesign --> ShellStyle
+LabelStyle --> LabelTypography
+LabelStyle --> InkColor
 
 class TapeSide {
     +SideLabel label

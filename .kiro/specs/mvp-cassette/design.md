@@ -39,6 +39,36 @@ Define the technical architecture for creating digital tapes with a hand-curated
 - A track is rejected from a side when it would exceed the side's remaining capacity, or when its `track_id` is already on that side. A track that fills the remaining capacity exactly is allowed.
 - Cross-source duplicates are handled upstream: `GET /search` deduplicates on the normalized (artist, title) key. Side A does not re-normalize, so it only compares `track_id`.
 
+## Tape Design Model
+
+Covers FR-04 (Phase 3). The frontend owns this model. Phase 3 adds no backend changes and no persistence.
+
+**Term.** "Design" is the versioned `TapeDesign` object. The "visual config" (also written "theme or design" in other sections) in the share payload is this object. There is no separate "theme" concept.
+
+**Fields.** Enum values are lowercase snake_case.
+
+| Field | Type | Rule |
+| --- | --- | --- |
+| `schema_version` | `1` | Literal. Any other value is rejected on parse. |
+| `shell` | enum | `clear_90s \| matte_black \| bone_white \| neon \| gold`. Default `clear_90s`. |
+| `j_card` | `{title, typography, ink}` | `title` is at most 40 code points. |
+| `center_sticker` | `{text, typography, ink}` | `text` is at most 24 code points and a single line. |
+| `dedication` | string | At most 140 code points and at most 4 lines. `""` means none. |
+| `typography` | enum | `marker \| typewriter \| pencil`. |
+| `ink` | enum | Fixed palette: `black \| blue \| red \| green`. |
+
+**Sanitization.** Applied in this order: NFC normalization, strip control and bidi-override characters, collapse runs of spaces and tabs, trim, then cap by code points (not UTF-16 units, so an emoji counts as 1). Newlines are allowed only in `dedication`: CRLF becomes LF, and at most 4 lines are kept. Sanitization runs on serialize and on parse. While the user types, the editors enforce only the length and line caps, so typing a space or a trailing newline still works.
+
+**Parsing.** `parseTapeDesign(unknown) -> TapeDesign | null` never throws. It returns `null` for an unknown `schema_version`, an invalid enum value, or a wrong type. Missing optional text becomes `""`. Text that parses is sanitized.
+
+**Rendering.** User text renders only as React text nodes. Never use `innerHTML`, and never put user text in `style`, `className`, or URLs.
+
+**Fonts.** Self-hosted through `@fontsource` packages (Permanent Marker for `marker`, Special Elite for `typewriter`, Caveat for `pencil`) and precached by the Service Worker, so they work offline. The UI labels the marker typography "Marker", not "Sharpie".
+
+**Accessibility.** Every ink-on-paper pair meets WCAG 4.5:1, enforced by a unit test. Selectors are native radios in a `fieldset` with a `legend`. Text fields have labels, and their counters are linked with `aria-describedby`.
+
+**Scope.** Design state lives in a separate `designReducer`. Phase 4 combines it with the tape state at serialize time. Phase 3 has no persistence. `.vcf` contact data is optional and owned by Phase 4. `no_track_skipping` and `tape_wear_level` are post-MVP and are not part of schema v1.
+
 ## API Contracts
 
 - `GET /search?q=<query>&limit=<n>` returns `{tracks: Track[]}` from the aggregator. Results are deduplicated by normalized (artist, title), keeping the result from the higher-priority source. Priority: SoundCloud > Spotify > Deezer > iTunes > Jamendo > Audius > Dataset. Spotify is post-MVP and the dataset is not a search source, but both stay in `SOURCE_PRIORITY` and the `Source` enum.

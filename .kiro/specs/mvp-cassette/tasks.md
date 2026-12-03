@@ -16,8 +16,10 @@
 
 ## Phase 3: Physical Cassette Customization
 
-- [ ] Build the shell selector (*Clear plastic 90s*, *Matte black*, *Bone white*, *Neon Edition*, *Gold Edition*).
-- [ ] Implement the *J-Card* and center label editor (Sharpie marker, typewriter, or pencil typography) and back-case dedication.
+- [ ] 3.1 (FR-04) Versioned TapeDesign model, sanitization, parseTapeDesign, designReducer (see design.md "Tape Design Model").
+- [ ] 3.2 (FR-04) Shell selector (Clear plastic 90s, Matte black, Bone white, Neon Edition, Gold Edition) with cassette preview.
+- [ ] 3.3 (FR-04) J-Card and center sticker editors with marker / typewriter / pencil typography and fixed ink palette; self-hosted fonts precached offline.
+- [ ] 3.4 (FR-04) Back-case dedication editor (≤140 code points, ≤4 lines).
 
 ## Phase 4: Retro Player, Sharing, and Persistence
 
@@ -57,3 +59,5 @@
 - 2.3 contract: `POST /recommend-side-b` request/response, `reason` values (`insufficient_audio_features`, `dataset_unavailable`, `no_playable_matches`) and the "Resolution and fitting" rules (over-fetch, bounded-concurrency resolution with an 8s deadline, strict `dedup_key` match, capacity fitting, final BPM order, per-track notes) recorded in design.md; sequence diagram updated, class-diagram `generateSideB` takes `max_side_sec`.
 - 2.3 implemented: POST /recommend-side-b with bounded-concurrency resolution, 8s deadline, capacity fitting, per-track notes.
 - `reason` value `no_candidates` added to `POST /recommend-side-b` (engine returned no candidates for the intent, e.g. Plot Twist without a 0.3 valence contrast); `no_playable_matches` now means candidates existed but none resolved and fit. design.md API Contracts and sequence diagram updated.
+- Phase 3 split into 3.1–3.4 and tied to FR-04. design.md gains "Tape Design Model": the versioned `TapeDesign` object (`schema_version: 1`, `shell`, `j_card`, `center_sticker`, `dedication`) is the share payload's visual config, with sanitization, never-throwing `parseTapeDesign`, React-text-only rendering, self-hosted offline fonts, and WCAG 4.5:1 ink contrast. The class diagram's `TapeDesign` is aligned to it.
+- Phase 3 tasks reconcile the UI wording with FR-04: the typography option is labelled "Marker" (FR-04 and PLANNING say "Sharpie marker") to avoid a brand name in the UI.
