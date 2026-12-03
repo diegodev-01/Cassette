@@ -82,6 +82,22 @@ describe("resolveTracks", () => {
     expect(tracks.map((t) => t.track_id)).toEqual(["dz_2"]);
   });
 
+  it("stamps playback.resolvedAt with the time of the answer", async () => {
+    echoBackend();
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2024-05-01T10:00:00Z"));
+    try {
+      const tracks = await resolveTracks(["dz_1", "it_2"]);
+      expect(tracks.map((t) => t.playback.resolvedAt)).toEqual([
+        Date.parse("2024-05-01T10:00:00Z"),
+        Date.parse("2024-05-01T10:00:00Z"),
+      ]);
+      expect(tracks[0].playback.url).toBe(trackFor("dz_1").playback.url);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("removes duplicate ids and does not send invalid ones", async () => {
     echoBackend();
     const tracks = await resolveTracks(["dz_1", "dz_1", "bad id", "it_2"]);

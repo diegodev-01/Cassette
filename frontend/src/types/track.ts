@@ -18,6 +18,12 @@ export type PlaybackType = "stream" | "preview" | "embed" | "external_only";
 export interface Playback {
   type: PlaybackType;
   url: string | null;
+  /**
+   * Client only: when `POST /tracks/resolve` returned this `playback`, as a `Date.now()` value.
+   * It lives in memory, is never stored or shared, and tells the player whether the URL is
+   * fresh enough to play inside the click (design.md "Player and Sharing").
+   */
+  resolvedAt?: number;
 }
 
 export interface AudioFeatures {

@@ -149,6 +149,8 @@ describe("App: Side B", () => {
       side_b_tracks: [sideBEntry("8", "note")],
       reason: null,
     });
+    // The tape on screen has unsaved changes, so loading asks first.
+    vi.spyOn(window, "confirm").mockReturnValue(true);
     const user = userEvent.setup();
     render(<App />);
     await addToSideA(user, [track("5", "Temp")]);

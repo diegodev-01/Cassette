@@ -25,6 +25,13 @@ const MAX_NOTICES = 5;
 /** A paused or stopped player lets its AudioContext sleep after this long. */
 export const PAUSE_SUSPEND_MS = 30_000;
 
+/**
+ * A `playback` URL resolved less than this long ago plays at once, inside the click. Deezer's
+ * signed preview tokens last about 15 minutes, so 10 minutes leaves a margin. An older URL is
+ * resolved again first (design.md "Player and Sharing").
+ */
+export const PLAYBACK_URL_MAX_AGE_MS = 10 * 60 * 1000;
+
 interface SavedPosition {
   trackIndex: number;
   time: number;
@@ -66,9 +73,11 @@ function isNotAllowed(error: unknown): boolean {
  *   silence). The effects mode is then `synthetic`.
  *
  * The AudioContext is created or resumed only inside `play()`, which the UI calls from the Play
- * click handler. `play()` for a new track still waits for the fresh `playback` URL from
- * `POST /tracks/resolve`, so its `audio.play()` call comes after that request, not in the click
- * itself. Pausing and resuming call `audio.play()` synchronously.
+ * click handler. Safari accepts `audio.play()` only inside the gesture, so when the track's URL
+ * was resolved less than `PLAYBACK_URL_MAX_AGE_MS` ago (`playback.resolvedAt`), `play()` points
+ * the element at it and calls `audio.play()` in the same call, with no `await` before it. An
+ * older or unstamped URL is resolved first, so its `audio.play()` follows the request. Pausing
+ * and resuming call `audio.play()` synchronously. Auto-advance follows the same rule.
  */
 export class PlayerEngine {
   private readonly deps: PlayerDeps;
@@ -96,6 +105,8 @@ export class PlayerEngine {
 
   /** Measured `audio.duration` by `track_id`, once known. */
   private readonly lengths = new Map<string, number>();
+  /** Tracks this engine resolved itself, with their stamped `playback`. In memory only. */
+  private readonly resolved = new Map<string, Track>();
 
   private cors: AudioLike | null = null;
   private plain: AudioLike | null = null;
@@ -114,6 +125,8 @@ export class PlayerEngine {
   private wantPlay = false;
   /** One re-resolve per track, then the track is skipped. */
   private retried = false;
+  /** The URL being loaded came from an earlier resolve, so it may have expired. */
+  private urlFromCache = false;
   private pendingStart = 0;
   private url = "";
   private resumeTime = 0;
@@ -247,7 +260,7 @@ export class PlayerEngine {
         this.playElement(this.active);
         this.publish();
       } else {
-        void this.startTrack(this.trackIndex, this.resumeTime);
+        this.startTrack(this.trackIndex, this.resumeTime);
       }
       return;
     }
@@ -428,7 +441,11 @@ export class PlayerEngine {
     this.effectsMode = null;
   }
 
-  private async startTrack(index: number, startTime = 0): Promise<void> {
+  /**
+   * Starts the track at `index`. With a fresh URL, the element starts inside this call (and so
+   * inside the click when Play called it). Otherwise the URL is resolved first.
+   */
+  private startTrack(index: number, startTime = 0): void {
     const queued = this.queue[index];
     if (!queued) return;
 
@@ -446,6 +463,22 @@ export class PlayerEngine {
     this.status = "loading";
     this.publish();
 
+    const cached = this.freshTrack(queued);
+    if (cached) {
+      this.urlFromCache = true;
+      this.loadUrl(cached, startTime, false);
+      return;
+    }
+    this.urlFromCache = false;
+    void this.resolveThenLoad(queued, index, startTime, token);
+  }
+
+  private async resolveThenLoad(
+    queued: Track,
+    index: number,
+    startTime: number,
+    token: number,
+  ): Promise<void> {
     const fresh = await this.resolveFresh(queued.track_id);
     if (token !== this.token) return;
     if (!fresh) {
@@ -455,11 +488,36 @@ export class PlayerEngine {
     this.loadUrl(fresh, startTime, false);
   }
 
+  private now(): number {
+    return this.deps.now ? this.deps.now() : Date.now();
+  }
+
+  /**
+   * The newest playable version of `queued` that was resolved less than
+   * `PLAYBACK_URL_MAX_AGE_MS` ago: the queue's own track (from a batch resolve) or the one this
+   * engine resolved at an earlier play. `null` when there is none, and also for a time in the
+   * future, which a clock change can cause.
+   */
+  private freshTrack(queued: Track): Track | null {
+    const now = this.now();
+    let best: Track | null = null;
+    for (const candidate of [queued, this.resolved.get(queued.track_id)]) {
+      const at = candidate?.playback.resolvedAt;
+      if (!candidate || at === undefined || !Number.isFinite(at) || !isPlayable(candidate)) continue;
+      if (at > now || now - at >= PLAYBACK_URL_MAX_AGE_MS) continue;
+      if (!best || at > (best.playback.resolvedAt as number)) best = candidate;
+    }
+    return best;
+  }
+
   private async resolveFresh(trackId: string): Promise<Track | null> {
     try {
       const tracks = await this.deps.resolveTracks([trackId]);
-      const track = tracks.find((candidate) => candidate.track_id === trackId);
-      return track && isPlayable(track) ? track : null;
+      const found = tracks.find((candidate) => candidate.track_id === trackId);
+      if (!found || !isPlayable(found)) return null;
+      const track: Track = { ...found, playback: { ...found.playback, resolvedAt: this.now() } };
+      this.resolved.set(trackId, track);
+      return track;
     } catch {
       return null;
     }
@@ -596,15 +654,25 @@ export class PlayerEngine {
     }
 
     if (this.stage === "plain-loading") {
+      // A URL that was already resolved before this Play may have expired: resolve it once more.
+      if (this.urlFromCache && !this.retried) {
+        void this.recover(queued, this.pendingStart, "synthetic");
+        return;
+      }
       this.skip(this.trackIndex, `Skipped “${queued.title}”: it couldn't be loaded.`);
       return;
     }
 
-    if (this.stage === "ready") void this.recover(queued);
+    if (this.stage === "ready") {
+      void this.recover(queued, element.currentTime, this.effectsMode);
+    }
   }
 
-  /** An error after `canplay`: resolve the URL again once and come back to the same second. */
-  private async recover(queued: Track): Promise<void> {
+  /**
+   * An error: resolve the URL again once and come back to `savedTime`. It runs for an error
+   * after `canplay`, and for a load error on a URL that was not resolved at this Play.
+   */
+  private async recover(queued: Track, savedTime: number, mode: EffectsMode | null): Promise<void> {
     const index = this.trackIndex;
     if (this.retried) {
       this.skip(index, `Skipped “${queued.title}”: playback failed.`);
@@ -612,8 +680,6 @@ export class PlayerEngine {
     }
     this.retried = true;
 
-    const savedTime = (this.active as AudioLike).currentTime;
-    const mode = this.effectsMode;
     this.token += 1;
     const token = this.token;
     this.stopScrub();
@@ -659,7 +725,7 @@ export class PlayerEngine {
       return;
     }
     this.announceSkipped(found.skipped);
-    void this.startTrack(found.index, found.index === from ? startTime : 0);
+    this.startTrack(found.index, found.index === from ? startTime : 0);
   }
 
   private skip(index: number, reason: string): void {
@@ -684,7 +750,7 @@ export class PlayerEngine {
     this.announceSkipped(found.skipped);
 
     if (this.status === "playing" || this.status === "loading") {
-      void this.startTrack(found.index);
+      this.startTrack(found.index);
       return;
     }
     // Stopped or paused: move the cursor and wait for Play.

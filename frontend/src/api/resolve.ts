@@ -57,6 +57,7 @@ async function resolveChunk(ids: string[], signal: AbortSignal | undefined): Pro
  * It never reports a backend failure: when the backend is unreachable, answers non-2xx or sends
  * an unexpected body, the affected chunk yields no tracks (so `[]` when it is down). Callers
  * compare the result with `ids` to tell the user which tracks could not be refreshed.
+ * Each returned track has `playback.resolvedAt` set to the time its chunk was answered.
  * An aborted request rejects with the original `AbortError`.
  */
 export async function resolveTracks(
@@ -73,9 +74,10 @@ export async function resolveTracks(
     const tracks = await resolveChunk(chunk, signal);
     if (!tracks) continue;
     const requested = new Set(chunk);
+    const resolvedAt = Date.now();
     for (const track of tracks) {
       if (requested.has(track.track_id) && !found.has(track.track_id)) {
-        found.set(track.track_id, track);
+        found.set(track.track_id, { ...track, playback: { ...track.playback, resolvedAt } });
       }
     }
   }

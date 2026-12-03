@@ -33,6 +33,13 @@ export function TapeLibrary({ library, currentTapeId, canSave }: TapeLibraryProp
     startNew();
   };
 
+  const handleLoad = (tape: Mixtape) => {
+    if (dirty && !window.confirm(`Load "${tapeTitle(tape)}"? Your unsaved changes will be lost.`)) {
+      return;
+    }
+    void load(tape.id);
+  };
+
   const handleDelete = (tape: Mixtape) => {
     if (window.confirm(`Delete "${tapeTitle(tape)}" from this device? This can't be undone.`)) {
       void remove(tape.id);
@@ -106,7 +113,7 @@ export function TapeLibrary({ library, currentTapeId, canSave }: TapeLibraryProp
                 </p>
                 <p className="text-xs text-stone-500">{formatDate(tape.updated_at)}</p>
               </div>
-              <button type="button" onClick={() => void load(tape.id)} className={BUTTON}>
+              <button type="button" onClick={() => handleLoad(tape)} className={BUTTON}>
                 Load<span className="sr-only"> {tapeTitle(tape)}</span>
               </button>
               <button

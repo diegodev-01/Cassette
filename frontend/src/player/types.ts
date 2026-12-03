@@ -109,6 +109,8 @@ export interface PlayerDeps {
   resolveTracks: (ids: string[]) => Promise<Track[]>;
   /** The saved hiss preference. Without it the preference is off and is not saved. */
   hiss?: HissStorage;
+  /** The clock for `playback.resolvedAt`, in milliseconds. Defaults to `Date.now`. Tests pass their own. */
+  now?: () => number;
 }
 
 export type PlayerStatus = "idle" | "loading" | "playing" | "paused";

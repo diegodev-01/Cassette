@@ -262,8 +262,19 @@ export function fresh(track: Track, tag = "fresh"): Track {
   };
 }
 
+/** The harness clock, in milliseconds. Tests move `value` to age a resolved URL. */
+export const HARNESS_START_TIME = 1_700_000_000_000;
+
+/** The track with a `playback` that was resolved `ageMs` before `now`. */
+export function resolvedAgo(track: Track, now: number, ageMs: number, tag = "batch"): Track {
+  const base = fresh(track, tag);
+  return { ...base, playback: { ...base.playback, resolvedAt: now - ageMs } };
+}
+
 export interface PlayerHarness {
   deps: PlayerDeps;
+  /** The clock the engine reads for `playback.resolvedAt`. */
+  clock: { value: number };
   /** The saved hiss preference, and every value saved. */
   hiss: { value: boolean; saved: boolean[] };
   /** Elements in creation order: the CORS element, then the plain one. */
@@ -301,8 +312,11 @@ export function makeHarness(known: readonly Track[] = []): PlayerHarness {
   );
 
   const hiss = { value: false, saved: [] as boolean[] };
+  const clock = { value: HARNESS_START_TIME };
   return {
+    clock,
     deps: {
+      now: () => clock.value,
       createAudio,
       createAudioContext,
       resolveTracks: resolve,

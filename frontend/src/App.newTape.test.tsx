@@ -212,6 +212,67 @@ describe("App: New tape", () => {
   });
 });
 
+describe("App: Load tape", () => {
+  it("asks first when there are unsaved changes, and keeps the tape on Cancel", async () => {
+    await saveTape(makeMixtape(), [track("1", "Saved one"), track("2", "Saved two")]);
+    resolveMock.mockResolvedValue([track("1", "Saved one"), track("2", "Saved two")]);
+    const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
+    const user = userEvent.setup();
+    render(<App />);
+    await addToSideA(user, [track("9", "Unsaved song")]);
+
+    await user.click(await screen.findByRole("button", { name: /^load/i }));
+
+    expect(confirm).toHaveBeenCalledTimes(1);
+    expect(sideA().getByText("Unsaved song", { selector: "p" })).toBeInTheDocument();
+    expect(sideA().queryByText("Saved one", { selector: "p" })).not.toBeInTheDocument();
+    expect(resolveMock).not.toHaveBeenCalled();
+  });
+
+  it("loads the saved tape after the user confirms", async () => {
+    await saveTape(makeMixtape(), [track("1", "Saved one"), track("2", "Saved two")]);
+    resolveMock.mockResolvedValue([track("1", "Saved one"), track("2", "Saved two")]);
+    const confirm = vi.spyOn(window, "confirm").mockReturnValue(true);
+    const user = userEvent.setup();
+    render(<App />);
+    await addToSideA(user, [track("9", "Unsaved song")]);
+
+    await user.click(await screen.findByRole("button", { name: /^load/i }));
+
+    await screen.findByText("Tape loaded.");
+    expect(confirm).toHaveBeenCalledTimes(1);
+    expect(sideA().getByText("Saved one", { selector: "p" })).toBeInTheDocument();
+    expect(sideA().queryByText("Unsaved song", { selector: "p" })).not.toBeInTheDocument();
+  });
+
+  it("asks for an unsaved design-only edit too, using the same check as New tape", async () => {
+    await saveTape(makeMixtape(), [track("1"), track("2")]);
+    const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
+    const user = userEvent.setup();
+    render(<App />);
+    await user.click(screen.getByRole("radio", { name: /neon/i }));
+
+    await user.click(await screen.findByRole("button", { name: /^load/i }));
+
+    expect(confirm).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not ask on a blank tape or right after a load", async () => {
+    await saveTape(makeMixtape(), [track("1"), track("2")]);
+    resolveMock.mockResolvedValue([track("1"), track("2")]);
+    const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
+    const user = userEvent.setup();
+    render(<App />);
+
+    await user.click(await screen.findByRole("button", { name: /^load/i }));
+    await screen.findByText("Tape loaded.");
+    await user.click(screen.getByRole("button", { name: /^load/i }));
+    await screen.findByText("Tape loaded.");
+
+    expect(confirm).not.toHaveBeenCalled();
+  });
+});
+
 describe("App: a track on both sides", () => {
   it("disables Add for a search result that is already on Side B", async () => {
     const user = userEvent.setup();
