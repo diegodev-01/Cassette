@@ -1,6 +1,7 @@
 import logging
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Sequence
 from contextlib import asynccontextmanager
+from pathlib import Path
 
 import httpx
 from fastapi import FastAPI
@@ -8,9 +9,16 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from app.aggregator.adapters import build_adapters
 from app.config import get_settings
-from app.dataset import feature_index_from_rows, load_rows_safe
-from app.recommender import build_vector_index
+from app.dataset import (
+    DatasetRow,
+    FeatureIndex,
+    feature_index_from_rows,
+    load_rows_safe,
+)
+from app.recommender import VectorIndex, build_vector_index
 from app.routers import search
+
+logger = logging.getLogger(__name__)
 
 settings = get_settings()
 
@@ -19,6 +27,26 @@ settings = get_settings()
 # is the transport layer under httpx and gets the same treatment.
 logging.getLogger("httpx").setLevel(logging.WARNING)
 logging.getLogger("httpcore").setLevel(logging.WARNING)
+
+
+def _build_indexes(
+    rows: Sequence[DatasetRow], path: Path | None
+) -> tuple[FeatureIndex, VectorIndex | None]:
+    """Both dataset indexes from the same rows. Never raises.
+
+    The app must start without a dataset. If either build fails, both fall
+    back to empty (`FeatureIndex.empty()` and None) and one warning names the
+    file and the error class only.
+    """
+    try:
+        return feature_index_from_rows(rows), build_vector_index(rows)
+    except Exception as exc:  # noqa: BLE001 - must not stop startup
+        logger.warning(
+            "dataset indexes not built for %s (%s)",
+            path.name if path is not None else "(no dataset)",
+            type(exc).__name__,
+        )
+        return FeatureIndex.empty(), None
 
 
 @asynccontextmanager
@@ -33,8 +61,9 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         app.state.adapters = build_adapters(settings)
         # Both indexes are built from the same rows, loaded once.
         rows = load_rows_safe(settings.dataset_path)
-        app.state.feature_index = feature_index_from_rows(rows)
-        app.state.vector_index = build_vector_index(rows)
+        app.state.feature_index, app.state.vector_index = _build_indexes(
+            rows, settings.dataset_path
+        )
         yield
 
 

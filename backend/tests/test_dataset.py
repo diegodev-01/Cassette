@@ -3,6 +3,7 @@ import logging
 
 import pytest
 from helpers import FIXTURES
+from pydantic import ValidationError
 
 from app.dataset import (
     DatasetError,
@@ -107,6 +108,23 @@ def test_row_popularity_is_optional():
     assert row().popularity is None
     assert row(popularity=0).popularity == 0
     assert row(popularity=100).popularity == 100
+
+
+def test_row_is_frozen():
+    # Rows are shared across requests by the indexes, so mutation must fail.
+    original = row(popularity=10)
+    with pytest.raises(ValidationError):
+        original.energy = 0.9
+    with pytest.raises(ValidationError):
+        original.popularity = None
+    assert original.energy == row().energy
+    assert original.popularity == 10
+
+
+def test_row_aliases_and_validation_still_work_when_frozen():
+    base = {"artist": "A", "title": "B", "energy": 0.5, "valence": 0.5, "tempo": 100}
+    assert DatasetRow(track_id="t1", **base).dataset_id == "t1"
+    assert DatasetRow(dataset_id="d1", tags=[" x ", " "], **base).tags == ["x"]
 
 
 # --- loader ---------------------------------------------------------------

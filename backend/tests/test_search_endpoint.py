@@ -265,6 +265,31 @@ def test_lifespan_with_bad_dataset_has_no_vector_index(lifespan_settings, tmp_pa
         assert client.get("/health").status_code == 200
 
 
+@pytest.mark.parametrize("failing", ["feature_index_from_rows", "build_vector_index"])
+def test_lifespan_with_a_failing_index_build_starts_with_empty_indexes(
+    lifespan_settings, monkeypatch, caplog, failing
+):
+    from app import main
+
+    def boom(rows):
+        raise RuntimeError("secret detail")
+
+    monkeypatch.setattr(main, failing, boom)
+    monkeypatch.setattr(app.state, "vector_index", "stale", raising=False)
+    lifespan_settings(dataset_path=FIXTURES / "dataset_sample.csv")
+    caplog.set_level(logging.DEBUG)
+    with TestClient(app) as client:
+        assert client.get("/health").status_code == 200
+        assert app.state.vector_index is None
+        assert len(app.state.feature_index) == 0
+    warnings = [r for r in caplog.records if r.levelno == logging.WARNING]
+    assert len(warnings) == 1
+    message = warnings[0].getMessage()
+    assert "dataset_sample.csv" in message and "RuntimeError" in message
+    assert "secret detail" not in caplog.text
+    assert str(FIXTURES) not in caplog.text
+
+
 def test_lifespan_survives_vector_index_failure(lifespan_settings, monkeypatch):
     from app import recommender
 

@@ -30,7 +30,7 @@ def explain(
             f" (popularity {row.popularity})" if row.popularity is not None else ""
         )
         note = (
-            "Deep Cut: similar mood to Side A from a lesser-known artist"
+            "Deep Cut: similar mood to your Side A from an artist not on it"
             f"{popularity}."
         )
     else:

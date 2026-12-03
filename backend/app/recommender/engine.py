@@ -16,7 +16,7 @@ from app.dataset.index import FeatureIndex
 from app.dataset.schema import DatasetRow
 from app.models.track import Track
 from app.recommender.explain import explain
-from app.recommender.index import VectorIndex
+from app.recommender.index import VectorIndex, artist_key
 from app.recommender.models import Intent, SideBCandidate, SideBResult
 from app.recommender.smoothing import smooth_bpm
 from app.recommender.vectors import (
@@ -34,6 +34,9 @@ _MAX_PER_ARTIST = 2
 _MAX_PER_ARTIST_DEEP_CUT = 1
 _OBSCURITY_WEIGHT = 0.15
 _MIN_VALENCE_CONTRAST = 0.3
+# Float slack so a contrast of exactly 0.3 (e.g. 0.7 vs 0.4, which is
+# 0.29999999999999993 in binary) is not rejected by representation error.
+_CONTRAST_EPSILON = 1e-9
 
 
 @dataclass(frozen=True)
@@ -48,11 +51,6 @@ class _Profile:
 
     def as_dict(self) -> dict[str, float]:
         return {"energy": self.energy, "valence": self.valence, "tempo": self.tempo}
-
-
-def _artist_key(artist: str) -> str:
-    """Normalized artist name (same normalization as `dedup_key`)."""
-    return dedup_key(artist, "")[0] or artist.casefold()
 
 
 def _usable(key: tuple[str, str]) -> bool:
@@ -104,9 +102,10 @@ def _side_a_profile(
 
 def _plot_twist_target(profile: _Profile) -> Vector:
     """Profile with the valence flipped, at least 0.3 away from the original."""
-    valence = float(profile.vector[1])
+    valence = profile.valence
     flipped = 1.0 - valence
     if abs(flipped - valence) < _MIN_VALENCE_CONTRAST:
+        # At exactly 0.5 the flip is a tie: push up (to 0.8), never down.
         direction = -1.0 if flipped < valence else 1.0
         flipped = valence + direction * _MIN_VALENCE_CONTRAST
     target = profile.vector.copy()
@@ -114,55 +113,65 @@ def _plot_twist_target(profile: _Profile) -> Vector:
     return target
 
 
-def _obscurity_penalty(
-    row: DatasetRow, artist_counts: Counter[str], max_count: int
-) -> float:
+def _obscurity_penalty(row: DatasetRow, artist_rows: int, max_rows: int) -> float:
     """0..1, higher for more popular or more prolific artists."""
     if row.popularity is not None:
         return row.popularity / 100
-    return artist_counts[_artist_key(row.artist)] / max_count
+    return artist_rows / max_rows
 
 
 def _rank(
-    hits: Sequence[tuple[DatasetRow, float]],
+    hits: Sequence[tuple[int, float]],
     intent: Intent,
+    profile: _Profile,
     vector_index: VectorIndex,
     excluded_titles: set[tuple[str, str]],
     excluded_artists: set[str],
-) -> list[tuple[DatasetRow, float]]:
-    """Filter and score the pool, best first. Ties break by `dataset_id`."""
-    scored: list[tuple[DatasetRow, float]] = []
-    artist_counts: Counter[str] = Counter()
-    max_count = 1
-    if intent is Intent.DEEP_CUT_DISCOVERY:
-        artist_counts = Counter(_artist_key(r.artist) for r in vector_index.rows)
-        max_count = max(artist_counts.values(), default=1)
-    for row, distance in hits:
-        if dedup_key(row.artist, row.title) in excluded_titles:
+) -> list[tuple[int, float]]:
+    """Filter and score the pool as (row position, score), best first.
+
+    Ties break by `dataset_id`.
+    """
+    rows = vector_index.rows
+    max_count = vector_index.max_artist_count
+    scored: list[tuple[int, float]] = []
+    for position, distance in hits:
+        row = rows[position]
+        if vector_index.dedup_key_at(position) in excluded_titles:
+            continue
+        if (
+            intent is Intent.PLOT_TWIST
+            and abs(row.valence - profile.valence)
+            < _MIN_VALENCE_CONTRAST - _CONTRAST_EPSILON
+        ):
             continue
         score = distance
         if intent is Intent.DEEP_CUT_DISCOVERY:
-            if _artist_key(row.artist) in excluded_artists:
+            artist = vector_index.artist_key_at(position)
+            if artist in excluded_artists:
                 continue
             score += _OBSCURITY_WEIGHT * _obscurity_penalty(
-                row, artist_counts, max_count
+                row, vector_index.artist_count(artist), max_count
             )
-        scored.append((row, score))
-    scored.sort(key=lambda item: (item[1], item[0].dataset_id))
+        scored.append((position, score))
+    scored.sort(key=lambda item: (item[1], rows[item[0]].dataset_id))
     return scored
 
 
 def _cap_per_artist(
-    ranked: Sequence[tuple[DatasetRow, float]], per_artist: int, limit: int
-) -> list[tuple[DatasetRow, float]]:
+    ranked: Sequence[tuple[int, float]],
+    per_artist: int,
+    limit: int,
+    vector_index: VectorIndex,
+) -> list[tuple[int, float]]:
     taken: Counter[str] = Counter()
-    picked: list[tuple[DatasetRow, float]] = []
-    for row, score in ranked:
-        artist = _artist_key(row.artist)
+    picked: list[tuple[int, float]] = []
+    for position, score in ranked:
+        artist = vector_index.artist_key_at(position)
         if taken[artist] >= per_artist:
             continue
         taken[artist] += 1
-        picked.append((row, score))
+        picked.append((position, score))
         if len(picked) >= limit:
             break
     return picked
@@ -171,6 +180,7 @@ def _cap_per_artist(
 def _select(
     query: Vector,
     intent: Intent,
+    profile: _Profile,
     vector_index: VectorIndex,
     excluded_titles: set[tuple[str, str]],
     excluded_artists: set[str],
@@ -185,16 +195,20 @@ def _select(
     pool = min(total, limit * _POOL_FACTOR)
     while True:
         ranked = _rank(
-            vector_index.search(query, pool),
+            vector_index.search_positions(query, pool),
             intent,
+            profile,
             vector_index,
             excluded_titles,
             excluded_artists,
         )
-        picked = _cap_per_artist(ranked, per_artist, limit)
-        # Exclusions and artist caps can starve a small pool: widen it once.
+        picked = _cap_per_artist(ranked, per_artist, limit, vector_index)
+        # Exclusions, artist caps and the Plot Twist contrast filter can
+        # starve a small pool: widen it once. The filter is never relaxed, so
+        # the result may still be shorter than `limit`.
         if len(picked) >= limit or pool >= total:
-            return picked
+            rows = vector_index.rows
+            return [(rows[position], score) for position, score in picked]
         pool = total
 
 
@@ -228,14 +242,14 @@ def recommend_side_b(
     excluded_titles = {
         key for t in side_a if _usable(key := dedup_key(t.artist, t.title))
     }
-    excluded_artists = {_artist_key(t.artist) for t in side_a}
+    excluded_artists = {artist_key(t.artist) for t in side_a}
     query = (
         _plot_twist_target(profile)
         if intent is Intent.PLOT_TWIST
         else profile.vector
     )
     picked = _select(
-        query, intent, vector_index, excluded_titles, excluded_artists, limit
+        query, intent, profile, vector_index, excluded_titles, excluded_artists, limit
     )
     # Smoothing only reorders the selection. Notes come last because the
     # transition suffix depends on the final order.

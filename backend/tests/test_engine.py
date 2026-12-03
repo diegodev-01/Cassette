@@ -15,8 +15,12 @@ from app.recommender.engine import (
     Intent,
     SideBCandidate,
     SideBResult,
+    _plot_twist_target,
+    _Profile,
     recommend_side_b,
 )
+from app.recommender.index import artist_key
+from app.recommender.vectors import make_vector
 
 SAMPLE = FIXTURES / "dataset_sample.csv"
 
@@ -127,10 +131,9 @@ def test_deep_cut_on_the_fixture(sample_rows, side_a):
 
 def test_plot_twist_on_the_fixture(sample_rows, side_a):
     result = run(side_a, Intent.PLOT_TWIST, sample_rows, limit=8)
-    assert ids(result) == ["ds32", "ds10", "ds31", "ds9", "ds5", "ds6", "ds16", "ds15"]
-    assert top_by_score(result) == ["ds32", "ds31", "ds15", "ds10", "ds16", "ds9", "ds5", "ds6"]
-    best = [e.row.valence for e in result.entries if e.row.dataset_id in {"ds32", "ds31", "ds15"}]
-    assert all(v < result.profile["valence"] - 0.3 for v in best)
+    assert ids(result) == ["ds32", "ds31", "ds16", "ds15", "ds24", "ds2", "ds27", "ds4"]
+    assert top_by_score(result) == ["ds32", "ds31", "ds15", "ds16", "ds24", "ds4", "ds27", "ds2"]
+    assert_contrast(result)
 
 
 @pytest.mark.parametrize("intent", list(Intent))
@@ -141,7 +144,7 @@ def test_results_are_deterministic(sample_rows, side_a, intent):
     assert [e.score for e in first.entries] == [e.score for e in second.entries]
 
 
-@pytest.mark.parametrize("limit", [1, 5, 12])
+@pytest.mark.parametrize("limit", [1, 5, 10])
 @pytest.mark.parametrize("intent", list(Intent))
 def test_limit_is_respected(sample_rows, side_a, intent, limit):
     assert len(run(side_a, intent, sample_rows, limit=limit).entries) == limit
@@ -149,8 +152,9 @@ def test_limit_is_respected(sample_rows, side_a, intent, limit):
 
 def test_limit_larger_than_what_is_available_returns_what_exists(sample_rows, side_a):
     result = run(side_a, Intent.SAME_VIBE, sample_rows, limit=500)
-    # 32 rows, 3 excluded as Side A, then at most 2 per artist.
-    assert 0 < len(result.entries) < 29
+    # 32 rows, 3 excluded as Side A (29 left), then at most 2 per artist:
+    # Velvet Comet and Nova Tide each lose their third row.
+    assert len(result.entries) == 27
     assert result.reason is None
 
 
@@ -258,6 +262,14 @@ def test_deep_cut_searches_a_pool_of_at_least_ten_times_the_limit():
 # --- Plot Twist -----------------------------------------------------------
 
 
+def assert_contrast(result: SideBResult, minimum: float = 0.3) -> None:
+    """Every entry differs from the profile valence by at least `minimum`."""
+    assert result.profile is not None
+    for entry in result.entries:
+        contrast = abs(entry.row.valence - result.profile["valence"])
+        assert contrast >= minimum - 1e-9, entry.row.dataset_id
+
+
 def valence_rows():
     return [drow(f"v{int(v * 10)}", valence=v) for v in (0.0, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1.0)]
 
@@ -297,6 +309,56 @@ def test_plot_twist_clamps_the_target_to_the_unit_range():
     assert ids(run(side_a, Intent.PLOT_TWIST, rows))[0] == "low"
 
 
+@pytest.mark.parametrize("side_a_valence", [0.05, 0.3, 0.4, 0.5, 0.6, 0.65, 0.9])
+def test_plot_twist_never_returns_a_candidate_below_the_minimum_contrast(side_a_valence):
+    side_a = [track("Side", "A", features(valence=side_a_valence))]
+    result = run(side_a, Intent.PLOT_TWIST, valence_rows(), limit=11)
+    assert result.entries
+    assert_contrast(result)
+
+
+def test_plot_twist_returns_fewer_than_limit_instead_of_relaxing_the_filter():
+    # Profile valence 0.5: only v0, v1, v2 (<= 0.2) and v8, v9, v10 (>= 0.8)
+    # are 0.3 away. Asking for 8 must not pull in v3..v7.
+    side_a = [track("Side", "A", features(valence=0.5))]
+    result = run(side_a, Intent.PLOT_TWIST, valence_rows(), limit=8)
+    assert sorted(ids(result)) == ["v0", "v1", "v10", "v2", "v8", "v9"]
+    assert_contrast(result)
+
+
+def test_plot_twist_with_no_candidate_far_enough_is_empty():
+    rows = [drow(f"n{i}", valence=0.5 + i * 0.01) for i in range(5)]
+    result = run([track("Side", "A", features(valence=0.5))], Intent.PLOT_TWIST, rows, limit=3)
+    assert result.entries == []
+    assert result.reason is None
+    assert result.profile is not None
+
+
+def test_plot_twist_filter_is_not_applied_to_other_intents():
+    side_a = [track("Side", "A", features(valence=0.5))]
+    assert len(run(side_a, Intent.SAME_VIBE, valence_rows(), limit=8).entries) == 8
+
+
+def make_profile(valence: float) -> _Profile:
+    vector = make_vector(0.7, valence, 150.0, 0.4)
+    return _Profile(vector=vector, energy=0.7, valence=valence, tempo=150.0, last_tempo=150.0, ignored=0)
+
+
+@pytest.mark.parametrize(
+    "valence,expected",
+    [(0.9, 0.1), (0.1, 0.9), (1.0, 0.0), (0.65, 0.35), (0.6, 0.3), (0.4, 0.7), (0.5, 0.8)],
+)
+def test_plot_twist_target_changes_only_the_valence(valence, expected):
+    profile = make_profile(valence)
+    before = profile.vector.copy()
+    target = _plot_twist_target(profile)
+    assert target[1] == pytest.approx(expected, abs=1e-6)
+    for index in (0, 2, 3):
+        assert target[index] == before[index]
+    # The profile vector itself is untouched.
+    assert profile.vector.tolist() == before.tolist()
+
+
 # --- diversity ------------------------------------------------------------
 
 
@@ -328,6 +390,35 @@ def test_artist_cap_ignores_case_and_punctuation():
     rows = [drow(f"a{i}", name) for i, name in enumerate(["The Band", "the band!", "THE BAND"])]
     result = run([track("Side", "A", features())], Intent.SAME_VIBE, rows)
     assert ids(result) == ["a0", "a1"]
+
+
+# --- artist keys ----------------------------------------------------------
+
+
+def test_artist_key_of_an_all_punctuation_name_does_not_crash_or_collide():
+    assert artist_key("???") == "???"
+    assert artist_key("???") != artist_key("!!!")
+    assert artist_key("The Band!") == artist_key("the band")
+
+
+def test_all_punctuation_artist_names_work_through_the_engine():
+    rows = [drow("q", "???"), drow("b", "!!!"), drow("o", "Other Act")]
+    side_a = [track("???", "Another Song", features())]
+    # Deep Cut excludes the Side A artist "???" but not "!!!".
+    assert set(ids(run(side_a, Intent.DEEP_CUT_DISCOVERY, rows))) == {"b", "o"}
+    assert set(ids(run(side_a, Intent.SAME_VIBE, rows))) == {"q", "b", "o"}
+
+
+# --- invalid input --------------------------------------------------------
+
+
+def test_an_invalid_intent_raises_value_error():
+    # Documents the current behavior: the engine does not swallow it.
+    with pytest.raises(ValueError):
+        Intent("NOT_AN_INTENT")
+    vector_index, feature_index = engine([drow("a")])
+    with pytest.raises(ValueError):
+        recommend_side_b([track("Side", "A", features())], "NOT_AN_INTENT", vector_index, feature_index)
 
 
 # --- Side A profile -------------------------------------------------------

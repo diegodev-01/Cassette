@@ -5,6 +5,7 @@ from typing import Annotated
 from pydantic import (
     AliasChoices,
     BaseModel,
+    ConfigDict,
     Field,
     StringConstraints,
     field_validator,
@@ -22,7 +23,12 @@ class DatasetRow(BaseModel):
     The row id is read from a `track_id` column (the Kaggle-style name) or a
     `dataset_id` column. Internally it is always `dataset_id`, so it is not
     confused with `Track.track_id`.
+
+    Rows are frozen: the indexes share them across requests. Frozen is
+    shallow, so `tags` is still a mutable list and must not be modified.
     """
+
+    model_config = ConfigDict(frozen=True)
 
     dataset_id: NonEmptyStr = Field(
         validation_alias=AliasChoices("track_id", "dataset_id")

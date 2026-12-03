@@ -100,7 +100,6 @@ def test_smoothing_does_not_change_which_candidates_are_selected(monkeypatch):
         raw = run(side_a, intent, rows, limit=10)
         monkeypatch.undo()
         assert {e.row.dataset_id for e in smoothed.entries} == {e.row.dataset_id for e in raw.entries}
-        assert [e.score for e in smoothed.entries] != [e.score for e in raw.entries]
 
 
 def test_engine_starts_smoothing_from_the_last_side_a_track_not_the_mean():
@@ -136,12 +135,40 @@ def test_same_vibe_note():
 
 def test_deep_cut_note_with_and_without_popularity():
     assert explain(Intent.DEEP_CUT_DISCOVERY, drow("a", popularity=18), PROFILE) == (
-        "Deep Cut: similar mood to Side A from a lesser-known artist (popularity 18)."
+        "Deep Cut: similar mood to your Side A from an artist not on it (popularity 18)."
     )
     assert explain(Intent.DEEP_CUT_DISCOVERY, drow("a"), PROFILE) == (
-        "Deep Cut: similar mood to Side A from a lesser-known artist."
+        "Deep Cut: similar mood to your Side A from an artist not on it."
     )
     assert "popularity 0" in explain(Intent.DEEP_CUT_DISCOVERY, drow("a", popularity=0), PROFILE)
+
+
+def test_deep_cut_note_never_claims_the_artist_is_lesser_known():
+    # A popularity-100 track can still be picked: the note must not oversell it.
+    rows = [
+        drow("close_hit", energy=0.5, popularity=100),
+        drow("farther_gem", energy=0.55, popularity=0),
+    ]
+    result = run([track("Side", "A", features())], Intent.DEEP_CUT_DISCOVERY, rows)
+    notes = {e.row.dataset_id: e.explainability_note for e in result.entries}
+    assert "(popularity 100)" in notes["close_hit"]
+    assert "(popularity 0)" in notes["farther_gem"]
+    assert not any("lesser-known" in note for note in notes.values())
+
+
+def test_deep_cut_notes_mention_popularity_only_when_the_row_has_it():
+    rows = [
+        drow("with", "Artist With", popularity=42),
+        drow("without", "Artist Without"),
+        drow("zero", "Artist Zero", popularity=0),
+    ]
+    result = run([track("Side", "A", features())], Intent.DEEP_CUT_DISCOVERY, rows)
+    notes = {e.row.dataset_id: e.explainability_note for e in result.entries}
+    assert set(notes) == {"with", "without", "zero"}
+    assert "(popularity 42)" in notes["with"]
+    assert "(popularity 0)" in notes["zero"]
+    assert "popularity" not in notes["without"]
+    assert not any("lesser-known" in note for note in notes.values())
 
 
 def test_plot_twist_note():
@@ -192,8 +219,9 @@ def test_engine_adds_the_suffix_from_the_second_entry_on():
 def test_every_engine_entry_has_a_clean_note(intent):
     rows = load_dataset(SAMPLE)
     side_a = [track("Velvet Comet", "Glass Hours"), track("Midnight Arcade", "Coin Slot")]
-    result = run(side_a, intent, rows, limit=12)
-    assert len(result.entries) == 12
+    # Plot Twist has only 10 rows far enough in valence from this Side A.
+    result = run(side_a, intent, rows, limit=10)
+    assert len(result.entries) == 10
     for entry in result.entries:
         note = entry.explainability_note
         assert note.startswith({

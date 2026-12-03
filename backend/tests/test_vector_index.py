@@ -4,6 +4,7 @@ import numpy as np
 import pytest
 from helpers import FIXTURES
 
+from app.aggregator.dedup import dedup_key
 from app.dataset import DatasetRow, load_dataset
 from app.recommender import (
     VectorIndex,
@@ -13,6 +14,7 @@ from app.recommender import (
     row_vector,
     tempo_norm,
 )
+from app.recommender.index import artist_key
 
 SAMPLE = FIXTURES / "dataset_sample.csv"
 
@@ -141,6 +143,53 @@ def test_search_tie_at_the_boundary_is_resolved_across_the_whole_tie_group():
     ties = [row(f"t{i}", energy=0.6) for i in (3, 1, 2)]
     results = VectorIndex.from_rows([near, *ties]).search(make_vector(0.5, 0.5, 130.0, 0.5), 2)
     assert [r.dataset_id for r, _ in results] == ["z-near", "t1"]
+
+
+def test_search_with_500_identical_rows_is_deterministic_and_complete():
+    ids = [f"r{i:03d}" for i in range(500)]
+    query = make_vector(0.5, 0.5, 130.0, 0.5)
+    expected = ids[:5]
+    # Any input order: the 5 lowest ids win, so FAISS's own order of the tied
+    # rows must not decide the result.
+    for ordering in (ids, ids[::-1], ids[250:] + ids[:250]):
+        index = VectorIndex.from_rows([row(i) for i in ordering])
+        results = index.search(query, 5)
+        assert [r.dataset_id for r, _ in results] == expected
+        assert all(d == pytest.approx(0.0, abs=1e-6) for _, d in results)
+        assert [r.dataset_id for r, _ in index.search(query, 500)] == ids
+
+
+def test_search_tie_group_larger_than_k_is_fully_considered():
+    # 3 rows are nearer. The 497 others tie for the 4th and 5th places.
+    near = [row(f"z{i}", energy=0.5) for i in range(3)]
+    ties = [row(f"t{i:03d}", energy=0.6) for i in range(497)]
+    index = VectorIndex.from_rows([*near, *ties[::-1]])
+    results = index.search(make_vector(0.5, 0.5, 130.0, 0.5), 5)
+    assert [r.dataset_id for r, _ in results] == ["z0", "z1", "z2", "t000", "t001"]
+
+
+def test_search_positions_match_search_and_precomputed_keys(sample_rows):
+    index = VectorIndex.from_rows(sample_rows)
+    query = make_vector(0.8, 0.6, 124.0, 0.7)
+    positions = index.search_positions(query, 6)
+    assert [index.rows[p] for p, _ in positions] == [r for r, _ in index.search(query, 6)]
+    first = index.rows[positions[0][0]]
+    assert index.dedup_key_at(positions[0][0]) == dedup_key(first.artist, first.title)
+    assert index.artist_key_at(positions[0][0]) == artist_key(first.artist)
+    assert index.artist_count(artist_key("Velvet Comet")) == 4
+    assert index.artist_count(artist_key("Marble Echo")) == 2
+    assert index.artist_count("no such artist") == 0
+    assert index.max_artist_count == 4
+
+
+def test_search_accepts_a_non_contiguous_float64_query():
+    index = VectorIndex.from_rows([row("a"), row("b", energy=0.9)])
+    wide = np.zeros((4, 2), dtype=np.float64)
+    wide[:, 0] = make_vector(0.5, 0.5, 130.0, 0.5)
+    query = wide[:, 0]  # a strided view, not contiguous
+    assert not query.flags.c_contiguous
+    [(nearest, _)] = index.search(query, 1)
+    assert nearest.dataset_id == "a"
 
 
 def test_search_k_larger_than_index_returns_everything(sample_rows):

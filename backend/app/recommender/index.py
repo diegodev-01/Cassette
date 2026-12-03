@@ -2,11 +2,13 @@
 
 import logging
 import math
+from collections import Counter
 from collections.abc import Iterable, Sequence
 
 import faiss
 import numpy as np
 
+from app.aggregator.dedup import dedup_key
 from app.dataset.schema import DatasetRow
 from app.recommender.vectors import (
     VECTOR_DIM,
@@ -18,11 +20,24 @@ from app.recommender.vectors import (
 logger = logging.getLogger(__name__)
 
 
+def artist_key(artist: str) -> str:
+    """Normalized artist name (same normalization as `dedup_key`).
+
+    A name made only of punctuation normalizes to "", so it falls back to the
+    casefolded name and never collides with another such name.
+    """
+    return dedup_key(artist, "")[0] or artist.casefold()
+
+
 class VectorIndex:
     """`faiss.IndexFlatL2` over float32 row vectors, plus the row mapping.
 
     Search is exact, and ties are broken by `dataset_id`, so results are
     deterministic. Distances are true L2 (FAISS reports squared L2).
+
+    The per-row `dedup_key`, the normalized artist key and the artist row
+    counts are computed once here, so the engine does not repeat them on every
+    request. Rows are immutable and shared across requests.
     """
 
     def __init__(
@@ -30,6 +45,10 @@ class VectorIndex:
     ) -> None:
         self._rows = tuple(rows)
         self._default_danceability = default_danceability
+        self._dedup_keys = tuple(dedup_key(r.artist, r.title) for r in self._rows)
+        self._artist_keys = tuple(artist_key(r.artist) for r in self._rows)
+        self._artist_counts = Counter(self._artist_keys)
+        self._max_artist_count = max(self._artist_counts.values(), default=1)
         self._index = faiss.IndexFlatL2(VECTOR_DIM)
         if self._rows:
             matrix = np.stack(
@@ -51,6 +70,23 @@ class VectorIndex:
         """Value imputed for a missing danceability (dataset mean, or 0.5)."""
         return self._default_danceability
 
+    @property
+    def max_artist_count(self) -> int:
+        """Row count of the most prolific artist (1 for an empty index)."""
+        return self._max_artist_count
+
+    def dedup_key_at(self, position: int) -> tuple[str, str]:
+        """`dedup_key(artist, title)` of the row at `position`."""
+        return self._dedup_keys[position]
+
+    def artist_key_at(self, position: int) -> str:
+        """Normalized artist key of the row at `position`."""
+        return self._artist_keys[position]
+
+    def artist_count(self, key: str) -> int:
+        """Number of rows whose normalized artist key is `key`."""
+        return self._artist_counts[key]
+
     def __len__(self) -> int:
         return len(self._rows)
 
@@ -60,10 +96,17 @@ class VectorIndex:
         Returns fewer than `k` when the index is smaller, and `[]` for an
         empty index or `k <= 0`.
         """
+        return [
+            (self._rows[position], distance)
+            for position, distance in self.search_positions(vector, k)
+        ]
+
+    def search_positions(self, vector: Vector, k: int) -> list[tuple[int, float]]:
+        """Like `search`, but as (row position in `rows`, L2 distance)."""
         total = len(self._rows)
         if total == 0 or k <= 0:
             return []
-        query = np.asarray(vector, dtype=np.float32).reshape(1, VECTOR_DIM)
+        query = np.ascontiguousarray(vector, dtype=np.float32).reshape(1, VECTOR_DIM)
         k = min(k, total)
 
         # Fetch more until the last hit is strictly farther than the k-th, so
@@ -82,9 +125,7 @@ class VectorIndex:
             fetch = min(total, fetch * 2)
 
         hits.sort(key=lambda hit: (hit[0], self._rows[hit[1]].dataset_id))
-        return [
-            (self._rows[i], math.sqrt(max(d, 0.0))) for d, i in hits[:k]
-        ]
+        return [(i, math.sqrt(max(d, 0.0))) for d, i in hits[:k]]
 
 
 def build_vector_index(rows: Sequence[DatasetRow]) -> VectorIndex | None:
