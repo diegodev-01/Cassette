@@ -156,11 +156,11 @@ LabelStyle <|-- JCardLabel
 LabelStyle <|-- StickerLabel
 
 note right of JCardLabel
-  title: máx. 40 puntos de código.
+  title: máx. 30 puntos de código.
 end note
 
 note right of StickerLabel
-  text: máx. 24 puntos de código, una sola línea.
+  text: máx. 20 puntos de código, una sola línea.
 end note
 
 class TapeDesign {
@@ -174,8 +174,9 @@ class TapeDesign {
 note right of TapeDesign
   schema_version = 1. Es la config visual del payload
   compartido (no existe un concepto "theme" aparte).
-  dedication: máx. 140 puntos de código y 4 líneas;
-  "" significa sin dedicatoria.
+  dedication: máx. 80 puntos de código y 4 líneas;
+  "" significa sin dedicatoria. Los datos v1 guardados con
+  límites anteriores (40/24/140) se recortan al parsear.
   Post-MVP (backlog), fuera del esquema v1 y sin campos
   en esta clase: no_track_skipping (boolean) y
   tape_wear_level (float).

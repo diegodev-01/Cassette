@@ -51,15 +51,17 @@ Covers FR-04 (Phase 3). The frontend owns this model. Phase 3 adds no backend ch
 | --- | --- | --- |
 | `schema_version` | `1` | Literal. Any other value is rejected on parse. |
 | `shell` | enum | `clear_90s \| matte_black \| bone_white \| neon \| gold`. Default `clear_90s`. |
-| `j_card` | `{title, typography, ink}` | `title` is at most 40 code points. |
-| `center_sticker` | `{text, typography, ink}` | `text` is at most 24 code points and a single line. |
-| `dedication` | string | At most 140 code points and at most 4 lines. `""` means none. |
+| `j_card` | `{title, typography, ink}` | `title` is at most 30 code points. |
+| `center_sticker` | `{text, typography, ink}` | `text` is at most 20 code points and a single line. |
+| `dedication` | string | At most 80 code points and at most 4 lines. `""` means none. |
 | `typography` | enum | `marker \| typewriter \| pencil`. |
 | `ink` | enum | Fixed palette: `black \| blue \| red \| green`. |
 
 **Sanitization.** Applied in this order: NFC normalization, strip control and bidi-override characters, collapse runs of spaces and tabs, trim, then cap by code points (not UTF-16 units, so an emoji counts as 1). Newlines are allowed only in `dedication`: CRLF becomes LF, and at most 4 lines are kept. Sanitization runs on serialize and on parse. While the user types, the editors enforce only the length and line caps, so typing a space or a trailing newline still works.
 
 **Parsing.** `parseTapeDesign(unknown) -> TapeDesign | null` never throws. It returns `null` for an unknown `schema_version`, an invalid enum value, or a wrong type. Missing optional text becomes `""`. Text that parses is sanitized.
+
+**Older data is capped, not rejected.** The limits were 40 / 24 / 140 code points before they were tightened to 30 / 20 / 80 so that more tapes fit in a share link. The change keeps `schema_version` 1: a saved or shared v1 design with longer text still parses, and sanitization on parse cuts each field to the new limit (the start of the text is kept, and the dedication also keeps at most 4 lines). Nothing is migrated on disk. A saved tape shows the shorter text from then on, and a tape opened from an old link carries the cut text if it is saved or shared again. A unit test covers a v1 design with 40 / 24 / 140 code points of text.
 
 **Rendering.** User text renders only as React text nodes. Never use `innerHTML`, and never put user text in `style`, `className`, or URLs.
 
@@ -240,20 +242,29 @@ Covers FR-05 (Phase 4). The frontend owns the player and the share payload. The 
 - **`SharePayloadV1`.** The shape is `{v:1, format, a: track_id[], b?: track_id[], d: TapeDesign, c?: contact}`.
   - `encodeShareUrl` builds the payload (`b` is omitted when Side B is empty, and `d` goes through `serializeTapeDesign`), compresses it with LZ-String `compressToEncodedURIComponent`, and returns `${baseUrl}#s=${encoded}`.
   - The hard cap is 1000 characters of the whole URL. Above it, generation is refused with `{ok: false, reason: "too_large", length}` and nothing is truncated. The UI says what to remove: the contact info, tracks, or label and dedication text. An invalid contact is refused with `reason: "invalid_contact"` and the failing field.
+  - The Share panel is not the only place that says so. A size meter shows the same length early, while the tape is being edited (see "Share size meter").
   - `decodeSharePayload(hash)` returns `SharePayloadV1 | null` and never throws. It rejects an `s` value longer than 2000 characters before decompressing, and a decompressed text longer than 20000 characters before `JSON.parse`. It validates `v`, `format`, the ID regex `^(sc|sp|dz|it|jm|au|ds)_[A-Za-z0-9]{1,64}$`, at most 100 IDs per side, `parseTapeDesign`, and the contact. A track ID may appear once on the whole tape: a repeat inside a side or on both sides is rejected. The result is built field by field from own properties, so `__proto__` and `constructor` keys in the input have no effect. A failure shows "This tape can't be opened."
   - Side B explainability notes are not shared.
   - The recipient flow reads `#s=` at start and on `hashchange`, then removes the fragment with `history.replaceState` and never logs it. A valid payload shows a "Shared tape" card (J-Card title, format, counts) with "Open" and "Dismiss". "Open" asks for confirmation when there are unsaved changes, resolves the tracks through `POST /tracks/resolve` (cached metadata fills in tracks the backend does not return, and the rest become unavailable placeholders), and loads the format, design and tracks as a new tape with no `tapeId`. It is not saved until the user presses "Save tape".
 - **Contact.** Contact data is optional: `{fn ≤ 60, email? ≤ 100, tel? ≤ 30}` in code points. Each field goes through `sanitizeText`. A contact needs a name, and an email or phone must have a plausible shape (basic checks, not full RFC validation). A value over its limit is rejected, never cut. The recipient sees it as text only, and "Download contact (.vcf)" builds a vCard 4.0 Blob with RFC 6350 escaping of `\`, `,`, `;` and newlines and line folding at 75 octets (never inside a UTF-8 sequence). The sharer UI warns: "Anyone who scans this code or opens the link can read this contact info."
-- **Measured size.** All four tapes below are C-90 with 25 + 25 tracks, IDs of 9–10 random digits (`dz_3135556123` style, drawn digit by digit, so they compress about as badly as real ones), every design text at its maximum (40 + 24 + 140 code points), and a maximum contact (60 + 100 + 30). The base URL is `https://mixtape.example/` (24 characters).
+- **Measured size.** All four tapes below are C-90 with 25 + 25 tracks, IDs of 9–10 random digits (`dz_3135556123` style, drawn digit by digit, so they compress about as badly as real ones), every design text at its maximum (30 + 20 + 80 code points, the dedication in 4 lines), and a maximum contact (60 + 100 + 30). The base URL is `https://mixtape.example/` (24 characters). "Before" is the same tape with the earlier limits (40 + 24 + 140).
 
-  | Variant | URL length | Fits in 1000 |
-  | --- | --- | --- |
-  | Multi-byte (CJK) text, maximum contact | 2153 | no |
-  | ASCII text, maximum contact | 1402 | no |
-  | Multi-byte text, no contact | 1636 | no |
-  | ASCII text, no contact | 1112 | no |
+  | Variant | Before | URL length | Fits in 1000 |
+  | --- | --- | --- | --- |
+  | Multi-byte (CJK) text, maximum contact | 2153 | 1822 | no |
+  | ASCII text, maximum contact | 1402 | 1289 | no |
+  | Multi-byte text, no contact | 1636 | 1323 | no |
+  | ASCII text, no contact | 1112 | 985 | yes |
 
-  With the default design and no contact, up to 75 tracks split across both sides fit in 1000 characters. The realistic worst case is therefore refused: the design text and the contact, not the track IDs, take most of the space. The cap stays at 1000 (a product decision), so a full tape with long labels or a contact is refused with the explanation above. The test `payload.size.test.ts` prints these numbers.
+  With the default design and no contact, up to 75 tracks split across both sides fit in 1000 characters. Tightening the text limits brings only one of the four worst cases under the cap: ASCII text with no contact. The other three variants (all multi-byte text, and any tape with a maximum contact) are still refused, and the cap stays at 1000 (a product decision). The size meter covers those cases: it warns while the tape is being edited and says what to remove, so the refusal does not come as a surprise in the Share panel. The test `payload.size.test.ts` prints these numbers and asserts which variants fit.
+- **Share size meter.**
+  - `measureShare(mixtape, contact?, baseUrl) -> {length, limit: 1000, ok, nfcBytes, nfcOk}` (`src/share/measure.ts`) reuses `encodeShareUrl`, so it gives the same length as the Share panel. A contact that is not valid is left out of the measure, because the Share panel asks for a fix first. `nfcBytes` is the URL size in UTF-8 bytes and `nfcOk` is `nfcBytes <= 868`.
+  - The meter (`ShareSizeMeter`) sits under the Side A capacity bar, and reads "Shareable link: 742 / 1000". The contact form state lives in `App` (`useContactForm`), so the meter counts the contact typed in the Share panel. The tape is measured 250 ms after the last change (debounce), not on every keystroke.
+  - Thresholds: normal below 850 characters (85% of the cap), warning from 850 up to 1000 (the text adds "(nearly full)"), and over above 1000. Over shows "Too big to share — remove the contact info, shorten the labels, or remove tracks". Each state also has an icon, so colour is not the only cue.
+  - When the tape is over, it names the biggest contributor with at most three extra measurements: the tape without the contact, and the tape with empty label and dedication text. If removing the contact is enough, it says so. If clearing the label and dedication text is enough, it says so. If both are enough, it names the one that saves more. If only both together are enough, it says that. If neither helps, it says the track list is the biggest part.
+  - With Web NFC supported, the meter also shows "NFC tag: fits" or "NFC tag: too big" (868 UTF-8 bytes). A link between 869 and 1000 characters fits in a link and a QR code, but not on an NTAG216 tag.
+  - Accessibility: the meter is not a live region. A separate `role="status"` `aria-live="polite"` region speaks only when the state changes (normal, warning, over), never on a change that keeps the state, and not for the first state shown.
+  - It is feedback only. It never blocks editing or adding tracks, and the Share panel keeps its refusal.
 - **QR.**
   - The share URL is rendered as an SVG (`qrcode.react`, error correction level M, 4-module quiet zone, no automatic level boost) only when encoding succeeded. When the payload is too large nothing is drawn, and the reason is shown instead.
   - The SVG has the accessible name "QR code for this tape's share link", and "Download QR (SVG)" saves it as a standalone file.
@@ -267,6 +278,6 @@ Covers FR-05 (Phase 4). The frontend owns the player and the share payload. The 
 
 ## Open risks
 
-- The 1000-character share cap refuses the realistic worst-case tape (see "Measured size" in "Sharing"). A tape with long labels, a dedication and a contact has room for far fewer tracks than a bare tape. Raising the cap or shortening the payload (for example, omitting the default design fields) is a product decision.
+- The 1000-character share cap still refuses three of the four worst-case tapes after the design limits were tightened (see "Measured size" in "Sharing"). A tape with long multi-byte labels, a dedication or a contact has room for far fewer tracks than a bare tape. The size meter warns early, but raising the cap or shortening the payload (for example, omitting the default design fields) is a product decision.
 - Sharing, the QR code and Web NFC have only been tested with jsdom and a mocked `NDEFReader`. They need checks on real devices (phone camera, Safari and Chrome on Android, a real NFC tag).
 - The SoundCloud adapter has not been checked against the live API. If SoundCloud stream URLs need authenticated access, SoundCloud stays unusable, because the MVP has no backend audio proxy (see "Player and Sharing"). It stays disabled unless credentials are set.
