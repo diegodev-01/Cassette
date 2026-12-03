@@ -174,3 +174,18 @@ describe("App case section", () => {
     expect(screen.getByText(/side a is empty/i)).toBeInTheDocument();
   });
 });
+
+describe("App label editors", () => {
+  it("editing the sticker and the J-Card updates the previews", () => {
+    render(<App />);
+    const section = within(screen.getByRole("region", { name: "Case" }));
+    fireEvent.change(section.getByRole("textbox", { name: "Sticker text" }), {
+      target: { value: "Side A" },
+    });
+    fireEvent.change(section.getByRole("textbox", { name: "J-Card title" }), {
+      target: { value: "Road trip" },
+    });
+    expect(section.getByText(/reads: Side A/)).toBeInTheDocument();
+    expect(section.getByText("Road trip")).toBeInTheDocument();
+  });
+});

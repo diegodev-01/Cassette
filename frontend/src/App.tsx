@@ -1,6 +1,8 @@
 import { useReducer } from "react";
 import { CapacityBar } from "./components/CapacityBar";
 import { FormatSelector } from "./components/FormatSelector";
+import { JCardPreview } from "./components/JCardPreview";
+import { LabelEditor } from "./components/LabelEditor";
 import { ShellSelector } from "./components/ShellSelector";
 import { SideAList } from "./components/SideAList";
 import { TapePreview } from "./components/TapePreview";
@@ -62,6 +64,33 @@ export default function App() {
           onChange={(shell) => designDispatch({ type: "setShell", shell })}
         />
         <TapePreview design={design} />
+        <LabelEditor
+          label="center_sticker"
+          heading="Center sticker"
+          textLabel="Sticker text"
+          text={design.center_sticker.text}
+          typography={design.center_sticker.typography}
+          ink={design.center_sticker.ink}
+          onTextChange={(text) => designDispatch({ type: "setLabelText", label: "center_sticker", text })}
+          onTypographyChange={(typography) =>
+            designDispatch({ type: "setLabelTypography", label: "center_sticker", typography })
+          }
+          onInkChange={(ink) => designDispatch({ type: "setLabelInk", label: "center_sticker", ink })}
+        />
+        <LabelEditor
+          label="j_card"
+          heading="J-Card"
+          textLabel="J-Card title"
+          text={design.j_card.title}
+          typography={design.j_card.typography}
+          ink={design.j_card.ink}
+          onTextChange={(text) => designDispatch({ type: "setLabelText", label: "j_card", text })}
+          onTypographyChange={(typography) =>
+            designDispatch({ type: "setLabelTypography", label: "j_card", typography })
+          }
+          onInkChange={(ink) => designDispatch({ type: "setLabelInk", label: "j_card", ink })}
+        />
+        <JCardPreview design={design} />
       </section>
     </main>
   );

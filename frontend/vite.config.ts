@@ -31,8 +31,9 @@ export default defineConfig({
         ],
       },
       workbox: {
-        // Precache the app shell (JS, CSS, HTML, icons).
-        globPatterns: ["**/*.{js,css,html,svg,png,ico,webmanifest}"],
+        // Precache the app shell (JS, CSS, HTML, icons) and the self-hosted label fonts
+        // (woff2 only: that is the only font format the build emits, see src/fonts.css).
+        globPatterns: ["**/*.{js,css,html,svg,png,ico,webmanifest,woff2}"],
         navigateFallback: "index.html",
       },
     }),
