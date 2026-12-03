@@ -218,11 +218,17 @@ def recommend_side_b(
     vector_index: VectorIndex | None,
     feature_index: FeatureIndex | None,
     limit: int = DEFAULT_LIMIT,
+    smooth: bool = True,
 ) -> SideBResult:
     """Pick up to `limit` dataset rows for Side B. Never raises for missing data.
 
     Returns an empty result with a `reason` when there is no dataset or no
     Side A track has audio features.
+
+    With `smooth=False` the entries stay in score order (best first) and carry
+    no note, because a note depends on the final order. The caller then orders
+    them and builds the notes with `explain`. `SideBResult.last_tempo` is the
+    tempo smoothing starts from.
     """
     intent = Intent(intent)
     if vector_index is None or len(vector_index) == 0:
@@ -236,7 +242,10 @@ def recommend_side_b(
         )
     if limit <= 0:
         return SideBResult(
-            intent=intent, profile=profile.as_dict(), ignored_side_a=profile.ignored
+            intent=intent,
+            profile=profile.as_dict(),
+            ignored_side_a=profile.ignored,
+            last_tempo=profile.last_tempo,
         )
 
     excluded_titles = {
@@ -254,8 +263,16 @@ def recommend_side_b(
     # Smoothing only reorders the selection. Notes come last because the
     # transition suffix depends on the final order.
     selection = [SideBCandidate(row=row, score=score) for row, score in picked]
-    ordered = smooth_bpm(selection, profile.last_tempo)
     summary = profile.as_dict()
+    if not smooth:
+        return SideBResult(
+            intent=intent,
+            entries=selection,
+            profile=summary,
+            ignored_side_a=profile.ignored,
+            last_tempo=profile.last_tempo,
+        )
+    ordered = smooth_bpm(selection, profile.last_tempo)
     entries: list[SideBCandidate] = []
     previous_tempo: float | None = None
     for candidate in ordered:
@@ -267,4 +284,5 @@ def recommend_side_b(
         entries=entries,
         profile=summary,
         ignored_side_a=profile.ignored,
+        last_tempo=profile.last_tempo,
     )

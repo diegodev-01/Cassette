@@ -16,7 +16,7 @@ from app.dataset import (
     load_rows_safe,
 )
 from app.recommender import VectorIndex, build_vector_index
-from app.routers import search
+from app.routers import search, side_b
 
 logger = logging.getLogger(__name__)
 
@@ -77,6 +77,7 @@ app.add_middleware(
 )
 
 app.include_router(search.router)
+app.include_router(side_b.router)
 
 
 @app.get("/health")

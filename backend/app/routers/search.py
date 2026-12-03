@@ -9,6 +9,7 @@ from app.aggregator.base import SourceAdapter
 from app.config import Settings, get_settings
 from app.dataset import FeatureIndex, enrich_tracks
 from app.models.track import Track
+from app.recommender import VectorIndex
 
 router = APIRouter()
 
@@ -28,6 +29,11 @@ def get_adapters(request: Request) -> list[SourceAdapter]:
 def get_feature_index(request: Request) -> FeatureIndex:
     # Empty when the lifespan has not run or no dataset is configured.
     return getattr(request.app.state, "feature_index", None) or FeatureIndex.empty()
+
+
+def get_vector_index(request: Request) -> VectorIndex | None:
+    # None when the lifespan has not run or no dataset is configured.
+    return getattr(request.app.state, "vector_index", None)
 
 
 @router.get("/search", response_model=SearchResponse)

@@ -19,6 +19,9 @@ class Settings(BaseSettings):
     # Per-source timeout; steering requires 1.5s to 2s.
     source_timeout_sec: float = Field(default=1.75, ge=1.5, le=2.0)
 
+    # Overall deadline for resolving Side B candidates to playable tracks.
+    side_b_resolve_deadline_sec: float = Field(default=8.0, ge=2.0, le=15.0)
+
     # Allowed CORS origins (frontend dev origin by default). JSON list in env.
     cors_origins: list[str] = ["http://localhost:5173"]
 
