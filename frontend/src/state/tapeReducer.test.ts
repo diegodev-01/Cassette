@@ -100,5 +100,53 @@ describe("tapeReducer", () => {
       tapeReducer(state, { type: "reorderTrack", from: 0, to: 2 });
       expect(ids(state)).toEqual(["dz_1", "dz_2", "dz_3"]);
     });
+
+    it("swaps neighbours", () => {
+      expect(ids(tapeReducer(state, { type: "reorderTrack", from: 1, to: 2 }))).toEqual([
+        "dz_1",
+        "dz_3",
+        "dz_2",
+      ]);
+    });
+
+    it("moves first to last and last to first", () => {
+      const firstToLast = tapeReducer(state, { type: "reorderTrack", from: 0, to: 2 });
+      expect(ids(firstToLast)).toEqual(["dz_2", "dz_3", "dz_1"]);
+      const lastToFirst = tapeReducer(firstToLast, { type: "reorderTrack", from: 2, to: 0 });
+      expect(ids(lastToFirst)).toEqual(["dz_1", "dz_2", "dz_3"]);
+    });
+
+    it("keeps the same state when from equals to", () => {
+      expect(tapeReducer(state, { type: "reorderTrack", from: 1, to: 1 })).toBe(state);
+    });
+
+    it.each([
+      [-1, 1],
+      [3, 0],
+      [0, -1],
+      [1, 3],
+      [5, 9],
+    ])("ignores out-of-range indices (from %i, to %i)", (from, to) => {
+      expect(tapeReducer(state, { type: "reorderTrack", from, to })).toBe(state);
+    });
+
+    it("ignores non-integer indices", () => {
+      expect(tapeReducer(state, { type: "reorderTrack", from: 0.5, to: 2 })).toBe(state);
+      expect(tapeReducer(state, { type: "reorderTrack", from: 0, to: Number.NaN })).toBe(state);
+    });
+
+    it("ignores reorders on an empty or single-track side", () => {
+      expect(tapeReducer(initialTapeState, { type: "reorderTrack", from: 0, to: 1 })).toBe(
+        initialTapeState,
+      );
+      const single = withTracks(track("1"));
+      expect(tapeReducer(single, { type: "reorderTrack", from: 0, to: 0 })).toBe(single);
+    });
+
+    it("keeps format and capacity untouched", () => {
+      const next = tapeReducer(state, { type: "reorderTrack", from: 0, to: 2 });
+      expect(next.format).toBe(state.format);
+      expect(next.sideA).toHaveLength(3);
+    });
   });
 });

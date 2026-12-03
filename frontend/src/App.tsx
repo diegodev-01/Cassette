@@ -39,6 +39,7 @@ export default function App() {
         <SideAList
           tracks={state.sideA}
           onRemove={(trackId) => dispatch({ type: "removeTrack", trackId })}
+          onReorder={(from, to) => dispatch({ type: "reorderTrack", from, to })}
         />
       </section>
 

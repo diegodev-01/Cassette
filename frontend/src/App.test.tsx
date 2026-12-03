@@ -117,4 +117,43 @@ describe("App", () => {
     expect(c60).toHaveAccessibleDescription("Side A is 31:40, over the 30:00 limit");
     expect(screen.getByRole("radio", { name: /c-90/i })).toBeChecked();
   });
+
+  it("reorders Side A with the keyboard and keeps the capacity unchanged", async () => {
+    // jsdom has no layout. Stack the rows so dnd-kit can tell them apart.
+    const originalRect = Element.prototype.getBoundingClientRect;
+    Element.prototype.getBoundingClientRect = function (this: Element) {
+      if (this.tagName === "LI" && this.parentElement?.tagName === "OL") {
+        const top = Array.from(this.parentElement.children).indexOf(this) * 50;
+        return new DOMRect(0, top, 300, 50);
+      }
+      return originalRect.call(this);
+    };
+    try {
+      render(<App />);
+      await search([track("1", 100, "First"), track("2", 200, "Second")]);
+      fireEvent.click(results().getByRole("button", { name: /add first/i }));
+      fireEvent.click(results().getByRole("button", { name: /add second/i }));
+      const order = () =>
+        sideA()
+          .getAllByRole("listitem")
+          .map((item) => within(item).getByText(/^(First|Second)$/, { selector: "p" }).textContent);
+      expect(order()).toEqual(["First", "Second"]);
+
+      const handle = screen.getByRole("button", { name: /reorder first/i });
+      handle.focus();
+      // dnd-kit attaches its document key listener on a timer, so let it run.
+      const tick = () => act(async () => void (await vi.advanceTimersByTimeAsync(1)));
+      fireEvent.keyDown(handle, { code: "Space", key: " " });
+      await tick();
+      fireEvent.keyDown(document, { code: "ArrowDown", key: "ArrowDown" });
+      await tick();
+      fireEvent.keyDown(document, { code: "Space", key: " " });
+      await tick();
+
+      expect(order()).toEqual(["Second", "First"]);
+      expect(screen.getByText("05:00 / 30:00")).toBeInTheDocument();
+    } finally {
+      Element.prototype.getBoundingClientRect = originalRect;
+    }
+  });
 });
