@@ -4,6 +4,7 @@ import { DedicationField } from "./components/DedicationField";
 import { FormatSelector } from "./components/FormatSelector";
 import { JCardPreview } from "./components/JCardPreview";
 import { LabelEditor } from "./components/LabelEditor";
+import { Player } from "./components/Player";
 import { ShellSelector } from "./components/ShellSelector";
 import { SideAList } from "./components/SideAList";
 import { SideBPanel } from "./components/SideBPanel";
@@ -66,6 +67,8 @@ export default function App() {
           onReorder={(from, to) => dispatch({ type: "reorderTrack", from, to })}
         />
       </section>
+
+      <Player tracks={state.sideA} />
 
       <TrackSearch
         getAddAvailability={getAddAvailability}
