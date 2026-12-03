@@ -1,15 +1,20 @@
 import { useReducer } from "react";
 import { CapacityBar } from "./components/CapacityBar";
 import { FormatSelector } from "./components/FormatSelector";
+import { ShellSelector } from "./components/ShellSelector";
 import { SideAList } from "./components/SideAList";
+import { TapePreview } from "./components/TapePreview";
 import { TrackSearch, type AddAvailability } from "./components/TrackSearch";
+import { DEFAULT_TAPE_DESIGN } from "./domain/design";
 import { canAddTrack, remainingSeconds } from "./domain/tape";
 import { addRejectionMessage } from "./lib/tapeMessages";
+import { designReducer } from "./state/designReducer";
 import { initialTapeState, tapeReducer } from "./state/tapeReducer";
 import type { Track } from "./types/track";
 
 export default function App() {
   const [state, dispatch] = useReducer(tapeReducer, initialTapeState);
+  const [design, designDispatch] = useReducer(designReducer, DEFAULT_TAPE_DESIGN);
 
   const getAddAvailability = (track: Track): AddAvailability => {
     const check = canAddTrack(state.format, state.sideA, track);
@@ -47,6 +52,17 @@ export default function App() {
         getAddAvailability={getAddAvailability}
         onAdd={(track) => dispatch({ type: "addTrack", track })}
       />
+
+      <section aria-labelledby="case-heading" className="flex flex-col gap-3">
+        <h2 id="case-heading" className="font-mono text-lg font-bold text-amber-400">
+          Case
+        </h2>
+        <ShellSelector
+          shell={design.shell}
+          onChange={(shell) => designDispatch({ type: "setShell", shell })}
+        />
+        <TapePreview design={design} />
+      </section>
     </main>
   );
 }

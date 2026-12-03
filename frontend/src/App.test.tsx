@@ -157,3 +157,20 @@ describe("App", () => {
     }
   });
 });
+
+describe("App case section", () => {
+  it("renders a labelled Case section with the shell selector and preview", () => {
+    render(<App />);
+    const section = screen.getByRole("region", { name: "Case" });
+    expect(within(section).getByRole("radio", { name: "Clear plastic 90s" })).toBeChecked();
+    expect(within(section).getByText(/Clear plastic 90s shell/)).toBeInTheDocument();
+  });
+
+  it("changing the shell updates the preview and leaves the tape untouched", () => {
+    render(<App />);
+    const section = within(screen.getByRole("region", { name: "Case" }));
+    fireEvent.click(section.getByRole("radio", { name: "Gold Edition" }));
+    expect(section.getByText(/Gold Edition shell/)).toBeInTheDocument();
+    expect(screen.getByText(/side a is empty/i)).toBeInTheDocument();
+  });
+});
