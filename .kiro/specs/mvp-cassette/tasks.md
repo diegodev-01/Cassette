@@ -23,7 +23,7 @@
 
 ## Phase 4: Retro Player, Sharing, and Persistence
 
-- [ ] 4.1 (FR-02, FR-05, NFR-02) `POST /tracks/resolve` with per-source lookup by ID, bounded concurrency, deadline, enrichment.
+- [x] 4.1 (FR-02, FR-05, NFR-02) `POST /tracks/resolve` with per-source lookup by ID, bounded concurrency, deadline, enrichment.
 - [ ] 4.2 (FR-05, NFR-01) Mixtape model and IndexedDB store (tapes + track metadata, never playback URLs); explicit save, load, list.
 - [ ] 4.3 (FR-03) Side B UI wired to `POST /recommend-side-b` (intent selector, reasons, per-track notes).
 - [ ] 4.4 (FR-05) Player core (Play/Pause/Rewind/Fast-Forward, track advance, fresh-URL resolve at load and per-track at play, re-resolve once on error).
@@ -81,3 +81,4 @@
 - Sharing decisions: `SharePayloadV1` is `{v:1, format, a, b?, d, c?}` compressed with LZ-String `compressToEncodedURIComponent` in the URL fragment `#s=`. Generation is refused above 1000 encoded characters (nothing is truncated). Parsing rejects fragments over 2000 characters, validates `v`, `format`, the ID regex, at most 100 IDs per side and `parseTapeDesign`, never throws, and shows "This tape can't be opened." on failure. Side B notes are not shared. Contact data is optional and the UI warns that anyone who scans the code can read it. QR has no in-app scanner (the phone camera opens the URL). Web NFC writes a URL record from a user gesture, is feature-detected (`"NDEFReader" in window && isSecureContext`) and hidden when unsupported. It does not do phone-to-phone transfer.
 - `POST /tracks/resolve` contract: 1–100 `track_ids` matching `^(sc|sp|dz|it|jm|au|ds)_[A-Za-z0-9]{1,64}$` (422 otherwise), duplicates removed keeping order, response in request order, and `sp_`, `ds_`, not-found, unplayable and timeout IDs omitted silently. The client chunks requests at 50.
 - Diagrams: class-diagram `Mixtape` to `TapeSide` is now `"1..2"` (Side B optional) and `no_track_skipping`/`tape_wear_level` moved out of `TapeDesign` fields into the post-MVP note. Flow-diagram labels the PostgreSQL/Supabase save "(post-MVP)" and shows IndexedDB as MVP storage.
+- 4.1 implemented: `POST /tracks/resolve` with a `LookupAdapter` protocol (Deezer, iTunes and Audius checked live; Jamendo and SoundCloud unverified and credential-gated), at most 5 concurrent lookups under the per-source timeout, an overall deadline of 8s (`TRACKS_RESOLVE_DEADLINE_SEC`, 2–15s), playability and returned-ID checks, and dataset enrichment. The deadline wait is shared with Side B resolution.
