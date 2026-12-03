@@ -52,7 +52,7 @@ async function playingEngine(mode: "cors" | "synthetic" = "cors"): Promise<{ eng
   const track = makeTrack({ playback: { type: "stream", url: "https://old.test/a.mp3" } });
   const h = makeHarness([track]);
   const engine = new PlayerEngine(h.deps);
-  engine.setQueue([track]);
+  engine.setSides([track]);
   engine.play();
   await flush();
   if (mode === "cors") {

@@ -19,7 +19,7 @@ const unavailable = (n: number) => track(n, { playback: UNAVAILABLE_PLAYBACK });
 function setup(tracks: Track[]): { engine: PlayerEngine; h: PlayerHarness } {
   const h = makeHarness(tracks);
   const engine = new PlayerEngine(h.deps);
-  engine.setQueue(tracks);
+  engine.setSides(tracks);
   return { engine, h };
 }
 
@@ -90,7 +90,7 @@ describe("PlayerEngine: queue", () => {
   it("reports whether Previous and Next can move", () => {
     const { engine } = setup([track(1), unavailable(2)]);
     expect(engine.getState()).toMatchObject({ canPrevious: false, canNext: false });
-    engine.setQueue([track(1), track(2)]);
+    engine.setSides([track(1), track(2)]);
     expect(engine.getState()).toMatchObject({ canPrevious: false, canNext: true });
   });
 
@@ -106,14 +106,14 @@ describe("PlayerEngine: queue", () => {
   it("follows the current track by id when the queue changes", async () => {
     const { engine, h } = setup([track(1), track(2)]);
     await playAndLoad(engine, h);
-    engine.setQueue([track(9), track(1), track(2)]);
+    engine.setSides([track(9), track(1), track(2)]);
     expect(engine.getState()).toMatchObject({ status: "playing", trackIndex: 1 });
   });
 
   it("stops with a notice when the playing track leaves the queue", async () => {
     const { engine, h } = setup([track(1), track(2)]);
     await playAndLoad(engine, h);
-    engine.setQueue([track(2)]);
+    engine.setSides([track(2)]);
     expect(engine.getState().status).toBe("idle");
     expect(noticeTexts(engine)).toEqual(["The track that was playing is no longer on this side."]);
     expect(h.cors.paused).toBe(true);
@@ -189,7 +189,7 @@ describe("PlayerEngine: AudioContext", () => {
   it("creates and resumes the context only when Play is called", async () => {
     const h = makeHarness([track(1), track(2)]);
     const engine = new PlayerEngine(h.deps);
-    engine.setQueue([track(1), track(2)]);
+    engine.setSides([track(1), track(2)]);
     engine.next();
     engine.previous();
     engine.pause();
@@ -228,7 +228,7 @@ describe("PlayerEngine: AudioContext", () => {
       throw new Error("not supported");
     });
     const engine = new PlayerEngine(h.deps);
-    engine.setQueue([track(1)]);
+    engine.setSides([track(1)]);
 
     engine.play();
     await flush();
@@ -247,7 +247,7 @@ describe("PlayerEngine: AudioContext", () => {
     expect(engine.getState().status).toBe("idle");
     expect(h.cors.listenerCount()).toBe(0);
 
-    engine.setQueue([track(1)]);
+    engine.setSides([track(1)]);
     engine.play();
     await flush();
     expect(h.createAudioContext).toHaveBeenCalledTimes(2);

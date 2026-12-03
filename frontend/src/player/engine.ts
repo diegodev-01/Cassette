@@ -13,6 +13,7 @@ import type {
   PlayerState,
   PlayerStatus,
   ScrubDirection,
+  SideId,
 } from "./types";
 
 /** While a scrub button is held, the position moves this far every `SCRUB_INTERVAL_MS`. */
@@ -23,6 +24,13 @@ const MAX_NOTICES = 5;
 
 /** A paused or stopped player lets its AudioContext sleep after this long. */
 export const PAUSE_SUSPEND_MS = 30_000;
+
+interface SavedPosition {
+  trackIndex: number;
+  time: number;
+  /** The track at `trackIndex` when the position was saved, to follow it when the side changes. */
+  trackId: string | null;
+}
 
 /** Where the track being loaded stands. */
 type Stage = "none" | "cors-loading" | "plain-loading" | "ready";
@@ -67,7 +75,15 @@ export class PlayerEngine {
   private readonly listeners = new Set<() => void>();
   private snapshot: PlayerState;
 
-  private queue: readonly Track[] = [];
+  private sides: Record<SideId, readonly Track[]> = { A: [], B: [] };
+  private side: SideId = "A";
+  /** Where each side was left when the tape was flipped. */
+  private positions: Record<SideId, SavedPosition> = {
+    A: { trackIndex: 0, time: 0, trackId: null },
+    B: { trackIndex: 0, time: 0, trackId: null },
+  };
+  /** Where Play starts in the track under the cursor while stopped (after a flip). */
+  private cursorTime = 0;
   private status: PlayerStatus = "idle";
   private trackIndex = 0;
   /** The current track as resolved at play start, with its fresh `playback`. */
@@ -103,6 +119,11 @@ export class PlayerEngine {
   private resumeTime = 0;
   private scrubTimer: ReturnType<typeof setInterval> | null = null;
 
+  /** The tracks of the side that is on the deck. */
+  private get queue(): readonly Track[] {
+    return this.sides[this.side];
+  }
+
   constructor(deps: PlayerDeps) {
     this.deps = deps;
     this.hissPref = deps.hiss?.load() ?? false;
@@ -128,13 +149,35 @@ export class PlayerEngine {
   // ---- queue ----
 
   /**
-   * Sets the tracks to play, in order. The current track is followed by `track_id`. If it is
-   * gone, playback stops with a notice.
+   * Sets the tracks of both sides. The track that is playing is followed by `track_id`. If it
+   * is gone, playback stops with a notice. The place saved for the side that is not on the deck
+   * follows its track too, and goes back to the start if the track is gone.
    */
-  setQueue(tracks: readonly Track[]): void {
-    if (tracks === this.queue) return;
+  setSides(sideA: readonly Track[], sideB: readonly Track[] = []): void {
+    if (sideA === this.sides.A && sideB === this.sides.B) return;
     const currentId = this.queue[this.trackIndex]?.track_id;
-    this.queue = tracks;
+    this.sides = { A: sideA, B: sideB };
+
+    const other: SideId = this.side === "A" ? "B" : "A";
+    const saved = this.positions[other];
+    const savedIndex =
+      saved.trackId === null ? -1 : this.sides[other].findIndex((t) => t.track_id === saved.trackId);
+    this.positions[other] =
+      savedIndex === -1
+        ? { trackIndex: 0, time: 0, trackId: null }
+        : { ...saved, trackIndex: savedIndex };
+
+    const tracks = this.queue;
+    if (this.side === "B" && tracks.length === 0) {
+      // Side B was cleared while it was on the deck: go back to Side A where it was left.
+      const wasActive = this.status !== "idle";
+      this.stopPlayback();
+      this.side = "A";
+      this.restoreCursor("A");
+      if (wasActive) this.pushNotice("Side B was cleared, so the tape is back on Side A.");
+      this.publish();
+      return;
+    }
 
     const index = currentId === undefined ? -1 : tracks.findIndex((t) => t.track_id === currentId);
     if (index !== -1) {
@@ -145,9 +188,47 @@ export class PlayerEngine {
       this.trackIndex = clamp(this.trackIndex, 0, Math.max(0, tracks.length - 1));
       this.current = null;
       this.currentTime = 0;
+      this.cursorTime = 0;
       if (wasActive) this.pushNotice("The track that was playing is no longer on this side.");
     }
     this.publish();
+  }
+
+  /** Puts the cursor where `side` was left. */
+  private restoreCursor(side: SideId): void {
+    const { trackIndex, time } = this.positions[side];
+    const length = this.sides[side].length;
+    this.trackIndex = clamp(trackIndex, 0, Math.max(0, length - 1));
+    this.current = null;
+    this.currentTime = time;
+    this.cursorTime = time;
+  }
+
+  /**
+   * Turns the tape over. It pauses, clicks, switches side and, if it was playing, resumes at
+   * the place where the other side was left (the start the first time). A stopped or paused
+   * deck stays stopped on the other side. Without a Side B it does nothing.
+   */
+  flip(): void {
+    if (this.sides.B.length === 0) return;
+    const wasRunning = this.status === "playing" || this.status === "loading";
+    this.positions[this.side] = {
+      trackIndex: this.trackIndex,
+      time: this.getCurrentTime(),
+      trackId: this.queue[this.trackIndex]?.track_id ?? null,
+    };
+
+    this.stopPlayback();
+    this.fx?.click("flip");
+    this.side = this.side === "A" ? "B" : "A";
+    this.notices = [];
+    this.restoreCursor(this.side);
+
+    if (wasRunning) {
+      this.advanceFrom(this.trackIndex, this.cursorTime);
+    } else {
+      this.publish();
+    }
   }
 
   // ---- transport ----
@@ -172,7 +253,7 @@ export class PlayerEngine {
     }
 
     this.notices = [];
-    this.advanceFrom(this.trackIndex);
+    this.advanceFrom(this.trackIndex, this.cursorTime);
   }
 
   pause(): void {
@@ -360,6 +441,7 @@ export class PlayerEngine {
     this.trackIndex = index;
     this.current = null;
     this.currentTime = startTime;
+    this.cursorTime = 0;
     this.effectsMode = null;
     this.status = "loading";
     this.publish();
@@ -567,7 +649,7 @@ export class PlayerEngine {
   }
 
   /** Plays the first playable track from `from` onward, or ends the side. */
-  private advanceFrom(from: number): void {
+  private advanceFrom(from: number, startTime = 0): void {
     const found = this.findPlayable(from, 1);
     if (!found) {
       this.announceSkipped(
@@ -577,7 +659,7 @@ export class PlayerEngine {
       return;
     }
     this.announceSkipped(found.skipped);
-    void this.startTrack(found.index);
+    void this.startTrack(found.index, found.index === from ? startTime : 0);
   }
 
   private skip(index: number, reason: string): void {
@@ -591,6 +673,7 @@ export class PlayerEngine {
     this.trackIndex = 0;
     this.current = null;
     this.currentTime = 0;
+    this.cursorTime = 0;
     this.publish();
   }
 
@@ -609,6 +692,7 @@ export class PlayerEngine {
     this.trackIndex = found.index;
     this.current = null;
     this.currentTime = 0;
+    this.cursorTime = 0;
     this.publish();
   }
 
@@ -639,19 +723,30 @@ export class PlayerEngine {
     this.notices = [...this.notices, { id: this.noticeSeq, text }].slice(-MAX_NOTICES);
   }
 
-  private buildState(): PlayerState {
-    const queued = this.queue[this.trackIndex] ?? null;
-    const track = this.current && queued && this.current.track_id === queued.track_id ? this.current : queued;
-
-    let sideLength = 0;
+  /** Played and total playable time of the side on the deck, counting tracks that can play. */
+  private sideTotals(currentTime: number): { elapsed: number; total: number } {
+    let total = 0;
     let before = 0;
     this.queue.forEach((candidate, index) => {
       if (!isPlayable(candidate)) return;
       const length = playableLength(candidate, this.lengths.get(candidate.track_id));
-      sideLength += length;
+      total += length;
       if (index < this.trackIndex) before += length;
     });
+    const queued = this.queue[this.trackIndex];
+    return { elapsed: before + (queued && isPlayable(queued) ? currentTime : 0), total };
+  }
 
+  /** Played and total time of the side on the deck, at the live position (for animation loops). */
+  getSideProgress(): { elapsed: number; total: number } {
+    return this.sideTotals(this.getCurrentTime());
+  }
+
+  private buildState(): PlayerState {
+    const queued = this.queue[this.trackIndex] ?? null;
+    const track = this.current && queued && this.current.track_id === queued.track_id ? this.current : queued;
+
+    const { elapsed, total } = this.sideTotals(this.currentTime);
     return {
       status: this.status,
       trackIndex: this.trackIndex,
@@ -660,8 +755,10 @@ export class PlayerEngine {
       isPreview: track ? isPreviewTrack(track) : false,
       currentTime: this.currentTime,
       playableLength: track ? playableLength(track, this.lengths.get(track.track_id)) : 0,
-      sideElapsed: before + (queued && isPlayable(queued) ? this.currentTime : 0),
-      sideLength,
+      sideElapsed: elapsed,
+      sideLength: total,
+      side: this.side,
+      hasSideB: this.sides.B.length > 0,
       effectsMode: this.effectsMode,
       scrubbing: this.scrubbing,
       hiss: this.hissPref,

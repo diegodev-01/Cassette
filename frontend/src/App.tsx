@@ -1,4 +1,4 @@
-import { useReducer } from "react";
+import { useMemo, useReducer } from "react";
 import { CapacityBar } from "./components/CapacityBar";
 import { DedicationField } from "./components/DedicationField";
 import { FormatSelector } from "./components/FormatSelector";
@@ -29,6 +29,9 @@ export default function App() {
     dispatch,
     designDispatch,
   });
+
+  // A stable list, so the player is not given a new Side B on every render.
+  const sideBTracks = useMemo(() => state.sideB.map((entry) => entry.track), [state.sideB]);
 
   const getAddAvailability = (track: Track): AddAvailability => {
     const check = canAddTrack(
@@ -68,7 +71,11 @@ export default function App() {
         />
       </section>
 
-      <Player tracks={state.sideA} />
+      <Player
+        sideA={state.sideA}
+        sideB={sideBTracks}
+        design={design}
+      />
 
       <TrackSearch
         getAddAvailability={getAddAvailability}

@@ -18,7 +18,7 @@ function setup(count = 1, hissSaved = false): { engine: PlayerEngine; h: PlayerH
   const h = makeHarness(tracks);
   h.hiss.value = hissSaved;
   const engine = new PlayerEngine(h.deps);
-  engine.setQueue(tracks);
+  engine.setSides(tracks);
   return { engine, h };
 }
 

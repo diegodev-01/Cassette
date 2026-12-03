@@ -119,6 +119,8 @@ export type PlayerStatus = "idle" | "loading" | "playing" | "paused";
  */
 export type EffectsMode = "cors" | "synthetic";
 
+export type SideId = "A" | "B";
+
 export type ScrubDirection = "rewind" | "forward";
 
 export interface PlayerNotice {
@@ -128,7 +130,10 @@ export interface PlayerNotice {
 
 export interface PlayerState {
   status: PlayerStatus;
-  /** Index of the current track in the queue. */
+  /** The side on the deck. */
+  side: SideId;
+  hasSideB: boolean;
+  /** Index of the current track on the side on the deck. */
   trackIndex: number;
   queueLength: number;
   /** The current track. After a load it carries the fresh `playback`. `null` for an empty queue. */

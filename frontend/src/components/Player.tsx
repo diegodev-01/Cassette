@@ -1,4 +1,5 @@
 import { useRef, type KeyboardEvent, type PointerEvent } from "react";
+import type { TapeDesign } from "../domain/design";
 import { formatClock } from "../lib/format";
 import type { PlayerEngine } from "../player/engine";
 import type { PlayerDeps, ScrubDirection } from "../player/types";
@@ -6,13 +7,17 @@ import { usePlayer } from "../player/usePlayer";
 import { useOnlineStatus } from "../player/useOnlineStatus";
 import type { Track } from "../types/track";
 import { TapeEq } from "./TapeEq";
+import { TapePreview } from "./TapePreview";
 
 export const OFFLINE_MESSAGE = "Playback needs a connection — your tapes and labels are still here.";
 export const PREVIEW_LABEL = "30s preview";
 
 interface PlayerProps {
-  /** The tracks to play, in order (the current side). */
-  tracks: readonly Track[];
+  sideA: readonly Track[];
+  /** Empty when the tape has no Side B. */
+  sideB?: readonly Track[];
+  /** Shell and sticker of the cassette that shows the reels. */
+  design: TapeDesign;
   /** Browser objects. Tests pass fakes. */
   deps?: PlayerDeps;
 }
@@ -92,8 +97,10 @@ function ScrubButton({ engine, direction, label, glyph, active, disabled }: Scru
   );
 }
 
-export function Player({ tracks, deps }: PlayerProps) {
-  const { engine, state } = usePlayer(tracks, deps);
+const NO_TRACKS: readonly Track[] = [];
+
+export function Player({ sideA, sideB = NO_TRACKS, design, deps }: PlayerProps) {
+  const { engine, state } = usePlayer(sideA, sideB, deps);
   const online = useOnlineStatus();
 
   const hasTracks = state.queueLength > 0;
@@ -106,6 +113,22 @@ export function Player({ tracks, deps }: PlayerProps) {
       <h2 id="player-heading" className="font-mono text-lg font-bold text-amber-400">
         Player
       </h2>
+
+      <TapePreview design={design} engine={engine} />
+
+      <div className="flex flex-wrap items-center gap-3 font-mono">
+        <p className="text-sm font-bold text-amber-300">{`Side ${state.side}`}</p>
+        <button
+          type="button"
+          aria-disabled={!state.hasSideB}
+          onClick={() => {
+            if (state.hasSideB) engine.flip();
+          }}
+          className={`${BUTTON} aria-disabled:cursor-not-allowed aria-disabled:border-stone-700 aria-disabled:text-stone-500`}
+        >
+          {state.hasSideB ? `Flip to Side ${state.side === "A" ? "B" : "A"}` : "No Side B"}
+        </button>
+      </div>
 
       {state.track ? (
         <div className="flex flex-col gap-1 font-mono">

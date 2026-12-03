@@ -1,6 +1,7 @@
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { StrictMode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { DEFAULT_TAPE_DESIGN } from "../domain/design";
 import { UNAVAILABLE_PLAYBACK } from "../domain/trackMeta";
 import { HISS_STORAGE_KEY, localStorageHiss } from "../player/hissPreference";
 import { SCRUB_INTERVAL_MS, SCRUB_STEP_SEC } from "../player/engine";
@@ -31,9 +32,9 @@ function setOnline(online: boolean) {
 
 let h: PlayerHarness;
 
-function renderPlayer(tracks: Track[]) {
-  h = makeHarness(tracks);
-  return render(<Player tracks={tracks} deps={h.deps} />);
+function renderPlayer(sideA: Track[], sideB: Track[] = []) {
+  h = makeHarness([...sideA, ...sideB]);
+  return render(<Player design={DEFAULT_TAPE_DESIGN} sideA={sideA} sideB={sideB} deps={h.deps} />);
 }
 
 async function pressPlay() {
@@ -372,7 +373,7 @@ describe("Player", () => {
 
     it("follows the tracks prop", async () => {
       const { rerender } = renderPlayer([track(1)]);
-      rerender(<Player tracks={[track(1), track(2)]} deps={h.deps} />);
+      rerender(<Player design={DEFAULT_TAPE_DESIGN} sideA={[track(1), track(2)]} deps={h.deps} />);
       expect(screen.getByText("Track 1 of 2")).toBeInTheDocument();
     });
 
@@ -380,7 +381,7 @@ describe("Player", () => {
       h = makeHarness([track(1)]);
       render(
         <StrictMode>
-          <Player tracks={[track(1)]} deps={h.deps} />
+          <Player design={DEFAULT_TAPE_DESIGN} sideA={[track(1)]} deps={h.deps} />
         </StrictMode>,
       );
       await load();
@@ -410,12 +411,12 @@ describe("Player", () => {
     it("keeps the choice in localStorage across visits", () => {
       h = makeHarness([track(1)]);
       const deps = { ...h.deps, hiss: localStorageHiss() };
-      const first = render(<Player tracks={[track(1)]} deps={deps} />);
+      const first = render(<Player design={DEFAULT_TAPE_DESIGN} sideA={[track(1)]} deps={deps} />);
       fireEvent.click(toggle());
       expect(window.localStorage.getItem(HISS_STORAGE_KEY)).toBe("1");
       first.unmount();
 
-      render(<Player tracks={[track(1)]} deps={{ ...h.deps, hiss: localStorageHiss() }} />);
+      render(<Player design={DEFAULT_TAPE_DESIGN} sideA={[track(1)]} deps={{ ...h.deps, hiss: localStorageHiss() }} />);
       expect(toggle()).toBeChecked();
     });
 
@@ -452,6 +453,76 @@ describe("Player", () => {
       act(() => void window.dispatchEvent(new Event("pagehide")));
       act(() => void window.dispatchEvent(new Event("pageshow")));
       expect(h.ctx.state).toBe("suspended");
+    });
+  });
+
+  describe("A/B flip", () => {
+    const sideB = [track(11), track(12)];
+
+    it("shows the current side and is disabled, labelled 'No Side B', without a Side B", () => {
+      renderPlayer([track(1)]);
+      expect(screen.getByText("Side A", { selector: "p" })).toBeInTheDocument();
+
+      const flip = button("No Side B");
+      expect(flip).toHaveAttribute("aria-disabled", "true");
+      expect(flip).toBeVisible();
+      expect(flip).toHaveTextContent("No Side B");
+    });
+
+    it("stays focusable and does nothing when pressed without a Side B", async () => {
+      renderPlayer([track(1)]);
+      await load();
+      const flip = button("No Side B");
+      flip.focus();
+      expect(flip).toHaveFocus();
+
+      fireEvent.click(flip);
+
+      expect(screen.getByText("Side A", { selector: "p" })).toBeInTheDocument();
+      expect(screen.getByText("Song 1")).toBeInTheDocument();
+      expect(button("Play")).toHaveAttribute("aria-pressed", "true");
+    });
+
+    it("offers to flip to Side B when there is one", () => {
+      renderPlayer([track(1)], sideB);
+      expect(button("Flip to Side B")).toHaveAttribute("aria-disabled", "false");
+      expect(screen.queryByText("No Side B")).not.toBeInTheDocument();
+    });
+
+    it("flips to Side B and back, showing the side and its tracks", async () => {
+      renderPlayer([track(1)], sideB);
+      await load();
+
+      fireEvent.click(button("Flip to Side B"));
+      await act(flush);
+      act(() => h.cors.canPlay());
+      expect(screen.getByText("Side B", { selector: "p" })).toBeInTheDocument();
+      expect(screen.getByText("Song 11")).toBeInTheDocument();
+      expect(screen.getByText("Track 1 of 2")).toBeInTheDocument();
+      expect(button("Play")).toHaveAttribute("aria-pressed", "true");
+
+      fireEvent.click(button("Flip to Side A"));
+      await act(flush);
+      expect(screen.getByText("Side A", { selector: "p" })).toBeInTheDocument();
+      expect(screen.getByText("Song 1")).toBeInTheDocument();
+    });
+
+    it("returns to Side A when Side B is cleared", async () => {
+      const { rerender } = renderPlayer([track(1)], sideB);
+      fireEvent.click(button("Flip to Side B"));
+      expect(screen.getByText("Side B", { selector: "p" })).toBeInTheDocument();
+
+      rerender(<Player design={DEFAULT_TAPE_DESIGN} sideA={[track(1)]} sideB={[]} deps={h.deps} />);
+
+      expect(screen.getByText("Side A", { selector: "p" })).toBeInTheDocument();
+      expect(button("No Side B")).toBeInTheDocument();
+    });
+
+    it("shows the cassette with the shell of the design", () => {
+      const { container } = render(
+        <Player design={{ ...DEFAULT_TAPE_DESIGN, shell: "gold" }} sideA={[track(1)]} deps={makeHarness([track(1)]).deps} />,
+      );
+      expect(container.querySelector("figure")).toHaveAttribute("data-shell", "gold");
     });
   });
 });
