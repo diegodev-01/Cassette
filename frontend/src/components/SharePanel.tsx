@@ -7,6 +7,7 @@ import {
   type EncodeResult,
   type ShareableTape,
 } from "../share/payload";
+import { ShareQr } from "./ShareQr";
 
 export const CONTACT_WARNING =
   "Anyone who scans this code or opens the link can read this contact info.";
@@ -160,6 +161,7 @@ export function SharePanel({ tape, baseUrl }: SharePanelProps) {
               {copyStatus}
             </p>
           )}
+          <ShareQr url={share.url} />
         </div>
       ) : share?.reason === "too_large" ? (
         <p role="status" className="font-mono text-sm text-amber-300">

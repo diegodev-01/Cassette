@@ -210,3 +210,62 @@ describe("SharePanel: Copy link", () => {
     expect(within(screen.getByRole("region", { name: "Share" })).queryByRole("status")).not.toBeInTheDocument();
   });
 });
+
+describe("SharePanel: QR code", () => {
+  const qr = () => screen.queryByRole("img", { name: "QR code for this tape's share link" });
+  const qrShape = () => Array.from(qr()?.querySelectorAll("path") ?? []).map((p) => p.getAttribute("d")).join("|");
+
+  it("shows the QR code, with a download action, when the link was made", () => {
+    render(<SharePanel tape={tape()} baseUrl={BASE} />);
+    expect(qr()).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Download QR (SVG)" })).toBeEnabled();
+  });
+
+  it("shows no QR code when the tape is too big, only the reason", () => {
+    render(<SharePanel tape={tape({ side_a: manyTracks(100) })} baseUrl={BASE} />);
+    expect(screen.getByText(/too big to share as a link/)).toBeInTheDocument();
+    expect(qr()).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Download QR (SVG)" })).not.toBeInTheDocument();
+  });
+
+  it("shows no QR code without a tape, or with an invalid contact", async () => {
+    const user = userEvent.setup();
+    const { rerender } = render(<SharePanel tape={null} baseUrl={BASE} />);
+    expect(qr()).not.toBeInTheDocument();
+
+    rerender(<SharePanel tape={tape()} baseUrl={BASE} />);
+    expect(qr()).toBeInTheDocument();
+    await user.type(screen.getByRole("textbox", { name: "Email" }), "ana@example.com");
+    expect(qr()).not.toBeInTheDocument();
+  });
+
+  it("draws a new code when the link changes, and the old one when it changes back", async () => {
+    const user = userEvent.setup();
+    render(<SharePanel tape={tape()} baseUrl={BASE} />);
+    const plain = qrShape();
+    expect(plain).not.toBe("");
+
+    await user.type(screen.getByRole("textbox", { name: "Name" }), "Ana");
+    const withContact = qrShape();
+    expect(withContact).not.toBe(plain);
+
+    await user.clear(screen.getByRole("textbox", { name: "Name" }));
+    expect(qrShape()).toBe(plain);
+  });
+
+  it("draws a new code when the tape changes", () => {
+    const { rerender } = render(<SharePanel tape={tape()} baseUrl={BASE} />);
+    const before = qrShape();
+    rerender(<SharePanel tape={tape({ side_a: [{ track_id: "dz_1" }, { track_id: "it_9999" }] })} baseUrl={BASE} />);
+    expect(qrShape()).not.toBe(before);
+  });
+
+  it("goes away when the tape grows too big, and comes back when it fits again", () => {
+    const { rerender } = render(<SharePanel tape={tape()} baseUrl={BASE} />);
+    expect(qr()).toBeInTheDocument();
+    rerender(<SharePanel tape={tape({ side_a: manyTracks(100) })} baseUrl={BASE} />);
+    expect(qr()).not.toBeInTheDocument();
+    rerender(<SharePanel tape={tape()} baseUrl={BASE} />);
+    expect(qr()).toBeInTheDocument();
+  });
+});
