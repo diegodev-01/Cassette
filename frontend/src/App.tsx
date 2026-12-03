@@ -15,7 +15,7 @@ import { canAddTrack, remainingSeconds } from "./domain/tape";
 import { useTapeLibrary } from "./hooks/useTapeLibrary";
 import { addRejectionMessage } from "./lib/tapeMessages";
 import { designReducer } from "./state/designReducer";
-import { initialTapeState, tapeReducer } from "./state/tapeReducer";
+import { initialTapeState, isSideBStale, tapeReducer } from "./state/tapeReducer";
 import type { Track } from "./types/track";
 
 export default function App() {
@@ -30,7 +30,12 @@ export default function App() {
   });
 
   const getAddAvailability = (track: Track): AddAvailability => {
-    const check = canAddTrack(state.format, state.sideA, track);
+    const check = canAddTrack(
+      state.format,
+      state.sideA,
+      track,
+      state.sideB.map((entry) => entry.track),
+    );
     if (check.ok) return { canAdd: true };
     return {
       canAdd: false,
@@ -71,6 +76,7 @@ export default function App() {
         format={state.format}
         sideA={state.sideA}
         sideB={state.sideB}
+        sideBStale={isSideBStale(state)}
         onGenerated={(entries) => dispatch({ type: "setSideB", entries })}
         onClear={() => dispatch({ type: "clearSideB" })}
       />

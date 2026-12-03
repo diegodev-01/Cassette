@@ -25,7 +25,13 @@ function formatDate(iso: string): string {
 }
 
 export function TapeLibrary({ library, currentTapeId, canSave }: TapeLibraryProps) {
-  const { tapes, skipped, status, storageUnavailable, saving, save, load, remove } = library;
+  const { tapes, skipped, status, storageUnavailable, saving, dirty, startNew, save, load, remove } =
+    library;
+
+  const handleNew = () => {
+    if (dirty && !window.confirm("Start a new tape? Your unsaved changes will be lost.")) return;
+    startNew();
+  };
 
   const handleDelete = (tape: Mixtape) => {
     if (window.confirm(`Delete "${tapeTitle(tape)}" from this device? This can't be undone.`)) {
@@ -48,6 +54,9 @@ export function TapeLibrary({ library, currentTapeId, canSave }: TapeLibraryProp
           className={BUTTON}
         >
           Save tape
+        </button>
+        <button type="button" onClick={handleNew} className={BUTTON}>
+          New tape
         </button>
         {!canSave && (
           <p id="save-hint" className="font-mono text-xs text-stone-500">

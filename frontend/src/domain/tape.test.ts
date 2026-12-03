@@ -65,6 +65,17 @@ describe("canAddTrack", () => {
     });
   });
 
+  it("rejects a track already on the other side", () => {
+    expect(canAddTrack("C-60", [track("1", 100)], track("2", 100), [track("2", 100)])).toEqual({
+      ok: false,
+      reason: "duplicate",
+    });
+  });
+
+  it("does not count the other side's length against capacity", () => {
+    expect(canAddTrack("C-60", [], track("1", 1800), [track("2", 1800)])).toEqual({ ok: true });
+  });
+
   it("reports duplicate before over_capacity", () => {
     const existing = track("1", 1800);
     expect(canAddTrack("C-60", [existing], existing)).toEqual({ ok: false, reason: "duplicate" });

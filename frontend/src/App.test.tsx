@@ -64,14 +64,14 @@ describe("App", () => {
     );
   });
 
-  it("disables the add button with a reason for tracks already on Side A", async () => {
+  it("disables the add button with a reason for tracks already on the tape", async () => {
     render(<App />);
     await search([track("1", 224)]);
     fireEvent.click(results().getByRole("button", { name: /add/i }));
 
     const button = results().getByRole("button", { name: /add/i });
     expect(button).toBeDisabled();
-    expect(results().getByText("Already on Side A")).toBeInTheDocument();
+    expect(results().getByText("Already on this tape")).toBeInTheDocument();
   });
 
   it("disables the add button with a reason for tracks that do not fit", async () => {

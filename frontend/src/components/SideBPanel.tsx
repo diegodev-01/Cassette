@@ -17,6 +17,8 @@ interface SideBPanelProps {
   format: TapeFormat;
   sideA: readonly Track[];
   sideB: readonly SideBEntry[];
+  /** Side A changed after Side B was generated. Shows a hint and never clears Side B. */
+  sideBStale?: boolean;
   onGenerated: (entries: SideBEntry[]) => void;
   onClear: () => void;
 }
@@ -26,7 +28,16 @@ type RequestState = { kind: "idle" } | { kind: "loading" } | { kind: "message"; 
 const BUTTON =
   "rounded border border-stone-600 px-3 py-1 font-mono text-sm text-stone-300 hover:border-amber-400 hover:text-amber-300 focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-200 disabled:cursor-not-allowed disabled:border-stone-700 disabled:text-stone-600";
 
-export function SideBPanel({ format, sideA, sideB, onGenerated, onClear }: SideBPanelProps) {
+export const SIDE_B_STALE_MESSAGE = "Side A changed since Side B was generated — regenerate?";
+
+export function SideBPanel({
+  format,
+  sideA,
+  sideB,
+  sideBStale = false,
+  onGenerated,
+  onClear,
+}: SideBPanelProps) {
   const [intent, setIntent] = useState<Intent>("SAME_VIBE");
   const [request, setRequest] = useState<RequestState>({ kind: "idle" });
   const controller = useRef<AbortController | null>(null);
@@ -139,6 +150,7 @@ export function SideBPanel({ format, sideA, sideB, onGenerated, onClear }: SideB
       <div role="status" aria-live="polite" className="font-mono text-sm text-stone-400">
         {loading && "Generating Side B…"}
         {request.kind === "message" && request.text}
+        {sideBStale && <p className="text-amber-300">{SIDE_B_STALE_MESSAGE}</p>}
       </div>
 
       {sideB.length > 0 && (

@@ -9,6 +9,11 @@ export interface TapeState {
   sideA: Track[];
   /** An empty list means the tape has no Side B. */
   sideB: SideBEntry[];
+  /**
+   * The `track_id` list of Side A, in order, that Side B was generated (or loaded) for. `null`
+   * when there is no Side B. It lives only in memory and is not saved.
+   */
+  sideBBasis: string[] | null;
 }
 
 export type TapeAction =
@@ -23,12 +28,32 @@ export type TapeAction =
   | { type: "loadTape"; tapeId: string; format: TapeFormat; sideA: Track[]; sideB: SideBEntry[] }
   /** The tape was written to storage under this id. */
   | { type: "markSaved"; tapeId: string }
+  /** Starts a blank tape: no tracks, no Side B, no `tapeId`, C-60. */
+  | { type: "resetTape" }
   /** The edited tape is no longer in storage (it was deleted). */
   | { type: "detachTape"; tapeId: string }
   /** Swaps in freshly resolved tracks (new `playback`). Ignored if another tape is open now. */
   | { type: "refreshTracks"; tapeId: string; tracks: Track[] };
 
-export const initialTapeState: TapeState = { tapeId: null, format: "C-60", sideA: [], sideB: [] };
+export const initialTapeState: TapeState = {
+  tapeId: null,
+  format: "C-60",
+  sideA: [],
+  sideB: [],
+  sideBBasis: null,
+};
+
+const sideAIds = (sideA: readonly Track[]): string[] => sideA.map((track) => track.track_id);
+
+/** Side B exists and Side A is no longer what it was generated for (tracks added, removed or reordered). */
+export function isSideBStale(state: TapeState): boolean {
+  if (state.sideB.length === 0 || state.sideBBasis === null) return false;
+  const current = sideAIds(state.sideA);
+  return (
+    current.length !== state.sideBBasis.length ||
+    current.some((id, index) => id !== state.sideBBasis?.[index])
+  );
+}
 
 function isIndex(value: number, length: number): boolean {
   return Number.isInteger(value) && value >= 0 && value < length;
@@ -47,7 +72,8 @@ export function tapeReducer(state: TapeState, action: TapeAction): TapeState {
       return { ...state, format: action.format };
     }
     case "addTrack": {
-      if (!canAddTrack(state.format, state.sideA, action.track).ok) return state;
+      const sideB = state.sideB.map((entry) => entry.track);
+      if (!canAddTrack(state.format, state.sideA, action.track, sideB).ok) return state;
       return { ...state, sideA: [...state.sideA, action.track] };
     }
     case "removeTrack": {
@@ -59,10 +85,17 @@ export function tapeReducer(state: TapeState, action: TapeAction): TapeState {
     }
     case "setSideB": {
       if (action.entries.length === 0 && state.sideB.length === 0) return state;
-      return { ...state, sideB: action.entries };
+      return {
+        ...state,
+        sideB: action.entries,
+        sideBBasis: action.entries.length === 0 ? null : sideAIds(state.sideA),
+      };
     }
     case "clearSideB": {
-      return state.sideB.length === 0 ? state : { ...state, sideB: [] };
+      return state.sideB.length === 0 ? state : { ...state, sideB: [], sideBBasis: null };
+    }
+    case "resetTape": {
+      return initialTapeState;
     }
     case "loadTape": {
       return {
@@ -70,6 +103,8 @@ export function tapeReducer(state: TapeState, action: TapeAction): TapeState {
         format: action.format,
         sideA: action.sideA,
         sideB: action.sideB,
+        // A saved tape is taken as in sync: the hint is about edits made after loading.
+        sideBBasis: action.sideB.length === 0 ? null : sideAIds(action.sideA),
       };
     }
     case "markSaved": {

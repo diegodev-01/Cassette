@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useRef, useState, type Dispatch } from "react";
 import { resolveTracks } from "../api/resolve";
-import type { TapeDesign } from "../domain/design";
+import { DEFAULT_TAPE_DESIGN, type TapeDesign } from "../domain/design";
 import type { Mixtape } from "../domain/mixtape";
 import { isPlaceholder, placeholderTrack, trackFromMeta } from "../domain/trackMeta";
 import { buildMixtape } from "../state/buildMixtape";
 import type { DesignAction } from "../state/designReducer";
-import type { TapeAction, TapeState } from "../state/tapeReducer";
+import { initialTapeState, type TapeAction, type TapeState } from "../state/tapeReducer";
+import { mixtapeSignature, stateSignature } from "../state/tapeSignature";
 import { InvalidTapeError, deleteTape, listTapes, loadTape, saveTape } from "../storage/tapes";
 import type { Track } from "../types/track";
 
@@ -25,10 +26,16 @@ export interface TapeLibrary {
   /** IndexedDB cannot be used in this browser. */
   storageUnavailable: boolean;
   saving: boolean;
+  /** The tape differs from the last saved or loaded one (a blank tape has nothing to lose). */
+  dirty: boolean;
+  /** Replaces the tape, its design, Side B and `tapeId` with a blank tape. The caller confirms first. */
+  startNew: () => void;
   save: () => Promise<void>;
   load: (id: string) => Promise<void>;
   remove: (id: string) => Promise<void>;
 }
+
+const BLANK_SIGNATURE = stateSignature(initialTapeState, DEFAULT_TAPE_DESIGN);
 
 function isOnline(): boolean {
   return typeof navigator === "undefined" || navigator.onLine !== false;
@@ -53,6 +60,9 @@ export function useTapeLibrary({
   const [storageUnavailable, setStorageUnavailable] = useState(false);
   const [saving, setSaving] = useState(false);
   const loadController = useRef<AbortController | null>(null);
+  // Signature of the last saved or loaded tape. The editor starts as a blank tape.
+  const [baseline, setBaseline] = useState(BLANK_SIGNATURE);
+  const dirty = stateSignature(tape, design) !== baseline;
 
   const refreshList = useCallback(async () => {
     try {
@@ -81,6 +91,7 @@ export function useTapeLibrary({
         tracks.filter((track) => !isPlaceholder(track)),
       );
       dispatch({ type: "markSaved", tapeId: mixtape.id });
+      setBaseline(mixtapeSignature(mixtape));
       await refreshList();
       setStatus("Tape saved on this device.");
     } catch (error) {
@@ -121,6 +132,7 @@ export function useTapeLibrary({
           })),
         });
         designDispatch({ type: "load", design: loaded.tape.design });
+        setBaseline(mixtapeSignature(loaded.tape));
 
         if (!isOnline()) {
           setStatus("You're offline. The tape is loaded from saved info, and playback is unavailable.");
@@ -156,14 +168,25 @@ export function useTapeLibrary({
       try {
         await deleteTape(id);
         dispatch({ type: "detachTape", tapeId: id });
+        // The open tape is no longer in storage, so what is on screen is unsaved.
+        if (id === tape.tapeId) setBaseline(BLANK_SIGNATURE);
         await refreshList();
         setStatus("Tape deleted.");
       } catch {
         setStatus("Couldn't delete the tape.");
       }
     },
-    [dispatch, refreshList],
+    [dispatch, refreshList, tape.tapeId],
   );
 
-  return { tapes, skipped, status, storageUnavailable, saving, save, load, remove };
+  const startNew = useCallback(() => {
+    // A load still refreshing links must not write into the new tape.
+    loadController.current?.abort();
+    dispatch({ type: "resetTape" });
+    designDispatch({ type: "load", design: DEFAULT_TAPE_DESIGN });
+    setBaseline(BLANK_SIGNATURE);
+    setStatus("Started a new tape.");
+  }, [dispatch, designDispatch]);
+
+  return { tapes, skipped, status, storageUnavailable, saving, dirty, startNew, save, load, remove };
 }

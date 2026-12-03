@@ -28,13 +28,19 @@ export function remainingSeconds(format: TapeFormat, tracks: readonly Track[]): 
   return Math.max(0, sideCapacitySeconds(format) - usedSeconds(tracks));
 }
 
-/** A track fits if it is not already on the side and its full length fits the remaining time. */
+/**
+ * A track can be added to `tracks` (Side A) if it is not on either side of the tape and its full
+ * length fits the remaining time. `otherSide` (Side B) counts for the duplicate check only,
+ * because each side has its own capacity.
+ */
 export function canAddTrack(
   format: TapeFormat,
   tracks: readonly Track[],
   track: Track,
+  otherSide: readonly Track[] = [],
 ): AddTrackCheck {
-  if (tracks.some((existing) => existing.track_id === track.track_id)) {
+  const onTape = (existing: Track) => existing.track_id === track.track_id;
+  if (tracks.some(onTape) || otherSide.some(onTape)) {
     return { ok: false, reason: "duplicate" };
   }
   if (track.duration_sec > remainingSeconds(format, tracks)) {

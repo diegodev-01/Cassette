@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { makeTrack } from "../test/fixtures";
-import { initialTapeState, tapeReducer, type TapeState } from "./tapeReducer";
+import { initialTapeState, isSideBStale, tapeReducer, type TapeState } from "./tapeReducer";
 
 const track = (id: string, duration_sec = 200) =>
   makeTrack({ track_id: `dz_${id}`, title: `Song ${id}`, duration_sec });
@@ -14,7 +14,13 @@ const ids = (state: TapeState) => state.sideA.map((t) => t.track_id);
 
 describe("tapeReducer", () => {
   it("starts empty on C-60", () => {
-    expect(initialTapeState).toEqual({ tapeId: null, format: "C-60", sideA: [], sideB: [] });
+    expect(initialTapeState).toEqual({
+      tapeId: null,
+      format: "C-60",
+      sideA: [],
+      sideB: [],
+      sideBBasis: null,
+    });
   });
 
   describe("addTrack", () => {
@@ -31,6 +37,22 @@ describe("tapeReducer", () => {
     it("ignores a track that exceeds the remaining capacity", () => {
       const state = withTracks(track("1", 1700));
       expect(tapeReducer(state, { type: "addTrack", track: track("2", 101) })).toBe(state);
+    });
+
+    it("ignores a track that is already on Side B", () => {
+      const state = {
+        ...withTracks(track("1")),
+        sideB: [{ track: track("2"), explainability_note: "n" }],
+      };
+      expect(tapeReducer(state, { type: "addTrack", track: track("2") })).toBe(state);
+    });
+
+    it("lets Side B fill its own capacity without blocking Side A", () => {
+      const state = {
+        ...initialTapeState,
+        sideB: [{ track: track("2", 1800), explainability_note: "n" }],
+      };
+      expect(ids(tapeReducer(state, { type: "addTrack", track: track("1", 1800) }))).toEqual(["dz_1"]);
     });
 
     it("accepts a track that fills the side exactly", () => {
@@ -195,6 +217,65 @@ describe("tapeReducer", () => {
       expect(tapeReducer(state, { type: "clearSideB" }).sideB).toEqual([]);
       expect(tapeReducer(initialTapeState, { type: "clearSideB" })).toBe(initialTapeState);
       expect(tapeReducer(initialTapeState, { type: "setSideB", entries: [] })).toBe(initialTapeState);
+    });
+  });
+
+  describe("resetTape and stale Side B", () => {
+    const entry = (id: string) => ({ track: track(id), explainability_note: `note ${id}` });
+    const withSideB = (): TapeState =>
+      tapeReducer(
+        { ...withTracks(track("1"), track("2")), tapeId: "11111111-1111-4111-8111-111111111111", format: "C-90" },
+        { type: "setSideB", entries: [entry("8")] },
+      );
+
+    it("resetTape returns a blank C-60 tape with no id and no Side B", () => {
+      expect(tapeReducer(withSideB(), { type: "resetTape" })).toBe(initialTapeState);
+    });
+
+    it("is not stale right after Side B is generated", () => {
+      expect(isSideBStale(withSideB())).toBe(false);
+    });
+
+    it("is stale after Side A gets a track, loses one, or is reordered", () => {
+      const state = withSideB();
+      expect(isSideBStale(tapeReducer(state, { type: "addTrack", track: track("3") }))).toBe(true);
+      expect(isSideBStale(tapeReducer(state, { type: "removeTrack", trackId: "dz_1" }))).toBe(true);
+      expect(isSideBStale(tapeReducer(state, { type: "reorderTrack", from: 0, to: 1 }))).toBe(true);
+    });
+
+    it("stops being stale when Side A returns to what Side B was generated for", () => {
+      const edited = tapeReducer(withSideB(), { type: "removeTrack", trackId: "dz_2" });
+      expect(isSideBStale(edited)).toBe(true);
+      expect(isSideBStale(tapeReducer(edited, { type: "addTrack", track: track("2") }))).toBe(false);
+    });
+
+    it("never clears Side B by itself when Side A changes", () => {
+      const next = tapeReducer(withSideB(), { type: "removeTrack", trackId: "dz_1" });
+      expect(next.sideB).toHaveLength(1);
+    });
+
+    it("regenerating takes the new Side A as the basis", () => {
+      const edited = tapeReducer(withSideB(), { type: "addTrack", track: track("3") });
+      const regenerated = tapeReducer(edited, { type: "setSideB", entries: [entry("9")] });
+      expect(isSideBStale(regenerated)).toBe(false);
+    });
+
+    it("is not stale without Side B", () => {
+      const cleared = tapeReducer(withSideB(), { type: "clearSideB" });
+      expect(cleared.sideBBasis).toBeNull();
+      expect(isSideBStale(tapeReducer(cleared, { type: "addTrack", track: track("3") }))).toBe(false);
+    });
+
+    it("a loaded tape starts in sync", () => {
+      const loaded = tapeReducer(initialTapeState, {
+        type: "loadTape",
+        tapeId: "11111111-1111-4111-8111-111111111111",
+        format: "C-60",
+        sideA: [track("1")],
+        sideB: [entry("8")],
+      });
+      expect(isSideBStale(loaded)).toBe(false);
+      expect(isSideBStale(tapeReducer(loaded, { type: "addTrack", track: track("2") }))).toBe(true);
     });
   });
 

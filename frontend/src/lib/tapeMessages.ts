@@ -6,7 +6,7 @@ import { formatClock } from "./format";
 export function addRejectionMessage(reason: AddTrackRejection, remainingSec: number): string {
   switch (reason) {
     case "duplicate":
-      return "Already on Side A";
+      return "Already on this tape";
     case "over_capacity":
       return `Doesn't fit: only ${formatClock(remainingSec)} left`;
   }
