@@ -33,7 +33,7 @@ Para maximizar la disponibilidad del catálogo sin depender de restricciones o c
 
 - **Consultas en paralelo con timeout corto (1.5s–2s):** Todas las fuentes activas se consultan de forma simultánea.
 - **Ocultamiento automático de errores:** Si una fuente devuelve un error (`401`, `403`, `429`), agota el tiempo de espera o carece de un enlace/stream de audio válido (por ejemplo, restricciones de Spotify), se omite silenciosamente sin mostrar errores al usuario ni ralentizar la respuesta.
-- **Insignia de origen visible (`source_badge`):** Cada pista en el tracklist del Lado A y del Lado B muestra una etiqueta clara con su procedencia real (`via SoundCloud`, `via Spotify`, `via Audius`, `via Deezer`, `via iTunes`, `via Jamendo`, `via Dataset`), aportando transparencia y sensación de compilación artesanal.
+- **Insignia de origen visible (`source_badge`):** Cada pista en el tracklist del Lado A y del Lado B muestra una etiqueta clara con su procedencia real (`via SoundCloud`, `via Audius`, `via Deezer`, `via iTunes`, `via Jamendo`; `via Spotify` es post-MVP y `via Dataset` no se usa en la búsqueda, porque el dataset solo enriquece pistas y aporta candidatas del Lado B), aportando transparencia y sensación de compilación artesanal.
 
 ---
 
@@ -57,7 +57,7 @@ Para maximizar la disponibilidad del catálogo sin depender de restricciones o c
 
 ### Compartir e Intercambio (Inspiración IrDA / Tangibilidad)
 
-- **QR dinámico / Payload compacto:** Generación de QR de alta densidad (`qrcode.react`) apuntando a `tuapp.com/tape/{id}` o codificando una versión ligera del mixtape (IDs de pistas + tema visual) directamente en la URL mediante compresión LZ-String (¡funciona incluso sin base de datos!). Al cargar, el cliente resuelve primero los IDs desde IndexedDB local y, si no puede, los consulta al backend (`POST /tracks/resolve`).
+- **QR dinámico / Payload compacto:** Generación de QR de alta densidad (`qrcode.react`) apuntando a `tuapp.com/tape/{id}` o codificando una versión ligera del mixtape (IDs de pistas + tema visual) directamente en la URL mediante compresión LZ-String (¡funciona incluso sin base de datos!). Al cargar, el cliente resuelve primero los IDs desde IndexedDB local y, si no puede, los consulta al backend (`POST /tracks/resolve`). Cuando un casete compartido se carga o se reproduce con conexión, el cliente siempre resuelve URLs de reproducción nuevas mediante `POST /tracks/resolve`; IndexedDB solo guarda metadatos en caché, y la reproducción sin conexión usa únicamente el audio ya cacheado por el Service Worker.
 - **Web NFC API:** En dispositivos Android compatibles (Chrome), permitir que dos teléfonos se toquen para "pasar el casete" físicamente.
 
 ### Modelo de Pista Normalizado (`Track`)

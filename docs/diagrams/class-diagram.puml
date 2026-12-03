@@ -48,6 +48,9 @@ note right of SourceName
   SoundCloud, Spotify, Deezer, iTunes,
   Jamendo, Audius, Dataset.
   source_badge = "via " + source.
+  SPOTIFY es post-MVP.
+  DATASET nunca lo emite la búsqueda.
+  Ambos se mantienen en el enum por compatibilidad.
 end note
 
 class AudioFeatures {

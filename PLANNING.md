@@ -34,7 +34,7 @@ To maximize catalog availability without depending on restrictions or outages fr
 - **Parallel queries with short timeout (1.5s–2s):** All active sources are queried simultaneously.
 
 - **Automatic error hiding:** If a source returns an error (`401`, `403`, `429`), times out, or lacks a valid link/audio stream (e.g., Spotify restrictions), it is silently skipped without showing errors to the user or slowing down the response.
-- **Visible source badge (`source_badge`):** Every track on the Side A and Side B tracklist displays a clear label showing its actual origin (`via SoundCloud`, `via Spotify`, `via Audius`, `via Deezer`, `via iTunes`, `via Jamendo`, `via Dataset`), adding transparency and a handmade compilation feel.
+- **Visible source badge (`source_badge`):** Every track on the Side A and Side B tracklist displays a clear label showing its actual origin (`via SoundCloud`, `via Audius`, `via Deezer`, `via iTunes`, `via Jamendo`; `via Spotify` is post-MVP and `via Dataset` is not used in search, because the dataset only enriches tracks and supplies Side B candidates), adding transparency and a handmade compilation feel.
 
 ---
 
@@ -58,7 +58,7 @@ To maximize catalog availability without depending on restrictions or outages fr
 
 ### Sharing and Exchange (IrDA / Tangibility Inspiration)
 
-- **Dynamic QR / Compact Payload:** High-density QR generation (`qrcode.react`) pointing to `yourapp.com/tape/{id}` or encoding a lightweight version of the mixtape (track IDs + visual theme) directly into the URL using LZ-String compression (works even without a database!). On load, the client first resolves the IDs from local IndexedDB and, if that fails, looks them up through the backend (`POST /tracks/resolve`).
+- **Dynamic QR / Compact Payload:** High-density QR generation (`qrcode.react`) pointing to `yourapp.com/tape/{id}` or encoding a lightweight version of the mixtape (track IDs + visual theme) directly into the URL using LZ-String compression (works even without a database!). On load, the client first resolves the IDs from local IndexedDB and, if that fails, looks them up through the backend (`POST /tracks/resolve`). When a shared tape is loaded or played online, the client always resolves fresh playback URLs through `POST /tracks/resolve`; IndexedDB caches metadata, and offline playback uses only audio already cached by the Service Worker.
 - **Web NFC API:** On supported Android devices (Chrome), let two phones tap together to physically "pass the cassette."
 
 ### Normalized Track Model (`Track`)
