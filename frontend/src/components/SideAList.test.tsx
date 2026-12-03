@@ -65,6 +65,22 @@ describe("SideAList", () => {
     expect(onReorder).toHaveBeenCalledWith(0, 1);
   });
 
+  it("reorders with the keyboard: ArrowUp moves a track up", async () => {
+    const onReorder = vi.fn();
+    render(<SideAList tracks={tracks} onRemove={vi.fn()} onReorder={onReorder} />);
+    const handle = screen.getByRole("button", { name: /reorder song 3/i });
+
+    handle.focus();
+    fireEvent.keyDown(handle, { code: "Space", key: " " });
+    await tick();
+    fireEvent.keyDown(document, { code: "ArrowUp", key: "ArrowUp" });
+    await tick();
+    fireEvent.keyDown(document, { code: "Space", key: " " });
+
+    await waitFor(() => expect(onReorder).toHaveBeenCalledTimes(1));
+    expect(onReorder).toHaveBeenCalledWith(2, 1);
+  });
+
   it("does not call onReorder when the drag is cancelled with Escape", async () => {
     const onReorder = vi.fn();
     render(<SideAList tracks={tracks} onRemove={vi.fn()} onReorder={onReorder} />);

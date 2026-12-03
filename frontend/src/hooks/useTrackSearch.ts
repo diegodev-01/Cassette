@@ -12,24 +12,31 @@ export type SearchState =
 
 /**
  * Debounced search. Empty or whitespace-only input never hits the API, and a
- * newer query (or unmount) aborts the request still in flight.
+ * newer query (or unmount) aborts the request still in flight. As soon as the
+ * trimmed query changes to a new non-empty value, the previous results are
+ * dropped and the state is `loading`, so stale results cannot be acted on
+ * during the debounce.
  */
 export function useTrackSearch(
   query: string,
   debounceMs: number = SEARCH_DEBOUNCE_MS,
 ): SearchState {
-  const [state, setState] = useState<SearchState>({ status: "idle" });
   const trimmed = query.trim();
+  const [state, setState] = useState<SearchState>(idleOrLoading(trimmed));
+  const [previousQuery, setPreviousQuery] = useState(trimmed);
+
+  // Adjust state during render (not in an effect) so the stale results are
+  // never committed for a query they do not belong to.
+  if (previousQuery !== trimmed) {
+    setPreviousQuery(trimmed);
+    setState(idleOrLoading(trimmed));
+  }
 
   useEffect(() => {
-    if (!trimmed) {
-      setState({ status: "idle" });
-      return;
-    }
+    if (!trimmed) return;
 
     const controller = new AbortController();
     const timer = setTimeout(() => {
-      setState({ status: "loading" });
       searchTracks(trimmed, { signal: controller.signal }).then(
         (tracks) => {
           if (!controller.signal.aborted) setState({ status: "success", tracks });
@@ -48,4 +55,8 @@ export function useTrackSearch(
   }, [trimmed, debounceMs]);
 
   return state;
+}
+
+function idleOrLoading(trimmed: string): SearchState {
+  return trimmed ? { status: "loading" } : { status: "idle" };
 }

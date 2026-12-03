@@ -80,7 +80,7 @@ describe("App", () => {
     fireEvent.click(results().getByRole("button", { name: /add long one/i }));
 
     expect(results().getByRole("button", { name: /add too long/i })).toBeDisabled();
-    expect(results().getByText("Doesn't fit: only 1:40 left")).toBeInTheDocument();
+    expect(results().getByText("Doesn't fit: only 01:40 left")).toBeInTheDocument();
   });
 
   it("removes a track from Side A", async () => {

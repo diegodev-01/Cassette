@@ -15,7 +15,7 @@ interface CapacityBarProps {
 export function CapacityBar({ format, sideA }: CapacityBarProps) {
   const used = usedSeconds(sideA);
   const total = sideCapacitySeconds(format);
-  const percent = Math.min(100, Math.round((used / total) * 100));
+  const percent = Math.min(100, Math.floor((used / total) * 100));
 
   return (
     <div className="flex flex-col gap-1 font-mono text-sm">

@@ -116,6 +116,16 @@ describe("tapeReducer", () => {
       expect(ids(lastToFirst)).toEqual(["dz_1", "dz_2", "dz_3"]);
     });
 
+    it("moves the last track to index 0", () => {
+      const four = withTracks(track("1"), track("2"), track("3"), track("4"));
+      expect(ids(tapeReducer(four, { type: "reorderTrack", from: 3, to: 0 }))).toEqual([
+        "dz_4",
+        "dz_1",
+        "dz_2",
+        "dz_3",
+      ]);
+    });
+
     it("keeps the same state when from equals to", () => {
       expect(tapeReducer(state, { type: "reorderTrack", from: 1, to: 1 })).toBe(state);
     });

@@ -170,6 +170,23 @@ describe("TrackSearch debounce and abort", () => {
     expect(screen.getByText("Fresh result", { selector: "p" })).toBeInTheDocument();
   });
 
+  it("drops previous results and shows loading as soon as the query changes", async () => {
+    searchMock.mockResolvedValueOnce([makeTrack({ track_id: "dz_1", title: "Old result" })]);
+    searchMock.mockReturnValueOnce(new Promise(() => {}));
+    render(<TrackSearch onAdd={vi.fn()} />);
+
+    typeQuery("da");
+    await advance(300);
+    expect(screen.getByRole("button", { name: /add old result/i })).toBeInTheDocument();
+
+    typeQuery("daft");
+    // Still inside the debounce window: no new request yet.
+    expect(searchMock).toHaveBeenCalledTimes(1);
+    expect(screen.queryByText("Old result", { selector: "p" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /add/i })).not.toBeInTheDocument();
+    expect(screen.getByRole("status")).toHaveTextContent(/searching/i);
+  });
+
   it("aborts and returns to idle when the input is cleared", async () => {
     searchMock.mockReturnValue(new Promise(() => {}));
     render(<TrackSearch onAdd={vi.fn()} />);
