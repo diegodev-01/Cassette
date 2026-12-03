@@ -1,5 +1,5 @@
 import { useMemo, useRef, useState, type ChangeEvent } from "react";
-import { CONTACT_LIMITS, contactFromForm, type ContactField } from "../share/contact";
+import { CONTACT_LIMITS, type ContactField } from "../share/contact";
 import {
   MAX_SHARE_URL_LENGTH,
   currentBaseUrl,
@@ -7,6 +7,7 @@ import {
   type EncodeResult,
   type ShareableTape,
 } from "../share/payload";
+import { useContactForm, type ContactForm } from "../share/useContactForm";
 import { NfcWrite } from "./NfcWrite";
 import { ShareQr } from "./ShareQr";
 
@@ -18,6 +19,11 @@ interface SharePanelProps {
   tape: ShareableTape | null;
   /** The address the link points to. Defaults to this page without its fragment. */
   baseUrl?: string;
+  /**
+   * The contact form state, when the page owns it (so the size meter can read it too).
+   * Without it, the panel keeps its own.
+   */
+  contactForm?: ContactForm;
 }
 
 const BUTTON =
@@ -63,12 +69,11 @@ function tooLargeMessage(length: number, hasContact: boolean): string {
  * The sharer side: an optional contact form and the share link for the tape on screen. Nothing
  * is cut to fit: a tape that is too big gets an explanation of what to remove.
  */
-export function SharePanel({ tape, baseUrl }: SharePanelProps) {
-  const [fields, setFields] = useState({ fn: "", email: "", tel: "" });
+export function SharePanel({ tape, baseUrl, contactForm }: SharePanelProps) {
+  const ownForm = useContactForm();
+  const { fields, setFields, contact } = contactForm ?? ownForm;
   const [copyStatus, setCopyStatus] = useState<string | null>(null);
   const linkInput = useRef<HTMLInputElement>(null);
-
-  const contact = useMemo(() => contactFromForm(fields), [fields]);
 
   const share: EncodeResult | null = useMemo(() => {
     if (!tape || !contact.ok) return null;

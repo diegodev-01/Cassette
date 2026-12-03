@@ -6,7 +6,7 @@ import { MAX_SHARE_URL_LENGTH, decodeSharePayload, encodeShareUrl, type Shareabl
 /**
  * Measures the URL of a worst-case tape against the 1000-character cap (design.md "Sharing").
  * The numbers are printed so they can be recorded. The test fails only when the encoding is
- * wrong, not when the cap is exceeded: a tape that does not fit is refused, and the cap is a
+ * wrong or when a variant's fit changes: a tape that does not fit is refused, and the cap is a
  * product decision.
  */
 
@@ -104,20 +104,27 @@ function measure(label: string, kind: TextKind, withContact: boolean): number {
 }
 
 describe("share URL size, C-90 with 25 + 25 tracks and every text at its maximum", () => {
-  it("measures the multi-byte worst case with a maximum contact", () => {
-    expect(measure("multi-byte text + max contact", "multibyte", true)).toBeGreaterThan(0);
+  // The design limits are 30 + 20 + 80 code points. Only the ASCII tape without a contact fits
+  // the cap. The other three are refused by the Share panel, and the size meter tells the user
+  // why (design.md "Player and Sharing"). The cap itself is not raised.
+  it("multi-byte text with a maximum contact is too large", () => {
+    const length = measure("multi-byte text + max contact", "multibyte", true);
+    expect(length).toBeGreaterThan(MAX_SHARE_URL_LENGTH);
   });
 
-  it("measures the same tape with ASCII text", () => {
-    expect(measure("ASCII text + max contact", "ascii", true)).toBeGreaterThan(0);
+  it("ASCII text with a maximum contact is too large", () => {
+    const length = measure("ASCII text + max contact", "ascii", true);
+    expect(length).toBeGreaterThan(MAX_SHARE_URL_LENGTH);
   });
 
-  it("measures the multi-byte worst case with no contact", () => {
-    expect(measure("multi-byte text, no contact", "multibyte", false)).toBeGreaterThan(0);
+  it("multi-byte text with no contact is too large", () => {
+    const length = measure("multi-byte text, no contact", "multibyte", false);
+    expect(length).toBeGreaterThan(MAX_SHARE_URL_LENGTH);
   });
 
-  it("measures ASCII text with no contact", () => {
-    expect(measure("ASCII text, no contact", "ascii", false)).toBeGreaterThan(0);
+  it("ASCII text with no contact fits", () => {
+    const length = measure("ASCII text, no contact", "ascii", false);
+    expect(length).toBeLessThanOrEqual(MAX_SHARE_URL_LENGTH);
   });
 
   it("orders the measurements: removing the contact or using ASCII never makes the URL longer", () => {
@@ -125,9 +132,12 @@ describe("share URL size, C-90 with 25 + 25 tracks and every text at its maximum
       multiContact: measure("multi-byte + contact (again)", "multibyte", true),
       multiNone: measure("multi-byte, no contact (again)", "multibyte", false),
       asciiContact: measure("ASCII + contact (again)", "ascii", true),
+      asciiNone: measure("ASCII, no contact (again)", "ascii", false),
     };
     expect(lengths.multiNone).toBeLessThan(lengths.multiContact);
     expect(lengths.asciiContact).toBeLessThan(lengths.multiContact);
+    expect(lengths.asciiNone).toBeLessThan(lengths.multiNone);
+    expect(lengths.asciiNone).toBeLessThan(lengths.asciiContact);
   });
 });
 

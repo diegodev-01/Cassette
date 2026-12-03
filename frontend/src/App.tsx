@@ -7,6 +7,7 @@ import { LabelEditor } from "./components/LabelEditor";
 import { Player } from "./components/Player";
 import { SharedTapeCard } from "./components/SharedTapeCard";
 import { SharePanel } from "./components/SharePanel";
+import { ShareSizeMeter } from "./components/ShareSizeMeter";
 import { ShellSelector } from "./components/ShellSelector";
 import { SideAList } from "./components/SideAList";
 import { SideBPanel } from "./components/SideBPanel";
@@ -18,6 +19,7 @@ import { canAddTrack, remainingSeconds } from "./domain/tape";
 import { useTapeLibrary } from "./hooks/useTapeLibrary";
 import { addRejectionMessage } from "./lib/tapeMessages";
 import type { ShareableTape } from "./share/payload";
+import { useContactForm } from "./share/useContactForm";
 import { useSharedLink } from "./share/useSharedLink";
 import { designReducer } from "./state/designReducer";
 import { initialTapeState, isSideBStale, tapeReducer } from "./state/tapeReducer";
@@ -38,6 +40,11 @@ export default function App() {
   const sideBTracks = useMemo(() => state.sideB.map((entry) => entry.track), [state.sideB]);
 
   const { link, dismiss } = useSharedLink();
+
+  // The contact lives here so the size meter next to the tape counts it too.
+  const contactForm = useContactForm();
+  const shareContact =
+    contactForm.contact.ok ? (contactForm.contact.contact ?? undefined) : undefined;
 
   // What the Share panel encodes. A tape with no Side A track cannot be shared.
   const shareTape: ShareableTape | null = useMemo(
@@ -99,6 +106,7 @@ export default function App() {
           onChange={(format) => dispatch({ type: "setFormat", format })}
         />
         <CapacityBar format={state.format} tracks={state.sideA} />
+        <ShareSizeMeter tape={shareTape} contact={shareContact} />
         <SideAList
           tracks={state.sideA}
           onRemove={(trackId) => dispatch({ type: "removeTrack", trackId })}
@@ -168,7 +176,7 @@ export default function App() {
         />
       </section>
 
-      <SharePanel tape={shareTape} />
+      <SharePanel tape={shareTape} contactForm={contactForm} />
 
       <TapeLibrary
         library={library}
