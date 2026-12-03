@@ -31,7 +31,7 @@ if (¿Payload compacto: IDs + config visual\nen URL o caché local?) then (Sí)
     endif
     :Carga cinta (soporte offline-first);
 else (No)
-    :Consulta Backend por ID de cinta;
+    :Consulta Backend por ID de cinta (post-MVP);
 endif
 
 :Animación de abrir caja e insertar cinta en deck;
