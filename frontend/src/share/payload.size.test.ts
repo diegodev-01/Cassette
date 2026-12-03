@@ -58,8 +58,8 @@ function worstCase(kind: TextKind, withContact: boolean) {
     shell: "neon",
     j_card: { title: text(DESIGN_LIMITS.jCardTitle), typography: "typewriter", ink: "green" },
     center_sticker: { text: text(DESIGN_LIMITS.stickerText), typography: "pencil", ink: "red" },
-    // 4 lines and 140 code points in all, so 3 are line breaks.
-    dedication: [text(34), text(34), text(34), text(35)].join("\n"),
+    // 4 lines and 80 code points in all, so 3 are line breaks.
+    dedication: [text(19), text(19), text(19), text(20)].join("\n"),
   };
   expect(codePointLength(design.dedication)).toBe(DESIGN_LIMITS.dedication);
 

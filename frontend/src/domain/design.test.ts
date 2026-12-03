@@ -88,14 +88,14 @@ describe("sanitizeDedication", () => {
     expect(sanitizeDedication("a\u202E\u0000b\nc\u2066")).toBe("ab\nc");
   });
 
-  it("caps at 140 code points", () => {
+  it("caps at 80 code points", () => {
     const out = sanitizeDedication("😀".repeat(200));
     expect(codePointLength(out)).toBe(DESIGN_LIMITS.dedication);
   });
 
   it("applies both caps together", () => {
     const out = sanitizeDedication(`${"a".repeat(100)}\n${"b".repeat(100)}\nc\nd\ne`);
-    expect(codePointLength(out)).toBeLessThanOrEqual(140);
+    expect(codePointLength(out)).toBeLessThanOrEqual(DESIGN_LIMITS.dedication);
     expect(out.split("\n").length).toBeLessThanOrEqual(4);
   });
 
@@ -126,7 +126,7 @@ describe("input caps", () => {
   it("capDedication keeps a trailing newline but caps lines and length", () => {
     expect(capDedication("a\n")).toBe("a\n");
     expect(capDedication("1\n2\n3\n4\n5")).toBe("1\n2\n3\n4");
-    expect(codePointLength(capDedication("😀".repeat(200)))).toBe(140);
+    expect(codePointLength(capDedication("😀".repeat(200)))).toBe(80);
   });
 });
 
@@ -281,6 +281,29 @@ describe("parseTapeDesign", () => {
     expect(design!.j_card.title).not.toContain("\u202E");
     expect(design!.center_sticker.text).toBe("x y");
     expect(design!.dedication).toBe("1\n2\n3\n4");
+  });
+
+  it("caps a schema_version 1 design saved under the older 40/24/140 limits, and does not reject it", () => {
+    // Text at the old maximums: 40 / 24 / 140 code points (the dedication uses 4 lines).
+    const input = valid();
+    expect(input.schema_version).toBe(1);
+    input.j_card.title = "j".repeat(40);
+    input.center_sticker.text = "s".repeat(24);
+    input.dedication = ["a".repeat(35), "b".repeat(35), "c".repeat(35), "d".repeat(32)].join("\n");
+    expect(codePointLength(input.dedication)).toBe(140);
+
+    const design = parseTapeDesign(input);
+    expect(design).not.toBeNull();
+    expect(design!.schema_version).toBe(1);
+    // Truncated to the new limits (the start is kept), not rejected.
+    expect(design!.j_card.title).toBe("j".repeat(30));
+    expect(design!.center_sticker.text).toBe("s".repeat(20));
+    expect(codePointLength(design!.dedication)).toBe(80);
+    expect(design!.dedication.startsWith("a".repeat(35))).toBe(true);
+    expect(design!.dedication.split("\n").length).toBeLessThanOrEqual(DESIGN_LIMITS.dedicationLines);
+    // Enum fields survive untouched.
+    expect(design!.shell).toBe(input.shell);
+    expect(design!.j_card.ink).toBe(input.j_card.ink);
   });
 
   it("keeps <script> text as literal text", () => {

@@ -40,7 +40,7 @@ describe("LabelEditor", () => {
   it("labels the field and links the counter with aria-describedby", () => {
     render(<Editor label="center_sticker" />);
     const input = screen.getByRole("textbox", { name: "Sticker text" });
-    expect(input).toHaveAccessibleDescription("0 / 24 characters");
+    expect(input).toHaveAccessibleDescription("0 / 20 characters");
     expect(screen.getByRole("group", { name: "Center sticker" })).toBeInTheDocument();
   });
 
@@ -95,16 +95,16 @@ describe("LabelEditor", () => {
     expect(screen.queryByText("Untitled")).toBeNull();
   });
 
-  it("enforces the 40 code point cap on the J-Card title while typing", async () => {
+  it("enforces the 30 code point cap on the J-Card title while typing", async () => {
     const user = userEvent.setup();
     render(<Editor label="j_card" />);
     await user.type(field("J-Card title"), "a".repeat(60));
     const input = field("J-Card title");
     expect(input.value).toBe("a".repeat(DESIGN_LIMITS.jCardTitle));
-    expect(input).toHaveAccessibleDescription("40 / 40 characters");
+    expect(input).toHaveAccessibleDescription("30 / 30 characters");
   });
 
-  it("enforces the 24 code point cap on the sticker text and keeps a typed space", async () => {
+  it("enforces the 20 code point cap on the sticker text and keeps a typed space", async () => {
     const user = userEvent.setup();
     render(<Editor label="center_sticker" />);
     await user.type(field("Sticker text"), "abc ");
@@ -118,12 +118,12 @@ describe("LabelEditor", () => {
     const user = userEvent.setup();
     render(<Editor label="center_sticker" />);
     await user.type(field("Sticker text"), "😀😀😀");
-    expect(field("Sticker text")).toHaveAccessibleDescription("3 / 24 characters");
+    expect(field("Sticker text")).toHaveAccessibleDescription("3 / 20 characters");
     await user.type(field("Sticker text"), "😀".repeat(30));
     const input = field("Sticker text");
-    expect(Array.from(input.value)).toHaveLength(24);
-    expect(input.value).toBe("😀".repeat(24));
-    expect(input).toHaveAccessibleDescription("24 / 24 characters");
+    expect(Array.from(input.value)).toHaveLength(20);
+    expect(input.value).toBe("😀".repeat(20));
+    expect(input).toHaveAccessibleDescription("20 / 20 characters");
   });
 
   it("announces politely, and only when the limit is reached", async () => {
@@ -131,23 +131,23 @@ describe("LabelEditor", () => {
     render(<Editor label="center_sticker" />);
     const status = screen.getByRole("status");
     expect(status).toHaveAttribute("aria-live", "polite");
-    expect(screen.getByText("0 / 24 characters")).not.toHaveAttribute("aria-live");
+    expect(screen.getByText("0 / 20 characters")).not.toHaveAttribute("aria-live");
     await user.type(field("Sticker text"), "a");
     expect(status).toBeEmptyDOMElement();
-    await user.type(field("Sticker text"), "a".repeat(22));
+    await user.type(field("Sticker text"), "a".repeat(18));
     expect(status).toBeEmptyDOMElement();
     await user.type(field("Sticker text"), "a");
-    expect(status).toHaveTextContent("Limit of 24 characters reached");
+    expect(status).toHaveTextContent("Limit of 20 characters reached");
   });
 
   it("renders hostile text literally, as text only", async () => {
     const user = userEvent.setup();
     const hostile = "<img src=x onerror=alert(1)><script>alert(2)</script>";
     const { container } = render(<Editor label="j_card" />);
-    await user.type(field("J-Card title"), hostile.slice(0, 40));
+    await user.type(field("J-Card title"), hostile.slice(0, DESIGN_LIMITS.jCardTitle));
     expect(container.querySelector("img")).toBeNull();
     expect(container.querySelector("script")).toBeNull();
-    expect(screen.getByText(hostile.slice(0, 40))).toBeInTheDocument();
+    expect(screen.getByText(hostile.slice(0, DESIGN_LIMITS.jCardTitle))).toBeInTheDocument();
   });
 });
 

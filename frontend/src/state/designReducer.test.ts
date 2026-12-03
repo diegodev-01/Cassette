@@ -75,8 +75,8 @@ describe("designReducer", () => {
       label: "center_sticker",
       text: "😀".repeat(60),
     });
-    expect(codePointLength(b.j_card.title)).toBe(40);
-    expect(codePointLength(b.center_sticker.text)).toBe(24);
+    expect(codePointLength(b.j_card.title)).toBe(30);
+    expect(codePointLength(b.center_sticker.text)).toBe(20);
   });
 
   it("setLabelText turns line breaks into spaces (single line)", () => {
@@ -103,7 +103,7 @@ describe("designReducer", () => {
       type: "setDedication",
       text: "😀".repeat(300),
     });
-    expect(codePointLength(long.dedication)).toBe(140);
+    expect(codePointLength(long.dedication)).toBe(80);
   });
 
   describe("invalid or no-op actions return the same state object", () => {

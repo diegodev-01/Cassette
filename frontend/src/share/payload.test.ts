@@ -294,7 +294,7 @@ describe("decodeSharePayload: rejections", () => {
     design.j_card.title = `  ${"x".repeat(80)}\u0000 `;
     design.dedication = "a\n\n\n\n\n\nb";
     const decoded = decodeObject({ ...validPayload(), d: design });
-    expect(decoded?.d.j_card.title).toBe("x".repeat(40));
+    expect(decoded?.d.j_card.title).toBe("x".repeat(30));
     expect(decoded?.d.dedication.split("\n").length).toBeLessThanOrEqual(4);
   });
 });

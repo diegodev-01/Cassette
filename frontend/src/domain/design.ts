@@ -17,9 +17,9 @@ export type LabelId = "j_card" | "center_sticker";
 
 /** Limits are counted in Unicode code points, so an emoji counts as 1. */
 export const DESIGN_LIMITS = {
-  jCardTitle: 40,
-  stickerText: 24,
-  dedication: 140,
+  jCardTitle: 30,
+  stickerText: 20,
+  dedication: 80,
   dedicationLines: 4,
 } as const;
 
@@ -90,7 +90,7 @@ export function sanitizeText(input: string, max: number): string {
 
 /**
  * Full sanitization of the dedication: like `sanitizeText`, but line breaks are kept
- * (CRLF and CR become LF), each line is trimmed, and at most 4 lines and 140 code points remain.
+ * (CRLF and CR become LF), each line is trimmed, and at most 4 lines and 80 code points remain.
  */
 export function sanitizeDedication(input: string): string {
   const lines = normalize(input)
@@ -109,7 +109,7 @@ export function capText(input: string, max: number): string {
   return truncateCodePoints(input.replace(/\r\n?|\n/g, " "), max);
 }
 
-/** Input-time cap for the dedication: 4 lines and 140 code points, nothing else. */
+/** Input-time cap for the dedication: 4 lines and 80 code points, nothing else. */
 export function capDedication(input: string): string {
   const lines = input.replace(/\r\n?/g, "\n").split("\n").slice(0, DESIGN_LIMITS.dedicationLines);
   return truncateCodePoints(lines.join("\n"), DESIGN_LIMITS.dedication);
