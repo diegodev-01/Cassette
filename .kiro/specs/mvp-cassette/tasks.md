@@ -8,7 +8,9 @@
 
 ## Phase 2: ML Engine — Side B
 
-- [ ] 2.1 (FR-02, FR-03) Prepare the local audio features dataset (`tempo`, `energy`, `valence`, `danceability`, `tags`) and vector index (FAISS / ChromaDB). Wire the Spotify and S3 dataset adapters into the aggregator, and enrich `audio_features` (nullable until this task) from the dataset.
+- [x] 2.1a (FR-03) Local audio-features dataset loader (CSV/JSON, canonical schema: dataset_id, artist, title, energy, valence, tempo, danceability, tags, duration_sec) and post-merge enrichment of Track.audio_features in GET /search, matched by normalized (artist, title); ambiguous or missing matches leave null.
+- [ ] 2.1b S3 dataset loading (format and location pending user decision) and the vector index (FAISS / ChromaDB) used by 2.2.
+- [ ] 2.1c Spotify adapter: scope pending user decision (API restrictions on new apps since Nov 2024, preview_url often null, developer-terms limits on using Spotify data for ML).
 - [ ] 2.2 (FR-03) Implement similarity/KNN strategies for *Same Vibe*, *Deep Cut Discovery*, and *Plot Twist*, along with BPM transition smoothing and explainability notes.
 - [ ] 2.3 (FR-03) Expose the `POST /recommend-side-b` endpoint and connect it to multi-source resolution.
 
@@ -39,3 +41,6 @@
 - 1.2 implemented: Track model, parallel aggregator (Deezer, iTunes, Audius; SoundCloud/Jamendo credential-gated), GET /search.
 - 1.3 implemented: search UI with source badges, C-60/C-90 selection with Side A capacity and rejection reasons, dnd-kit reordering (keyboard accessible).
 - Side A duplicate rule: reject the same `track_id`; cross-source duplicates are deduplicated by GET /search.
+- 2.1 split into 2.1a (done), 2.1b and 2.1c. The dataset is an enrichment and Side B candidate source, not a search adapter: dataset rows have no playable URL.
+- `is_playable` is now strict (stream/preview only, as the spec requires).
+- `danceability` lives in `DatasetRow` only.

@@ -32,6 +32,7 @@ Define the technical architecture for creating digital tapes with a hand-curated
 - `playback.type` is serialized lowercase: `stream | preview | embed | external_only`. The aggregator discards `external_only` tracks and tracks without a valid stream/preview URL, so only playable tracks reach the frontend or the recommender.
 - `track_id` is globally unique, in the form `<prefix>_<native_id>` (for example `sc_9847123`, `dz_3135556`), so it can be resolved through `POST /tracks/resolve`. The prefix is lowercase and comes from a fixed set: `sc` SoundCloud, `sp` Spotify, `dz` Deezer, `it` iTunes, `jm` Jamendo, `au` Audius, `ds` Dataset. Parsing splits on the first `_`.
 - Side B entries wrap a `Track` and add `explainability_note`. It is not part of `Track`.
+- `audio_features` is enriched after merge from the dataset index by normalized (artist, title); ambiguous keys stay null.
 
 ## Side A Rules
 
