@@ -2,15 +2,15 @@
 inclusion: always
 ---
 
-# Gobernanza de Specs, Steering, Planning y Diagramas
+# Spec, Steering, Planning, and Diagram Governance
 
-## Fuentes de Verdad y Comparación Obligatoria
+## Sources of Truth and Mandatory Comparison
 
-- Antes de analizar, diseñar o implementar una tarea, compara `.kiro/specs/**` y `.kiro/steering/**` contra `PLANNING.es.md` y los diagramas PlantUML del proyecto.
-- Busca **drift** (desalineación): endpoints o modelos distintos (`Track`, `source_badge`), timeouts distintos (`1.5s–2s`), formatos de cinta (`C-60`/`C-90`), modos del Side B, reglas de reproducción o flujos de QR/NFC/LZ-String que difieran entre código, specs, diagramas y planning.
+- Before analyzing, designing, or implementing a task, compare `.kiro/specs/**` and `.kiro/steering/**` against `PLANNING.es.md` and the project's PlantUML diagrams.
+- Look for **drift** (misalignment): differing endpoints or models (`Track`, `source_badge`), differing timeouts (`1.5s–2s`), tape formats (`C-60`/`C-90`), Side B modes, playback rules, or QR/NFC/LZ-String flows that diverge across code, specs, diagrams, and planning.
 
-## Potestad para Modificar Specs y Steering
+## Authority to Modify Specs and Steering
 
-- **`analyzer`:** Tiene potestad de **detectar** discrepancias y **redactar propuestas de cambio** exactas para `requirements.md`, `design.md`, `tasks.md` o archivos en `.kiro/steering/`, explicando qué cambia en `PLANNING.es.md` o en los diagramas y por qué. No debe alterar código de aplicación.
-- **`orchestrator`:** Tiene potestad para **actualizar** `.kiro/specs/**` y `.kiro/steering/**` cuando el cambio sea coherente con `PLANNING.es.md` y los diagramas (o cuando el usuario lo apruebe tras detectar un hueco en el planning/diagramas), dejando trazabilidad de qué se ajustó.
-- **`implementer`:** Trabaja sobre la spec y el steering vigentes. Si descubre durante la implementación que la spec o el steering contradicen el planning/diagramas o un detalle técnico real, debe **reportarlo a `orchestrator`** en lugar de inventar una regla paralela.
+- **`analyzer`:** Has authority to **detect** discrepancies and **draft concrete change proposals** for `requirements.md`, `design.md`, `tasks.md`, or files in `.kiro/steering/`, explaining what changes in `PLANNING.es.md` or the diagrams and why. Must not modify application code.
+- **`orchestrator`:** Has authority to **update** `.kiro/specs/**` and `.kiro/steering/**` when the change aligns with `PLANNING.es.md` and the diagrams (or when approved by the user after spotting a gap in planning/diagrams), keeping a clear trace of what was adjusted.
+- **`implementer`:** Works from the active specs and steering. If it discovers during implementation that a spec or steering file contradicts the planning/diagrams or a real technical constraint, it must **report it to `orchestrator`** instead of inventing a parallel rule.

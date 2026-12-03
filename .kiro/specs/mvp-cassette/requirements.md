@@ -1,56 +1,56 @@
-# Requisitos — MVP Mixtape Resurrection
+# Requirements — MVP Mixtape Resurrection
 
-## 1. Propósito y Alcance
+## 1. Purpose and Scope
 
-Definir los requisitos funcionales y no funcionales del Producto Mínimo Viable (**MVP**) de **Mixtape Resurrection**, permitiendo crear cintas digitales con un **Side A** curado manualmente, un **Side B** generado por Machine Learning, estética de casete personalizable, reproducción táctil en PWA y compartición vía QR, URL comprimida o Web NFC.
+Define the functional and non-functional requirements for the Minimum Viable Product (**MVP**) of **Mixtape Resurrection**, enabling users to create digital tapes with a hand-curated **Side A**, a Machine Learning-generated **Side B**, customizable cassette aesthetics, tactile PWA playback, and sharing via QR, compressed URL, or Web NFC.
 
-## 2. Requisitos Funcionales
+## 2. Functional Requirements
 
-### RF-01: Creación del Side A y Límites de Cinta
+### FR-01: Side A Creation and Tape Limits
 
-- El usuario debe poder buscar canciones y añadirlas al **Side A**.
-- El sistema debe soportar formatos de cinta con límite de tiempo por lado (por ejemplo, **C-60** = 30 min por lado; **C-90** = 45 min por lado) y mostrar la capacidad restante de la cinta.
-- El usuario debe poder reordenar las pistas del **Side A** mediante *Drag & Drop*.
+- Users must be able to search for songs and add them to **Side A**.
+- The system must support tape formats with a per-side time limit (for example, **C-60** = 30 min per side; **C-90** = 45 min per side) and display the remaining tape capacity.
+- Users must be able to reorder tracks on **Side A** via *Drag & Drop*.
 
-### RF-02: Agregador Multi-Fuente y Modelo Normalizado (`Track`)
+### FR-02: Multi-Source Aggregator and Normalized Model (`Track`)
 
-- El sistema debe consultar fuentes en paralelo con un *timeout* corto de **1.5s a 2s** por fuente (SoundCloud, Spotify cuando aplique/cuota lo permita, Deezer, iTunes Search API, Jamendo, Audius y dataset local en S3).
-- Si una fuente falla (`401`, `403`, `429`), excede el *timeout* o no devuelve reproducción válida, el sistema debe omitirla silenciosamente sin mostrar errores bloqueantes ni frenar la respuesta.
-- Cada pista debe normalizarse al modelo `Track` e incluir `source_badge` visible (por ejemplo: `via SoundCloud`, `via Deezer`, `via Dataset`).
+- The system must query sources in parallel with a short *timeout* of **1.5s to 2s** per source (SoundCloud, Spotify when applicable/quota allows, Deezer, iTunes Search API, Jamendo, Audius, and local dataset in S3).
+- If a source fails (`401`, `403`, `429`), exceeds the *timeout*, or returns no valid playback, the system must skip it silently without showing blocking errors or slowing down the response.
+- Each track must normalize to the `Track` model and include a visible `source_badge` (for example: `via SoundCloud`, `via Deezer`, `via Dataset`).
 
-### RF-03: Generación de Side B con Machine Learning
+### FR-03: Side B Generation with Machine Learning
 
-- El usuario debe poder generar el **Side B** desde el **Side A** eligiendo la intención: **Same Vibe**, **Deep Cut Discovery** o **Plot Twist**.
-- El motor de recomendación debe extraer el perfil acústico y de etiquetas del **Side A**, calcular similitud vectorial/KNN sobre el dataset base y ordenar las pistas suavizando transiciones de BPM.
-- Cada pista del **Side B** debe incluir una nota breve de explicabilidad que justifique su selección frente al **Side A**.
+- Users must be able to generate **Side B** from **Side A** by choosing an intent: **Same Vibe**, **Deep Cut Discovery**, or **Plot Twist**.
+- The recommendation engine must extract the acoustic profile and tags from **Side A**, compute vector similarity/KNN against the base dataset, and order tracks by smoothing BPM transitions.
+- Each track on **Side B** must include a brief explainability note justifying its selection relative to **Side A**.
 
-### RF-04: Personalización Física del Casete
+### FR-04: Physical Cassette Customization
 
-- El usuario debe poder elegir el estilo de carcasa (ej. *Clear plastic 90s*, *Matte black*, *Bone white*, *Neon Edition*, *Gold Edition*).
-- El usuario debe poder editar etiquetas (*J-Card* y pegatina central) con estilos tipográficos tipo marcador Sharpie, máquina de escribir o lápiz, además de escribir una dedicatoria trasera.
+- Users must be able to choose the shell style (e.g., *Clear plastic 90s*, *Matte black*, *Bone white*, *Neon Edition*, *Gold Edition*).
+- Users must be able to edit labels (*J-Card* and center sticker) using Sharpie marker, typewriter, or pencil typography styles, as well as write a back-case dedication.
 
-### RF-05: Reproductor Retro-Táctil y Compartición
+### FR-05: Retro-Tactile Player and Sharing
 
-- El receptor debe ver la animación de abrir la caja, extraer la cinta e insertarla en la deck, con controles de *Play*, *Pausa*, *Rebobinar*, *Adelantar rápido* y *Voltear Lado (A/B)*.
-- El reproductor debe integrar Web Audio API (clics mecánicos, *hiss* analógico opcional y ecualizador visual) y animaciones sincronizadas de giro de carretes.
-- La cinta debe poder compartirse mediante enlace, código QR (incluyendo opción de payload comprimido con LZ-String y datos `.vcf` cuando aplique) o intercambio por **Web NFC** en dispositivos compatibles.
+- Recipients must see the animation of opening the case, pulling out the tape, and inserting it into the deck, with *Play*, *Pause*, *Rewind*, *Fast Forward*, and *Flip Side (A/B)* controls.
+- The player must integrate the Web Audio API (mechanical clicks, optional analog *hiss*, and visual equalizer) and synchronized reel-spinning animations.
+- Tapes must be shareable via link, QR code (including optional LZ-String compressed payload and `.vcf` contact data when applicable), or **Web NFC** exchange on supported devices.
 
-## 3. Requisitos No Funcionales
+## 3. Non-Functional Requirements
 
-### RNF-01: Offline-First y Resiliencia
+### NFR-01: Offline-First and Resilience
 
-- La PWA debe usar Service Workers e IndexedDB para conservar cintas creadas o recibidas y permitir abrir metadatos y payloads comprimidos (LZ-String) aun con conectividad limitada.
+- The PWA must use Service Workers and IndexedDB to keep created or received tapes and allow opening metadata and compressed payloads (LZ-String) even under poor connectivity.
 
-### RNF-02: Latencia y Degradación Elegante
+### NFR-02: Latency and Graceful Degradation
 
-- Las búsquedas y resoluciones multi-fuente no deben quedar colgadas por fuentes lentas o caídas gracias al *timeout* de 1.5s–2s y al ocultamiento silencioso de errores.
+- Multi-source searches and resolutions must not hang due to slow or failing sources thanks to the 1.5s–2s *timeout* and silent error hiding.
 
-### RNF-03: Consistencia de Contratos
+### NFR-03: Contract Consistency
 
-- El frontend, el backend FastAPI y el motor ML deben respetar el esquema `Track`, las reglas de `.kiro/steering/` y la alineación con `PLANNING.es.md` y los diagramas PlantUML.
+- The frontend, FastAPI backend, and ML engine must follow the `Track` schema, `.kiro/steering/` rules, and alignment with `PLANNING.es.md` and the PlantUML diagrams.
 
-## 4. Criterios de Aceptación del MVP
+## 4. MVP Acceptance Criteria
 
-- Un usuario crea un **Side A** dentro del límite de minutos del formato elegido y reordena sus pistas.
-- Al pulsar *"Generar Lado B Mágico"* con una intención seleccionada, se obtiene una lista de pistas con `source_badge`, transiciones ordenadas y nota de explicabilidad.
-- El usuario personaliza la carcasa, etiquetas y dedicatoria, genera el enlace/QR/NFC y el receptor puede cargar y reproducir ambos lados en el reproductor retro.
+- A user creates a **Side A** within the selected tape format's minute limit and reorders its tracks.
+- Clicking *"Generate Magic Side B"* with a selected intent returns a track list with `source_badge`, smoothed transitions, and an explainability note.
+- The user customizes the shell, labels, and dedication, generates the link/QR/NFC share payload, and the recipient loads and plays both sides in the retro player.

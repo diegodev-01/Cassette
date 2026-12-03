@@ -1,23 +1,23 @@
-# Tareas de Implementación — MVP Mixtape Resurrection
+# Implementation Tasks — MVP Mixtape Resurrection
 
-## Fase 1: Fundamentos, Agregador y Side A
+## Phase 1: Foundations, Aggregator, and Side A
 
-- [ ] Configurar estructura base del proyecto (Frontend PWA + Backend FastAPI).
-- [ ] Implementar el modelo normalizado `Track` y el agregador paralelo con *timeout* (1.5s–2s), ocultamiento de errores y `source_badge`.
-- [ ] Construir buscador de canciones, control de capacidad por lado (C-60 / C-90) y *Drag & Drop* en Side A.
+- [ ] Set up the base project structure (PWA Frontend + FastAPI Backend).
+- [ ] Implement the normalized `Track` model and the parallel aggregator with a short *timeout* (1.5s–2s), silent error hiding, and `source_badge`.
+- [ ] Build the song search UI, per-side capacity tracking (C-60 / C-90), and *Drag & Drop* reordering on Side A.
 
-## Fase 2: Motor ML — Side B
+## Phase 2: ML Engine — Side B
 
-- [ ] Preparar dataset local de características de audio (`tempo`, `energy`, `valence`, `danceability`, `tags`) e índice vectorial (FAISS / ChromaDB).
-- [ ] Implementar estrategia de similitud/KNN para *Same Vibe*, *Deep Cut Discovery* y *Plot Twist*, junto con suavizado de transiciones BPM y nota de explicabilidad.
-- [ ] Exponer el endpoint `POST /recommend-side-b` y conectarlo con la resolución multi-fuente.
+- [ ] Prepare the local audio features dataset (`tempo`, `energy`, `valence`, `danceability`, `tags`) and vector index (FAISS / ChromaDB).
+- [ ] Implement similarity/KNN strategies for *Same Vibe*, *Deep Cut Discovery*, and *Plot Twist*, along with BPM transition smoothing and explainability notes.
+- [ ] Expose the `POST /recommend-side-b` endpoint and connect it to multi-source resolution.
 
-## Fase 3: Personalización Física de la Cinta
+## Phase 3: Physical Cassette Customization
 
-- [ ] Crear selector de carcasas (*Clear plastic 90s*, *Matte black*, *Bone white*, *Neon Edition*, *Gold Edition*).
-- [ ] Implementar editor de *J-Card*, pegatina central (tipografías tipo Sharpie, máquina de escribir o lápiz) y dedicatoria trasera.
+- [ ] Build the shell selector (*Clear plastic 90s*, *Matte black*, *Bone white*, *Neon Edition*, *Gold Edition*).
+- [ ] Implement the *J-Card* and center label editor (Sharpie marker, typewriter, or pencil typography) and back-case dedication.
 
-## Fase 4: Reproductor Retro, Compartir y Persistencia
+## Phase 4: Retro Player, Sharing, and Persistence
 
-- [ ] Implementar reproductor con Web Audio API (clics mecánicos, *hiss* opcional, ecualizador), animación de volteo A/B y giro de carretes.
-- [ ] Añadir persistencia en PostgreSQL/Supabase + IndexedDB y compartir vía QR / payload LZ-String / Web NFC.
+- [ ] Implement the player with Web Audio API (mechanical clicks, optional *hiss*, visual equalizer), A/B flip animation, and spinning reels.
+- [ ] Add persistence with PostgreSQL/Supabase + IndexedDB and sharing via QR / LZ-String payload / Web NFC.
