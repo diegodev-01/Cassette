@@ -25,12 +25,13 @@ from app.models.track import Track
 from app.recommender.engine import recommend_side_b
 from app.recommender.explain import explain
 from app.recommender.index import VectorIndex
-from app.recommender.models import Intent, SideBCandidate
+from app.recommender.models import Intent, SideBCandidate, SideBReason
 from app.recommender.smoothing import smooth_bpm
 
 logger = logging.getLogger(__name__)
 
-REASON_NO_PLAYABLE_MATCHES = "no_playable_matches"
+REASON_NO_CANDIDATES = SideBReason.NO_CANDIDATES
+REASON_NO_PLAYABLE_MATCHES = SideBReason.NO_PLAYABLE_MATCHES
 
 MAX_CANDIDATES = 60
 # Average track length used to size the candidate pool, and the over-fetch
@@ -174,7 +175,7 @@ def _effective(item: Resolved) -> SideBCandidate:
     return SideBCandidate(row=row, score=item.candidate.score)
 
 
-def _empty(reason: str) -> RecommendSideBResponse:
+def _empty(reason: SideBReason) -> RecommendSideBResponse:
     return RecommendSideBResponse(side_b_tracks=[], reason=reason)
 
 
@@ -204,6 +205,11 @@ async def build_side_b(
     if result.reason is not None:
         logger.info("side b: no candidates (%s)", result.reason)
         return _empty(result.reason)
+    if not result.entries:
+        # The engine found nothing for this intent (e.g. no row meets the
+        # Plot Twist valence contrast). There is nothing to resolve.
+        logger.info("side b: no candidates for the intent")
+        return _empty(REASON_NO_CANDIDATES)
 
     resolved, timed_out = await resolve_candidates(
         result.entries,

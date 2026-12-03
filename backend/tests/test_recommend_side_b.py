@@ -26,6 +26,7 @@ from app.models.track import (
 from app.recommender import VectorIndex
 from app.recommender.models import Intent, SideBCandidate
 from app.recommender.resolve import (
+    REASON_NO_CANDIDATES,
     REASON_NO_PLAYABLE_MATCHES,
     Resolved,
     build_side_b,
@@ -912,7 +913,7 @@ def test_reason_no_playable_matches_when_only_near_misses_exist(
     assert response.json() == {"side_b_tracks": [], "reason": "no_playable_matches"}
 
 
-def test_no_eligible_candidates_without_an_engine_reason_is_no_playable_matches(
+def test_reason_no_candidates_when_the_engine_returns_nothing(
     make_client, small_rows
 ):
     # Plot Twist needs a valence contrast of 0.3: every dataset row has 0.5.
@@ -925,7 +926,23 @@ def test_no_eligible_candidates_without_an_engine_reason_is_no_playable_matches(
     )
     response = client.post("/recommend-side-b", json=payload(side_a, "PLOT_TWIST"))
     assert response.status_code == 200
-    assert response.json() == {"side_b_tracks": [], "reason": "no_playable_matches"}
+    assert response.json() == {"side_b_tracks": [], "reason": "no_candidates"}
+    assert adapter.calls == 0
+
+
+async def test_service_returns_no_candidates_without_resolving_anything(small_rows):
+    side_a = [track("Nobody", "Side A Song", features(0.5, 0.5, 130.0))]
+    adapter = CatalogAdapter(small_catalog(small_rows))
+    response = await run_service(
+        side_a,
+        "PLOT_TWIST",
+        1800,
+        [adapter],
+        VectorIndex.from_rows(small_rows),
+        FeatureIndex.from_rows(small_rows),
+    )
+    assert response.side_b_tracks == []
+    assert response.reason == REASON_NO_CANDIDATES
     assert adapter.calls == 0
 
 

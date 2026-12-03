@@ -9,7 +9,7 @@ from typing import Annotated
 from pydantic import BaseModel, Field
 
 from app.models.track import Track
-from app.recommender.models import Intent
+from app.recommender.models import Intent, SideBReason
 
 
 class RecommendSideBRequest(BaseModel):
@@ -27,4 +27,4 @@ class SideBEntry(BaseModel):
 class RecommendSideBResponse(BaseModel):
     side_b_tracks: list[SideBEntry] = Field(default_factory=list)
     # Set only when `side_b_tracks` is empty.
-    reason: str | None = None
+    reason: SideBReason | None = None

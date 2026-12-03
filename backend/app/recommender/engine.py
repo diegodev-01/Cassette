@@ -17,15 +17,15 @@ from app.dataset.schema import DatasetRow
 from app.models.track import Track
 from app.recommender.explain import explain
 from app.recommender.index import VectorIndex, artist_key
-from app.recommender.models import Intent, SideBCandidate, SideBResult
+from app.recommender.models import Intent, SideBCandidate, SideBReason, SideBResult
 from app.recommender.smoothing import smooth_bpm
 from app.recommender.vectors import (
     Vector,
     make_vector,
 )
 
-REASON_INSUFFICIENT_FEATURES = "insufficient_audio_features"
-REASON_NO_DATASET = "dataset_unavailable"
+REASON_INSUFFICIENT_FEATURES = SideBReason.INSUFFICIENT_AUDIO_FEATURES
+REASON_NO_DATASET = SideBReason.DATASET_UNAVAILABLE
 
 DEFAULT_LIMIT = 20
 # Candidate pool size, as a multiple of `limit`.
