@@ -200,8 +200,10 @@ note right of TapeSide
   canAddTrack devuelve ok o un motivo de rechazo:
   over_capacity | duplicate.
   Un ajuste exacto a la capacidad restante se permite.
-  duplicate compara solo track_id; los duplicados entre
-  fuentes se eliminan antes en GET /search.
+  duplicate compara track_id en ambos lados (A y B): un
+  track_id puede estar una sola vez en la cinta. La capacidad
+  se comprueba por lado. Los duplicados entre fuentes se
+  eliminan antes en GET /search.
 end note
 
 class Mixtape {

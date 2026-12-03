@@ -80,7 +80,7 @@ Covers FR-04 (Phase 3). The frontend owns this model. Phase 3 adds no backend ch
   - A lookup whose returned `track_id` differs from the requested one is rejected. Returned tracks get dataset `audio_features` enrichment like search results.
   - The client chunks requests at 50 IDs.
   - The client calls it for IDs from a shared payload that cannot be resolved from local IndexedDB, and for fresh `playback` URLs (see "Player and Sharing").
-- `POST /tracks/resolve` re-fetches fresh `playback` URLs from the sources. Preview URLs from some sources (Deezer, for example) are signed and short-lived, so shared payloads must never rely on stored URLs. The client resolves fresh `playback` URLs on every load or play of a shared tape while online. IndexedDB caches metadata only, and the MVP caches no audio (see "Player and Sharing").
+- `POST /tracks/resolve` re-fetches fresh `playback` URLs from the sources. Preview URLs from some sources (Deezer, for example) are signed and short-lived, so shared payloads must never rely on stored URLs. The client resolves fresh `playback` URLs when a tape loads while online, and again at Play when a URL is older than 10 minutes (see "Player and Sharing"). IndexedDB caches metadata only, and the MVP caches no audio (see "Player and Sharing").
 - `POST /recommend-side-b` generates Side B.
   - Request: `{side_a_tracks: Track[] (1–100), intent: "SAME_VIBE" | "DEEP_CUT_DISCOVERY" | "PLOT_TWIST", max_side_sec: int 60–2700}`. `max_side_sec` is the full Side B capacity.
   - Response 200: `{side_b_tracks: [{track: Track, explainability_note: string}], reason: string | null}`.
@@ -199,6 +199,11 @@ A `track_id` can be on the tape once, on either side. Adding a track to Side A i
 - "New tape" resets the tracks, Side B, the design, the format (C-60) and the open `tapeId`, so the next save creates a new record.
 - The editor keeps a signature of the last saved or loaded tape (format, both `track_id` lists, Side B notes, serialized design) and compares it with the current one. When they differ, "New tape" asks for confirmation first. A blank tape and a tape just saved or loaded are not dirty. Deleting the open tape makes what is on screen unsaved.
 - Side A tracks, order and the format are inputs to Side B. When Side A changes after Side B was generated (or loaded), the panel shows a non-blocking hint: "Side A changed since Side B was generated — regenerate?". Side B is never cleared automatically. The list Side B was generated for is kept in memory only and is not part of the record.
+- Loading a saved tape replaces what is on screen, so it asks for confirmation under the same condition: when the signature differs from the last saved or loaded tape.
+
+### Browser preferences
+
+- `localStorage["mixtape:hiss"]` holds one boolean: whether the analog hiss is on, stored as `"1"` (on) or `"0"` (off). It is a preference, not tape data, so it is not part of the `Mixtape` record and is never shared. It holds no user data, and the default is off. If `localStorage` is unavailable, the preference stays off and is not saved.
 
 ## Player and Sharing
 
@@ -214,9 +219,10 @@ Covers FR-05 (Phase 4). The frontend owns the player and the share payload. The 
   - There is no backend audio proxy.
 - **Preview tracks.** Tracks whose playable length is a short preview (for example 30s from Deezer or iTunes) are labelled "30s preview". Reels and counters use the playable length.
 - **URL freshness.**
-  - Run one batch resolve on tape load and one per-track resolve at play start.
-  - On a playback error, re-resolve that track once and seek back to the saved position.
-  - If it still fails, skip it with a notice.
+  - Run one batch resolve on tape load. Each resolved track's `playback` carries `resolvedAt`, a timestamp kept in memory only and never persisted or shared. Every per-track resolve sets it too.
+  - On Play, when the track's URL was resolved less than 10 minutes ago (`PLAYBACK_URL_MAX_AGE_MS`), call `audio.play()` immediately, inside the click. Otherwise resolve first, then play. Auto-advance follows the same rule.
+  - Reason: Safari accepts `audio.play()` only inside the user gesture, so a request before it can make the browser refuse playback. Deezer's signed preview tokens last about 15 minutes, so a URL younger than 10 minutes is safe to use.
+  - A playback or load error on a track always re-resolves it once and seeks back to the saved position. If it still fails, skip it with a notice.
 - **Offline.** The MVP caches no audio. Offline, the app shows saved tapes, labels, and metadata, and playback is disabled with a message. This replaces any statement implying that cached audio plays offline.
 - **AudioContext.** Create or resume it only inside the Play gesture.
 - **Reels.**
