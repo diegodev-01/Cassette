@@ -30,6 +30,8 @@ const track = (id: string, title = `Song ${id}`, duration_sec = 200) =>
 const sideA = () => within(screen.getByRole("list", { name: /side a tracklist/i }));
 const findSavedList = async () =>
   within(await screen.findByRole("list", { name: /saved tapes list/i }));
+const findSideA = async () =>
+  within(await screen.findByRole("list", { name: /side a tracklist/i }));
 const savedList = () => within(screen.getByRole("list", { name: /saved tapes list/i }));
 
 /** Seeds IndexedDB the way an earlier session would have. */
@@ -181,7 +183,7 @@ describe("App: loading tapes", () => {
 
     await user.click(await screen.findByRole("button", { name: /^load/i }));
 
-    expect(await sideA().findByText("Song 1", { selector: "p" })).toBeInTheDocument();
+    expect(await (await findSideA()).findByText("Song 1", { selector: "p" })).toBeInTheDocument();
     expect(sideA().getAllByText("Unavailable")).toHaveLength(2);
     expect(screen.getByText(/refreshing track links/i)).toBeInTheDocument();
 
@@ -240,7 +242,7 @@ describe("App: loading tapes", () => {
 
     await user.click(await screen.findByRole("button", { name: /^load/i }));
 
-    expect(await sideA().findByText("Found online", { selector: "p" })).toBeInTheDocument();
+    expect(await (await findSideA()).findByText("Found online", { selector: "p" })).toBeInTheDocument();
     expect(resolveMock.mock.calls[0][0]).toEqual(["dz_1", "dz_7"]);
   });
 
@@ -252,7 +254,7 @@ describe("App: loading tapes", () => {
 
     await user.click(await screen.findByRole("button", { name: /^load/i }));
 
-    expect(await sideA().findByText("Unavailable track", { selector: "p" })).toBeInTheDocument();
+    expect(await (await findSideA()).findByText("Unavailable track", { selector: "p" })).toBeInTheDocument();
     expect(sideA().getByText("dz_7")).toBeInTheDocument();
     expect(sideA().getAllByText("Unavailable")).toHaveLength(2);
   });
@@ -263,7 +265,7 @@ describe("App: loading tapes", () => {
     const user = userEvent.setup();
     render(<App />);
     await user.click(await screen.findByRole("button", { name: /^load/i }));
-    await sideA().findByText("Unavailable track", { selector: "p" });
+    await (await findSideA()).findByText("Unavailable track", { selector: "p" });
 
     await user.click(screen.getByRole("button", { name: "Save tape" }));
     await screen.findByText("Tape saved on this device.");
@@ -310,9 +312,9 @@ describe("App: loading tapes", () => {
 
     const buttons = await screen.findAllByRole("button", { name: /^load/i });
     await user.click(buttons[1]); // older tape (dz_1)
-    await sideA().findByText("Song 1", { selector: "p" });
+    await (await findSideA()).findByText("Song 1", { selector: "p" });
     await user.click(buttons[0]); // newer tape (dz_2)
-    await sideA().findByText("Song 2", { selector: "p" });
+    await (await findSideA()).findByText("Song 2", { selector: "p" });
     finishFirst([track("1")]);
 
     await waitFor(() => expect(sideA().queryByText("Unavailable")).not.toBeInTheDocument());

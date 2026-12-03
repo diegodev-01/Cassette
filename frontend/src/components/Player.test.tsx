@@ -2,6 +2,7 @@ import { act, fireEvent, render, screen } from "@testing-library/react";
 import { StrictMode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { UNAVAILABLE_PLAYBACK } from "../domain/trackMeta";
+import { HISS_STORAGE_KEY, localStorageHiss } from "../player/hissPreference";
 import { SCRUB_INTERVAL_MS, SCRUB_STEP_SEC } from "../player/engine";
 import { flush, makeHarness, type PlayerHarness } from "../test/fakeAudio";
 import { makeTrack } from "../test/fixtures";
@@ -384,6 +385,73 @@ describe("Player", () => {
       );
       await load();
       expect(screen.getByRole("button", { name: "Play" })).toHaveAttribute("aria-pressed", "true");
+    });
+  });
+
+  describe("analog hiss toggle", () => {
+    afterEach(() => window.localStorage.clear());
+
+    const toggle = () => screen.getByRole("checkbox", { name: "Analog hiss" });
+
+    it("is off by default", () => {
+      renderPlayer([track(1)]);
+      expect(toggle()).not.toBeChecked();
+    });
+
+    it("saves the choice when toggled", () => {
+      renderPlayer([track(1)]);
+      fireEvent.click(toggle());
+      expect(toggle()).toBeChecked();
+      expect(h.hiss.saved).toEqual([true]);
+      fireEvent.click(toggle());
+      expect(h.hiss.saved).toEqual([true, false]);
+    });
+
+    it("keeps the choice in localStorage across visits", () => {
+      h = makeHarness([track(1)]);
+      const deps = { ...h.deps, hiss: localStorageHiss() };
+      const first = render(<Player tracks={[track(1)]} deps={deps} />);
+      fireEvent.click(toggle());
+      expect(window.localStorage.getItem(HISS_STORAGE_KEY)).toBe("1");
+      first.unmount();
+
+      render(<Player tracks={[track(1)]} deps={{ ...h.deps, hiss: localStorageHiss() }} />);
+      expect(toggle()).toBeChecked();
+    });
+
+    it("starts the hiss only while playing", async () => {
+      renderPlayer([track(1)]);
+      fireEvent.click(toggle());
+      expect(h.contexts).toHaveLength(0);
+      await load();
+      expect(h.ctx.nodesOf("buffer-source").filter((node) => node.loop && node.started > 0)).toHaveLength(1);
+    });
+  });
+
+  describe("decorative meter and page lifecycle", () => {
+    it("shows the decorative meter", () => {
+      renderPlayer([track(1)]);
+      expect(screen.getByText("Decorative meter")).toBeInTheDocument();
+    });
+
+    it("puts the AudioContext to sleep when the page is hidden, and wakes it when a playing page returns", async () => {
+      renderPlayer([track(1)]);
+      await load();
+
+      act(() => void window.dispatchEvent(new Event("pagehide")));
+      expect(h.ctx.suspendCalls).toBe(1);
+
+      act(() => void window.dispatchEvent(new Event("pageshow")));
+      expect(h.ctx.state).toBe("running");
+    });
+
+    it("does not wake the context for a page that returns while paused", async () => {
+      renderPlayer([track(1)]);
+      await load();
+      fireEvent.click(button("Pause"));
+      act(() => void window.dispatchEvent(new Event("pagehide")));
+      act(() => void window.dispatchEvent(new Event("pageshow")));
+      expect(h.ctx.state).toBe("suspended");
     });
   });
 });

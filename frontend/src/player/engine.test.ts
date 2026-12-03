@@ -269,7 +269,8 @@ describe("PlayerEngine: CORS and the fallback", () => {
 
     expect(h.ctx.sources).toHaveLength(1);
     expect(h.ctx.sources[0].element).toBe(h.cors);
-    expect(h.ctx.sources[0].node.connections).toEqual([h.ctx.destination]);
+    const [, musicGain] = h.ctx.nodesOf("gain");
+    expect(h.ctx.sources[0].node.connections).toEqual([musicGain]);
     expect(engine.getState()).toMatchObject({ status: "playing", effectsMode: "cors" });
   });
 

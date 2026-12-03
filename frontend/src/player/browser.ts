@@ -1,4 +1,5 @@
 import { resolveTracks } from "../api/resolve";
+import { localStorageHiss } from "./hissPreference";
 import type { AudioContextLike, AudioLike, PlayerDeps } from "./types";
 
 function createAudioContext(): AudioContextLike {
@@ -15,5 +16,6 @@ export function browserPlayerDeps(): PlayerDeps {
     createAudio: (): AudioLike => new Audio(),
     createAudioContext,
     resolveTracks: (ids) => resolveTracks(ids),
+    hiss: localStorageHiss(),
   };
 }

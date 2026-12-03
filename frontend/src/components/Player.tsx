@@ -5,6 +5,7 @@ import type { PlayerDeps, ScrubDirection } from "../player/types";
 import { usePlayer } from "../player/usePlayer";
 import { useOnlineStatus } from "../player/useOnlineStatus";
 import type { Track } from "../types/track";
+import { TapeEq } from "./TapeEq";
 
 export const OFFLINE_MESSAGE = "Playback needs a connection — your tapes and labels are still here.";
 export const PREVIEW_LABEL = "30s preview";
@@ -205,6 +206,17 @@ export function Player({ tracks, deps }: PlayerProps) {
       <p id="scrub-hint" className="sr-only">
         Press and hold to scrub through the track.
       </p>
+
+      <TapeEq engine={engine} running={state.status === "playing"} />
+
+      <label className="flex w-fit cursor-pointer items-center gap-2 font-mono text-sm text-stone-300">
+        <input
+          type="checkbox"
+          checked={state.hiss}
+          onChange={(event) => engine.setHiss(event.target.checked)}
+        />
+        Analog hiss
+      </label>
 
       <div role="status" aria-label="Connection" className="font-mono text-sm text-stone-400">
         {!online && <p id="player-offline">{OFFLINE_MESSAGE}</p>}

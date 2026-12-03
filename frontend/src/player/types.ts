@@ -17,6 +17,8 @@ export interface AudioLike {
   src: string;
   crossOrigin: string | null;
   preload: string;
+  /** 0 to 1. Used to duck music that does not go through Web Audio. */
+  volume: number;
   currentTime: number;
   readonly duration: number;
   readonly paused: boolean;
@@ -34,13 +36,69 @@ export interface AudioNodeLike {
   disconnect(): void;
 }
 
-/** The part of `AudioContext` the engine uses. */
+export interface AudioParamLike {
+  value: number;
+  setTargetAtTime(target: number, startTime: number, timeConstant: number): unknown;
+}
+
+export interface GainNodeLike extends AudioNodeLike {
+  readonly gain: AudioParamLike;
+}
+
+export interface AnalyserNodeLike extends AudioNodeLike {
+  fftSize: number;
+  readonly frequencyBinCount: number;
+  getByteFrequencyData(array: Uint8Array): void;
+}
+
+export interface BiquadFilterNodeLike extends AudioNodeLike {
+  type: string;
+  readonly frequency: AudioParamLike;
+  readonly Q: AudioParamLike;
+}
+
+export interface AudioBufferLike {
+  getChannelData(channel: number): Float32Array;
+}
+
+export interface BufferSourceNodeLike extends AudioNodeLike {
+  buffer: AudioBufferLike | null;
+  loop: boolean;
+  onended: ((event: Event) => void) | null;
+  start(when?: number): void;
+  stop(when?: number): void;
+}
+
+export interface OscillatorNodeLike extends AudioNodeLike {
+  type: string;
+  readonly frequency: AudioParamLike;
+  onended: ((event: Event) => void) | null;
+  start(when?: number): void;
+  stop(when?: number): void;
+}
+
+/** The part of `AudioContext` the engine and the effects use. */
 export interface AudioContextLike {
   readonly state: string;
+  readonly currentTime: number;
+  readonly sampleRate: number;
   readonly destination: AudioNodeLike;
   resume(): Promise<void>;
+  suspend(): Promise<void>;
   close(): Promise<void>;
   createMediaElementSource(element: AudioLike): AudioNodeLike;
+  createGain(): GainNodeLike;
+  createAnalyser(): AnalyserNodeLike;
+  createBiquadFilter(): BiquadFilterNodeLike;
+  createBuffer(channels: number, length: number, sampleRate: number): AudioBufferLike;
+  createBufferSource(): BufferSourceNodeLike;
+  createOscillator(): OscillatorNodeLike;
+}
+
+/** Where the "analog hiss" preference is kept. It holds one boolean, no user data. */
+export interface HissStorage {
+  load(): boolean;
+  save(enabled: boolean): void;
 }
 
 export interface PlayerDeps {
@@ -49,6 +107,8 @@ export interface PlayerDeps {
   createAudioContext: () => AudioContextLike;
   /** `POST /tracks/resolve` for the given IDs. */
   resolveTracks: (ids: string[]) => Promise<Track[]>;
+  /** The saved hiss preference. Without it the preference is off and is not saved. */
+  hiss?: HissStorage;
 }
 
 export type PlayerStatus = "idle" | "loading" | "playing" | "paused";
@@ -86,6 +146,8 @@ export interface PlayerState {
   /** `null` until a track has loaded. */
   effectsMode: EffectsMode | null;
   scrubbing: ScrubDirection | null;
+  /** The user wants analog hiss while playing. Off by default. */
+  hiss: boolean;
   /** A playable track exists before or after the current one. */
   canPrevious: boolean;
   canNext: boolean;

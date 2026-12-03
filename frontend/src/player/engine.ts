@@ -1,5 +1,6 @@
 import { isPlayable } from "../domain/trackMeta";
 import type { Track } from "../types/track";
+import { DUCK_LEVEL, TapeEffects, type ClickKind } from "./effects";
 import { isPreviewTrack, playableLength } from "./length";
 import type {
   AudioContextLike,
@@ -19,6 +20,9 @@ export const SCRUB_STEP_SEC = 2;
 export const SCRUB_INTERVAL_MS = 100;
 
 const MAX_NOTICES = 5;
+
+/** A paused or stopped player lets its AudioContext sleep after this long. */
+export const PAUSE_SUSPEND_MS = 30_000;
 
 /** Where the track being loaded stands. */
 type Stage = "none" | "cors-loading" | "plain-loading" | "ready";
@@ -81,7 +85,10 @@ export class PlayerEngine {
   private plain: AudioLike | null = null;
   private ctx: AudioContextLike | null = null;
   private ctxFailed = false;
+  private fx: TapeEffects | null = null;
   private source: AudioNodeLike | null = null;
+  private hissPref: boolean;
+  private suspendTimer: ReturnType<typeof setTimeout> | null = null;
   private readonly removers: (() => void)[] = [];
 
   private active: AudioLike | null = null;
@@ -98,6 +105,7 @@ export class PlayerEngine {
 
   constructor(deps: PlayerDeps) {
     this.deps = deps;
+    this.hissPref = deps.hiss?.load() ?? false;
     this.snapshot = this.buildState();
   }
 
@@ -150,6 +158,7 @@ export class PlayerEngine {
     if (this.queue.length === 0) return;
     if (this.status === "playing" || this.status === "loading") return;
 
+    this.fx?.click("play");
     this.wantPlay = true;
     if (this.status === "paused") {
       if (this.active) {
@@ -170,6 +179,7 @@ export class PlayerEngine {
     if (this.status !== "playing" && this.status !== "loading") return;
     this.wantPlay = false;
     this.stopScrub();
+    this.fx?.click("stop");
     if (this.active) {
       this.active.pause();
     } else {
@@ -194,6 +204,9 @@ export class PlayerEngine {
     if (this.stage !== "ready" || !this.active) return;
     this.stopScrub();
     this.scrubbing = direction;
+    this.fx?.click("scrub-start");
+    this.fx?.startWhine(direction);
+    this.applyDuck(true);
     this.scrubStep();
     this.scrubTimer = setInterval(() => this.scrubStep(), SCRUB_INTERVAL_MS);
     this.publish();
@@ -204,7 +217,51 @@ export class PlayerEngine {
     this.scrubTimer = null;
     if (this.scrubbing === null) return;
     this.scrubbing = null;
+    this.fx?.stopWhine();
+    this.fx?.click("scrub-end");
+    this.applyDuck(false);
     this.publish();
+  }
+
+  /** Plays a mechanical click, for example when the tape is flipped. */
+  playClick(kind: ClickKind): void {
+    this.fx?.click(kind);
+  }
+
+  /** Turns the analog hiss on or off and remembers the choice. */
+  setHiss(enabled: boolean): void {
+    if (enabled === this.hissPref) return;
+    this.hissPref = enabled;
+    this.deps.hiss?.save(enabled);
+    this.publish();
+  }
+
+  /**
+   * Fills `target` with frequency data for the visual EQ. In CORS mode it comes from the music.
+   * Otherwise it comes from the hiss while the hiss is on. `false` means there is no signal to
+   * read, and the caller animates from a clock.
+   */
+  getSpectrum(target: Uint8Array): boolean {
+    if (!this.fx) return false;
+    if (this.effectsMode === "cors") {
+      this.fx.readMusic(target);
+      return true;
+    }
+    return this.fx.readHiss(target);
+  }
+
+  /** Lets the AudioContext sleep (the page is being left, or the player has been idle). */
+  suspendContext(): void {
+    if (this.ctx && this.ctx.state === "running") {
+      void Promise.resolve(this.ctx.suspend()).catch(() => undefined);
+    }
+  }
+
+  /** Wakes the AudioContext, for a page that comes back while a track is playing. */
+  resumeContext(): void {
+    if (this.ctx && this.ctx.state !== "running" && this.ctx.state !== "closed") {
+      void Promise.resolve(this.ctx.resume()).catch(() => undefined);
+    }
   }
 
   /** Releases timers, elements and the AudioContext. The engine can be used again afterwards. */
@@ -215,6 +272,10 @@ export class PlayerEngine {
     this.cors = null;
     this.plain = null;
     this.source = null;
+    this.fx?.dispose();
+    this.fx = null;
+    if (this.suspendTimer !== null) clearTimeout(this.suspendTimer);
+    this.suspendTimer = null;
     const ctx = this.ctx;
     this.ctx = null;
     this.ctxFailed = false;
@@ -230,6 +291,13 @@ export class PlayerEngine {
         this.ctx = this.deps.createAudioContext();
       } catch {
         this.ctxFailed = true;
+      }
+      if (this.ctx) {
+        try {
+          this.fx = new TapeEffects(this.ctx);
+        } catch {
+          this.fx = null;
+        }
       }
     }
     if (this.ctx && this.ctx.state !== "running") {
@@ -255,6 +323,7 @@ export class PlayerEngine {
   private detach(element: AudioLike): void {
     try {
       element.pause();
+      element.volume = 1;
       element.removeAttribute("src");
       element.load();
     } catch {
@@ -409,8 +478,10 @@ export class PlayerEngine {
     if (!this.ctx) return false;
     try {
       if (!this.source) {
-        this.source = this.ctx.createMediaElementSource(element);
-        this.source.connect(this.ctx.destination);
+        const source = this.ctx.createMediaElementSource(element);
+        if (this.fx) this.fx.connectMusic(source);
+        else source.connect(this.ctx.destination);
+        this.source = source;
       }
       return true;
     } catch {
@@ -515,6 +586,7 @@ export class PlayerEngine {
   }
 
   private finishSide(): void {
+    this.fx?.click("stop");
     this.stopPlayback();
     this.trackIndex = 0;
     this.current = null;
@@ -592,13 +664,37 @@ export class PlayerEngine {
       sideLength,
       effectsMode: this.effectsMode,
       scrubbing: this.scrubbing,
+      hiss: this.hissPref,
       notices: this.notices,
       canPrevious: this.findPlayable(this.trackIndex - 1, -1) !== null,
       canNext: this.findPlayable(this.trackIndex + 1, 1) !== null,
     };
   }
 
+  private applyDuck(on: boolean): void {
+    this.fx?.duck(on);
+    // Music that plays straight from the element is not in the graph, so lower its volume.
+    if (this.effectsMode === "synthetic" && this.active) this.active.volume = on ? DUCK_LEVEL : 1;
+  }
+
+  /** Brings the hiss and the AudioContext in line with the player state. */
+  private syncEffects(): void {
+    this.fx?.setHiss(this.hissPref && this.status === "playing");
+
+    const resting = this.status === "paused" || this.status === "idle";
+    if (resting && this.suspendTimer === null && this.ctx) {
+      this.suspendTimer = setTimeout(() => {
+        this.suspendTimer = null;
+        this.suspendContext();
+      }, PAUSE_SUSPEND_MS);
+    } else if (!resting && this.suspendTimer !== null) {
+      clearTimeout(this.suspendTimer);
+      this.suspendTimer = null;
+    }
+  }
+
   private publish(): void {
+    this.syncEffects();
     this.snapshot = this.buildState();
     for (const listener of [...this.listeners]) listener();
   }

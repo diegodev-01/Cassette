@@ -23,5 +23,19 @@ export function usePlayer(queue: readonly Track[], deps?: PlayerDeps): UsePlayer
 
   useEffect(() => () => engine.dispose(), [engine]);
 
+  // Leaving the page puts the AudioContext to sleep. A page restored while playing wakes it.
+  useEffect(() => {
+    const onHide = () => engine.suspendContext();
+    const onShow = () => {
+      if (engine.getState().status === "playing") engine.resumeContext();
+    };
+    window.addEventListener("pagehide", onHide);
+    window.addEventListener("pageshow", onShow);
+    return () => {
+      window.removeEventListener("pagehide", onHide);
+      window.removeEventListener("pageshow", onShow);
+    };
+  }, [engine]);
+
   return { engine, state };
 }
