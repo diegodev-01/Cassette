@@ -7,9 +7,11 @@ import { LabelEditor } from "./components/LabelEditor";
 import { ShellSelector } from "./components/ShellSelector";
 import { SideAList } from "./components/SideAList";
 import { TapePreview } from "./components/TapePreview";
+import { TapeLibrary } from "./components/TapeLibrary";
 import { TrackSearch, type AddAvailability } from "./components/TrackSearch";
 import { DEFAULT_TAPE_DESIGN } from "./domain/design";
 import { canAddTrack, remainingSeconds } from "./domain/tape";
+import { useTapeLibrary } from "./hooks/useTapeLibrary";
 import { addRejectionMessage } from "./lib/tapeMessages";
 import { designReducer } from "./state/designReducer";
 import { initialTapeState, tapeReducer } from "./state/tapeReducer";
@@ -18,6 +20,13 @@ import type { Track } from "./types/track";
 export default function App() {
   const [state, dispatch] = useReducer(tapeReducer, initialTapeState);
   const [design, designDispatch] = useReducer(designReducer, DEFAULT_TAPE_DESIGN);
+
+  const library = useTapeLibrary({
+    tape: state,
+    design,
+    dispatch,
+    designDispatch,
+  });
 
   const getAddAvailability = (track: Track): AddAvailability => {
     const check = canAddTrack(state.format, state.sideA, track);
@@ -97,6 +106,12 @@ export default function App() {
           onChange={(text) => designDispatch({ type: "setDedication", text })}
         />
       </section>
+
+      <TapeLibrary
+        library={library}
+        currentTapeId={state.tapeId}
+        canSave={state.sideA.length > 0}
+      />
     </main>
   );
 }

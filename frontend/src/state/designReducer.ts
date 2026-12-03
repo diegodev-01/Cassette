@@ -6,6 +6,7 @@ import {
   capText,
   isOneOf,
   labelTextLimit,
+  parseTapeDesign,
   type InkColor,
   type LabelId,
   type LabelTypography,
@@ -14,6 +15,8 @@ import {
 } from "../domain/design";
 
 export type DesignAction =
+  /** Replaces the whole design (loading a saved tape). Ignored unless it parses. */
+  | { type: "load"; design: TapeDesign }
   | { type: "setShell"; shell: ShellStyle }
   | { type: "setLabelTypography"; label: LabelId; typography: LabelTypography }
   | { type: "setLabelInk"; label: LabelId; ink: InkColor }
@@ -29,6 +32,9 @@ const LABELS: readonly LabelId[] = ["j_card", "center_sticker"];
  */
 export function designReducer(state: TapeDesign, action: DesignAction): TapeDesign {
   switch (action.type) {
+    case "load": {
+      return parseTapeDesign(action.design) ?? state;
+    }
     case "setShell": {
       if (!isOneOf(SHELL_STYLES, action.shell) || action.shell === state.shell) return state;
       return { ...state, shell: action.shell };

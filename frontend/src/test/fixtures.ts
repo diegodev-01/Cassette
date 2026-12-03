@@ -1,4 +1,5 @@
 import { DEFAULT_TAPE_DESIGN, type TapeDesign } from "../domain/design";
+import { MIXTAPE_SCHEMA_VERSION, type Mixtape } from "../domain/mixtape";
 import type { Track } from "../types/track";
 
 export function makeDesign(overrides: Partial<TapeDesign> = {}): TapeDesign {
@@ -17,6 +18,22 @@ export function makeTrack(overrides: Partial<Track> = {}): Track {
     playback: { type: "preview", url: "https://cdnt-preview.dzcdn.net/p.mp3" },
     tags: [],
     audio_features: null,
+    ...overrides,
+  };
+}
+
+export const TAPE_UUID = "0b8f4c1e-6a52-4f6e-9d3b-2f1c7a9e5d10";
+
+export function makeMixtape(overrides: Partial<Mixtape> = {}): Mixtape {
+  return {
+    schema_version: MIXTAPE_SCHEMA_VERSION,
+    id: TAPE_UUID,
+    format: "C-60",
+    side_a: [{ track_id: "dz_1" }, { track_id: "dz_2" }],
+    side_b: [],
+    design: DEFAULT_TAPE_DESIGN,
+    created_at: "2024-01-15T12:00:00.000Z",
+    updated_at: "2024-01-15T12:00:00.000Z",
     ...overrides,
   };
 }

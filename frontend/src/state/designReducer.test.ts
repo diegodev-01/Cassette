@@ -4,6 +4,20 @@ import { makeDesign } from "../test/fixtures";
 import { designReducer, type DesignAction } from "./designReducer";
 
 describe("designReducer", () => {
+  describe("load", () => {
+    it("replaces the whole design", () => {
+      const saved = makeDesign({ shell: "neon", dedication: "For you" });
+      expect(designReducer(DEFAULT_TAPE_DESIGN, { type: "load", design: saved })).toEqual(saved);
+    });
+
+    it("ignores a design that does not parse", () => {
+      const bad = { ...DEFAULT_TAPE_DESIGN, shell: "x" } as unknown as TapeDesign;
+      expect(designReducer(DEFAULT_TAPE_DESIGN, { type: "load", design: bad })).toBe(
+        DEFAULT_TAPE_DESIGN,
+      );
+    });
+  });
+
   it("setShell changes the shell", () => {
     const next = designReducer(DEFAULT_TAPE_DESIGN, { type: "setShell", shell: "gold" });
     expect(next.shell).toBe("gold");

@@ -14,6 +14,7 @@ import {
   verticalListSortingStrategy,
 } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
+import { isPlayable } from "../domain/trackMeta";
 import { formatDuration } from "../lib/format";
 import type { Track } from "../types/track";
 import { AlbumArt } from "./TrackSearch";
@@ -103,6 +104,12 @@ function SortableTrackRow({ track, index, onRemove }: SortableTrackRowProps) {
           <span className="rounded bg-stone-700 px-1 py-0.5 text-amber-300">
             {track.source_badge}
           </span>
+          {!isPlayable(track) && (
+            <>
+              {" · "}
+              <span className="text-red-300">Unavailable</span>
+            </>
+          )}
         </p>
       </div>
       <button

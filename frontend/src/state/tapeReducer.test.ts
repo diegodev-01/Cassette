@@ -14,7 +14,7 @@ const ids = (state: TapeState) => state.sideA.map((t) => t.track_id);
 
 describe("tapeReducer", () => {
   it("starts empty on C-60", () => {
-    expect(initialTapeState).toEqual({ format: "C-60", sideA: [] });
+    expect(initialTapeState).toEqual({ tapeId: null, format: "C-60", sideA: [], sideB: [] });
   });
 
   describe("addTrack", () => {
@@ -61,12 +61,12 @@ describe("tapeReducer", () => {
     });
 
     it("blocks shrinking to C-60 when Side A exceeds 30 minutes", () => {
-      const state: TapeState = { format: "C-90", sideA: [track("1", 1800), track("2", 60)] };
+      const state: TapeState = { ...initialTapeState, format: "C-90", sideA: [track("1", 1800), track("2", 60)] };
       expect(tapeReducer(state, { type: "setFormat", format: "C-60" })).toBe(state);
     });
 
     it("allows shrinking when Side A still fits", () => {
-      const state: TapeState = { format: "C-90", sideA: [track("1", 1800)] };
+      const state: TapeState = { ...initialTapeState, format: "C-90", sideA: [track("1", 1800)] };
       expect(tapeReducer(state, { type: "setFormat", format: "C-60" }).format).toBe("C-60");
     });
 
@@ -157,6 +157,76 @@ describe("tapeReducer", () => {
       const next = tapeReducer(state, { type: "reorderTrack", from: 0, to: 2 });
       expect(next.format).toBe(state.format);
       expect(next.sideA).toHaveLength(3);
+    });
+  });
+
+  describe("saved tapes", () => {
+    const entry = (id: string) => ({ track: track(id), explainability_note: `note ${id}` });
+    const TAPE = "11111111-1111-4111-8111-111111111111";
+
+    it("loadTape replaces format, both sides and the tape id", () => {
+      const state = { ...withTracks(track("9")), format: "C-60" as const };
+      const next = tapeReducer(state, {
+        type: "loadTape",
+        tapeId: TAPE,
+        format: "C-90",
+        sideA: [track("1"), track("2")],
+        sideB: [entry("3")],
+      });
+      expect(next.tapeId).toBe(TAPE);
+      expect(next.format).toBe("C-90");
+      expect(ids(next)).toEqual(["dz_1", "dz_2"]);
+      expect(next.sideB.map((e) => e.explainability_note)).toEqual(["note 3"]);
+    });
+
+    it("markSaved sets the tape id, and is a no-op when it is already set", () => {
+      const saved = tapeReducer(initialTapeState, { type: "markSaved", tapeId: TAPE });
+      expect(saved.tapeId).toBe(TAPE);
+      expect(tapeReducer(saved, { type: "markSaved", tapeId: TAPE })).toBe(saved);
+    });
+
+    it("detachTape clears the id only for the open tape", () => {
+      const open = { ...initialTapeState, tapeId: TAPE };
+      expect(tapeReducer(open, { type: "detachTape", tapeId: TAPE }).tapeId).toBeNull();
+      expect(tapeReducer(open, { type: "detachTape", tapeId: "other" })).toBe(open);
+    });
+
+    describe("refreshTracks", () => {
+      const stale = makeTrack({
+        track_id: "dz_1",
+        title: "Old",
+        playback: { type: "external_only", url: null },
+      });
+      const fresh = makeTrack({ track_id: "dz_1", title: "New" });
+      const open = {
+        ...initialTapeState,
+        tapeId: TAPE,
+        sideA: [stale, track("2")],
+        sideB: [{ track: stale, explainability_note: "kept" }],
+      };
+
+      it("swaps in fresh tracks on both sides and keeps notes and order", () => {
+        const next = tapeReducer(open, { type: "refreshTracks", tapeId: TAPE, tracks: [fresh] });
+        expect(next.sideA[0]).toBe(fresh);
+        expect(ids(next)).toEqual(["dz_1", "dz_2"]);
+        expect(next.sideB[0]).toEqual({ track: fresh, explainability_note: "kept" });
+      });
+
+      it("never adds a track that is no longer on the tape", () => {
+        const next = tapeReducer(open, {
+          type: "refreshTracks",
+          tapeId: TAPE,
+          tracks: [track("77")],
+        });
+        expect(ids(next)).toEqual(["dz_1", "dz_2"]);
+      });
+
+      it("ignores a refresh for a tape that is not open any more", () => {
+        expect(tapeReducer(open, { type: "refreshTracks", tapeId: "other", tracks: [fresh] })).toBe(open);
+        expect(
+          tapeReducer(initialTapeState, { type: "refreshTracks", tapeId: TAPE, tracks: [fresh] }),
+        ).toBe(initialTapeState);
+      });
     });
   });
 });

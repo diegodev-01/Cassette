@@ -1,0 +1,112 @@
+import { describe, expect, it } from "vitest";
+import { DEFAULT_TAPE_DESIGN } from "./design";
+import { parseMixtape } from "./mixtape";
+import { makeMixtape } from "../test/fixtures";
+
+const ids = (count: number, prefix = "dz") =>
+  Array.from({ length: count }, (_, i) => ({ track_id: `${prefix}_${i + 1}` }));
+
+describe("parseMixtape", () => {
+  it("round-trips a valid mixtape through JSON", () => {
+    const tape = makeMixtape({
+      format: "C-90",
+      side_b: [{ track_id: "it_9", explainability_note: "Similar mood." }],
+    });
+    expect(parseMixtape(JSON.parse(JSON.stringify(tape)))).toEqual(tape);
+  });
+
+  it("accepts a tape without Side B and treats a missing side_b as none", () => {
+    expect(parseMixtape(makeMixtape())?.side_b).toEqual([]);
+    const { side_b: _omitted, ...raw } = makeMixtape();
+    expect(parseMixtape(raw)?.side_b).toEqual([]);
+  });
+
+  it.each([
+    ["undefined", undefined],
+    ["null", null],
+    ["a string", "tape"],
+    ["an array", []],
+    ["a number", 7],
+  ])("returns null for %s", (_name, value) => expect(parseMixtape(value)).toBeNull());
+
+  it("rejects an unknown schema_version", () => {
+    expect(parseMixtape({ ...makeMixtape(), schema_version: 2 })).toBeNull();
+    expect(parseMixtape({ ...makeMixtape(), schema_version: undefined })).toBeNull();
+  });
+
+  it("rejects a bad id, format or date", () => {
+    expect(parseMixtape({ ...makeMixtape(), id: "not-a-uuid" })).toBeNull();
+    expect(parseMixtape({ ...makeMixtape(), id: 5 })).toBeNull();
+    expect(parseMixtape({ ...makeMixtape(), format: "C-120" })).toBeNull();
+    expect(parseMixtape({ ...makeMixtape(), created_at: "yesterday" })).toBeNull();
+    expect(parseMixtape({ ...makeMixtape(), updated_at: 1700000000 })).toBeNull();
+  });
+
+  it("rejects an invalid track_id on either side", () => {
+    expect(parseMixtape({ ...makeMixtape(), side_a: [{ track_id: "nope" }] })).toBeNull();
+    expect(
+      parseMixtape({ ...makeMixtape(), side_b: [{ track_id: "xx_1", explainability_note: "n" }] }),
+    ).toBeNull();
+  });
+
+  it("rejects a Side B entry without a string note", () => {
+    expect(parseMixtape({ ...makeMixtape(), side_b: [{ track_id: "dz_1" }] })).toBeNull();
+    expect(
+      parseMixtape({ ...makeMixtape(), side_b: [{ track_id: "dz_1", explainability_note: 3 }] }),
+    ).toBeNull();
+  });
+
+  it("allows exactly 100 tracks per side and rejects 101", () => {
+    expect(parseMixtape(makeMixtape({ side_a: ids(100) }))?.side_a).toHaveLength(100);
+    expect(parseMixtape(makeMixtape({ side_a: ids(101) }))).toBeNull();
+    const sideB = ids(101, "it").map((e) => ({ ...e, explainability_note: "n" }));
+    expect(parseMixtape(makeMixtape({ side_b: sideB }))).toBeNull();
+  });
+
+  it("rejects an invalid design", () => {
+    expect(parseMixtape({ ...makeMixtape(), design: { ...DEFAULT_TAPE_DESIGN, shell: "x" } })).toBeNull();
+    expect(parseMixtape({ ...makeMixtape(), design: undefined })).toBeNull();
+  });
+
+  it("sanitizes the design text and the notes", () => {
+    const parsed = parseMixtape({
+      ...makeMixtape(),
+      design: { ...DEFAULT_TAPE_DESIGN, j_card: { ...DEFAULT_TAPE_DESIGN.j_card, title: "  Hi\u202E  there " } },
+      side_b: [{ track_id: "dz_5", explainability_note: " a\u0000b\n c " }],
+    });
+    expect(parsed?.design.j_card.title).toBe("Hi there");
+    expect(parsed?.side_b[0].explainability_note).toBe("ab c");
+  });
+
+  it("strips playback keys at every level", () => {
+    const parsed = parseMixtape({
+      ...makeMixtape(),
+      playback: { type: "preview", url: "https://x/a.mp3" },
+      side_a: [{ track_id: "dz_1", playback: { type: "preview", url: "https://x/a.mp3" } }],
+      side_b: [
+        { track_id: "dz_2", explainability_note: "n", playback: { type: "stream", url: "https://x/b" } },
+      ],
+    });
+    expect(parsed).not.toBeNull();
+    expect(JSON.stringify(parsed)).not.toContain("playback");
+    expect(JSON.stringify(parsed)).not.toContain("https://x");
+  });
+
+  it("keeps the first of a repeated track_id on a side", () => {
+    const parsed = parseMixtape(
+      makeMixtape({ side_a: [{ track_id: "dz_1" }, { track_id: "dz_2" }, { track_id: "dz_1" }] }),
+    );
+    expect(parsed?.side_a.map((e) => e.track_id)).toEqual(["dz_1", "dz_2"]);
+  });
+
+  it("never throws on hostile input", () => {
+    const hostile = {
+      get schema_version(): number {
+        throw new Error("boom");
+      },
+    };
+    expect(parseMixtape(hostile)).toBeNull();
+    expect(parseMixtape({ ...makeMixtape(), side_a: [null] })).toBeNull();
+    expect(parseMixtape({ ...makeMixtape(), side_a: "dz_1" })).toBeNull();
+  });
+});

@@ -1,18 +1,31 @@
 import { canAddTrack, canChangeFormat, type TapeFormat } from "../domain/tape";
+import type { SideBEntry } from "../types/sideB";
 import type { Track } from "../types/track";
 
 export interface TapeState {
+  /** Id of the saved tape being edited, or `null` for a tape that was never saved. */
+  tapeId: string | null;
   format: TapeFormat;
   sideA: Track[];
+  /** An empty list means the tape has no Side B. */
+  sideB: SideBEntry[];
 }
 
 export type TapeAction =
   | { type: "setFormat"; format: TapeFormat }
   | { type: "addTrack"; track: Track }
   | { type: "removeTrack"; trackId: string }
-  | { type: "reorderTrack"; from: number; to: number };
+  | { type: "reorderTrack"; from: number; to: number }
+  /** Replaces the whole tape with a saved one. */
+  | { type: "loadTape"; tapeId: string; format: TapeFormat; sideA: Track[]; sideB: SideBEntry[] }
+  /** The tape was written to storage under this id. */
+  | { type: "markSaved"; tapeId: string }
+  /** The edited tape is no longer in storage (it was deleted). */
+  | { type: "detachTape"; tapeId: string }
+  /** Swaps in freshly resolved tracks (new `playback`). Ignored if another tape is open now. */
+  | { type: "refreshTracks"; tapeId: string; tracks: Track[] };
 
-export const initialTapeState: TapeState = { format: "C-60", sideA: [] };
+export const initialTapeState: TapeState = { tapeId: null, format: "C-60", sideA: [], sideB: [] };
 
 function isIndex(value: number, length: number): boolean {
   return Number.isInteger(value) && value >= 0 && value < length;
@@ -38,6 +51,30 @@ export function tapeReducer(state: TapeState, action: TapeAction): TapeState {
       return {
         ...state,
         sideA: state.sideA.filter((track) => track.track_id !== action.trackId),
+      };
+    }
+    case "loadTape": {
+      return {
+        tapeId: action.tapeId,
+        format: action.format,
+        sideA: action.sideA,
+        sideB: action.sideB,
+      };
+    }
+    case "markSaved": {
+      return state.tapeId === action.tapeId ? state : { ...state, tapeId: action.tapeId };
+    }
+    case "detachTape": {
+      return state.tapeId === action.tapeId ? { ...state, tapeId: null } : state;
+    }
+    case "refreshTracks": {
+      if (state.tapeId !== action.tapeId) return state;
+      const fresh = new Map(action.tracks.map((track) => [track.track_id, track]));
+      const swap = (track: Track) => fresh.get(track.track_id) ?? track;
+      return {
+        ...state,
+        sideA: state.sideA.map(swap),
+        sideB: state.sideB.map((entry) => ({ ...entry, track: swap(entry.track) })),
       };
     }
     case "reorderTrack": {
