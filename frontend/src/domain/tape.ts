@@ -43,7 +43,15 @@ export function canAddTrack(
   return { ok: true };
 }
 
-/** A format change is allowed only if the current side still fits in the new capacity. */
-export function canChangeFormat(newFormat: TapeFormat, tracks: readonly Track[]): boolean {
-  return usedSeconds(tracks) <= sideCapacitySeconds(newFormat);
+/**
+ * A format change is allowed only if each side still fits in the new capacity. Side B is
+ * optional, so it defaults to empty.
+ */
+export function canChangeFormat(
+  newFormat: TapeFormat,
+  sideA: readonly Track[],
+  sideB: readonly Track[] = [],
+): boolean {
+  const capacity = sideCapacitySeconds(newFormat);
+  return usedSeconds(sideA) <= capacity && usedSeconds(sideB) <= capacity;
 }

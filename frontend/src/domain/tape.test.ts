@@ -90,4 +90,16 @@ describe("canChangeFormat", () => {
   it("blocks shrinking when the side exceeds the new capacity", () => {
     expect(canChangeFormat("C-60", [track("1", 1800), track("2", 1)])).toBe(false);
   });
+
+  it("blocks shrinking when only Side B exceeds the new capacity", () => {
+    expect(canChangeFormat("C-60", [track("1", 600)], [track("2", 1801)])).toBe(false);
+  });
+
+  it("allows shrinking when both sides still fit", () => {
+    expect(canChangeFormat("C-60", [track("1", 1800)], [track("2", 1800)])).toBe(true);
+  });
+
+  it("treats Side B as optional", () => {
+    expect(canChangeFormat("C-60", [track("1", 600)], [])).toBe(true);
+  });
 });

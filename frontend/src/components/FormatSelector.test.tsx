@@ -10,10 +10,12 @@ import { FormatSelector } from "./FormatSelector";
 function Harness({
   initial = "C-60",
   sideA = [],
+  sideB = [],
   onChange = () => {},
 }: {
   initial?: TapeFormat;
   sideA?: Track[];
+  sideB?: Track[];
   onChange?: (format: TapeFormat) => void;
 }) {
   const [format, setFormat] = useState<TapeFormat>(initial);
@@ -23,6 +25,7 @@ function Harness({
       <FormatSelector
         format={format}
         sideA={sideA}
+        sideB={sideB}
         onChange={(next) => {
           onChange(next);
           setFormat(next);
@@ -111,5 +114,20 @@ describe("FormatSelector keyboard", () => {
   it("describes the disabled radio with the reason", () => {
     render(<Harness initial="C-90" sideA={longSideA} />);
     expect(radio(/c-60/i)).toHaveAccessibleDescription("Side A is 31:40, over the 30:00 limit");
+  });
+});
+
+describe("FormatSelector with Side B", () => {
+  it("blocks a format that Side B does not fit, and says it is Side B", () => {
+    render(<Harness initial="C-90" sideA={[makeTrack({ track_id: "dz_1", duration_sec: 600 })]} sideB={longSideA} />);
+    const c60 = radio(/c-60/i);
+    expect(c60).toBeDisabled();
+    expect(c60).toHaveAccessibleDescription("Side B is 31:40, over the 30:00 limit");
+    expect(radio(/c-90/i)).toBeEnabled();
+  });
+
+  it("does not block a format when both sides fit", () => {
+    render(<Harness initial="C-90" sideA={[makeTrack({ duration_sec: 600 })]} sideB={[makeTrack({ track_id: "dz_2", duration_sec: 600 })]} />);
+    expect(radio(/c-60/i)).toBeEnabled();
   });
 });

@@ -70,6 +70,26 @@ describe("tapeReducer", () => {
       expect(tapeReducer(state, { type: "setFormat", format: "C-60" }).format).toBe("C-60");
     });
 
+    it("blocks shrinking to C-60 when Side B exceeds 30 minutes", () => {
+      const state: TapeState = {
+        ...initialTapeState,
+        format: "C-90",
+        sideA: [track("1", 600)],
+        sideB: [{ track: track("2", 1801), explainability_note: "n" }],
+      };
+      expect(tapeReducer(state, { type: "setFormat", format: "C-60" })).toBe(state);
+    });
+
+    it("allows shrinking when both sides fit", () => {
+      const state: TapeState = {
+        ...initialTapeState,
+        format: "C-90",
+        sideA: [track("1", 1800)],
+        sideB: [{ track: track("2", 1800), explainability_note: "n" }],
+      };
+      expect(tapeReducer(state, { type: "setFormat", format: "C-60" }).format).toBe("C-60");
+    });
+
     it("returns the same state when the format is unchanged", () => {
       expect(tapeReducer(initialTapeState, { type: "setFormat", format: "C-60" })).toBe(
         initialTapeState,
@@ -157,6 +177,24 @@ describe("tapeReducer", () => {
       const next = tapeReducer(state, { type: "reorderTrack", from: 0, to: 2 });
       expect(next.format).toBe(state.format);
       expect(next.sideA).toHaveLength(3);
+    });
+  });
+
+  describe("Side B", () => {
+    const entry = (id: string) => ({ track: track(id), explainability_note: `note ${id}` });
+
+    it("setSideB replaces Side B and keeps Side A", () => {
+      const state = { ...withTracks(track("1")), sideB: [entry("8")] };
+      const next = tapeReducer(state, { type: "setSideB", entries: [entry("2"), entry("3")] });
+      expect(next.sideB.map((e) => e.track.track_id)).toEqual(["dz_2", "dz_3"]);
+      expect(next.sideA).toBe(state.sideA);
+    });
+
+    it("clearSideB removes Side B, and is a no-op when there is none", () => {
+      const state = { ...initialTapeState, sideB: [entry("2")] };
+      expect(tapeReducer(state, { type: "clearSideB" }).sideB).toEqual([]);
+      expect(tapeReducer(initialTapeState, { type: "clearSideB" })).toBe(initialTapeState);
+      expect(tapeReducer(initialTapeState, { type: "setSideB", entries: [] })).toBe(initialTapeState);
     });
   });
 

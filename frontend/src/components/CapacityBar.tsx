@@ -9,11 +9,14 @@ import type { Track } from "../types/track";
 
 interface CapacityBarProps {
   format: TapeFormat;
-  sideA: readonly Track[];
+  /** The tracks of the side the bar measures. */
+  tracks: readonly Track[];
+  /** Name of the side, for the accessible label. */
+  label?: string;
 }
 
-export function CapacityBar({ format, sideA }: CapacityBarProps) {
-  const used = usedSeconds(sideA);
+export function CapacityBar({ format, tracks, label = "Side A" }: CapacityBarProps) {
+  const used = usedSeconds(tracks);
   const total = sideCapacitySeconds(format);
   const percent = Math.min(100, Math.floor((used / total) * 100));
 
@@ -23,11 +26,11 @@ export function CapacityBar({ format, sideA }: CapacityBarProps) {
         <span>
           {formatClock(used)} / {formatClock(total)}
         </span>
-        <span>{formatClock(remainingSeconds(format, sideA))} left</span>
+        <span>{formatClock(remainingSeconds(format, tracks))} left</span>
       </div>
       <div
         role="progressbar"
-        aria-label="Side A capacity"
+        aria-label={`${label} capacity`}
         aria-valuemin={0}
         aria-valuemax={total}
         aria-valuenow={Math.min(used, total)}

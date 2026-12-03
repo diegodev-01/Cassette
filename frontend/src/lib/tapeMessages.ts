@@ -12,6 +12,16 @@ export function addRejectionMessage(reason: AddTrackRejection, remainingSec: num
   }
 }
 
-export function formatBlockedMessage(format: TapeFormat, sideA: readonly Track[]): string {
-  return `Side A is ${formatClock(usedSeconds(sideA))}, over the ${formatClock(sideCapacitySeconds(format))} limit`;
+/** Names each side that would not fit the format, for example "Side A is 30:01, over the 30:00 limit". */
+export function formatBlockedMessage(
+  format: TapeFormat,
+  sideA: readonly Track[],
+  sideB: readonly Track[] = [],
+): string {
+  const limit = formatClock(sideCapacitySeconds(format));
+  const over = (name: string, tracks: readonly Track[]) =>
+    usedSeconds(tracks) > sideCapacitySeconds(format)
+      ? [`${name} is ${formatClock(usedSeconds(tracks))}, over the ${limit} limit`]
+      : [];
+  return [...over("Side A", sideA), ...over("Side B", sideB)].join(". ");
 }

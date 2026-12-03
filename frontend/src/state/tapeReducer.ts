@@ -16,6 +16,9 @@ export type TapeAction =
   | { type: "addTrack"; track: Track }
   | { type: "removeTrack"; trackId: string }
   | { type: "reorderTrack"; from: number; to: number }
+  /** Replaces Side B with generated entries. An empty list clears it. */
+  | { type: "setSideB"; entries: SideBEntry[] }
+  | { type: "clearSideB" }
   /** Replaces the whole tape with a saved one. */
   | { type: "loadTape"; tapeId: string; format: TapeFormat; sideA: Track[]; sideB: SideBEntry[] }
   /** The tape was written to storage under this id. */
@@ -39,7 +42,8 @@ export function tapeReducer(state: TapeState, action: TapeAction): TapeState {
   switch (action.type) {
     case "setFormat": {
       if (action.format === state.format) return state;
-      if (!canChangeFormat(action.format, state.sideA)) return state;
+      const sideBTracks = state.sideB.map((entry) => entry.track);
+      if (!canChangeFormat(action.format, state.sideA, sideBTracks)) return state;
       return { ...state, format: action.format };
     }
     case "addTrack": {
@@ -52,6 +56,13 @@ export function tapeReducer(state: TapeState, action: TapeAction): TapeState {
         ...state,
         sideA: state.sideA.filter((track) => track.track_id !== action.trackId),
       };
+    }
+    case "setSideB": {
+      if (action.entries.length === 0 && state.sideB.length === 0) return state;
+      return { ...state, sideB: action.entries };
+    }
+    case "clearSideB": {
+      return state.sideB.length === 0 ? state : { ...state, sideB: [] };
     }
     case "loadTape": {
       return {

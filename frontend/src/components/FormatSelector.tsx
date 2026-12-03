@@ -10,16 +10,18 @@ import type { Track } from "../types/track";
 interface FormatSelectorProps {
   format: TapeFormat;
   sideA: readonly Track[];
+  /** Tracks on Side B. A format that Side B would not fit is blocked too. */
+  sideB?: readonly Track[];
   onChange: (format: TapeFormat) => void;
 }
 
-export function FormatSelector({ format, sideA, onChange }: FormatSelectorProps) {
+export function FormatSelector({ format, sideA, sideB = [], onChange }: FormatSelectorProps) {
   return (
     <fieldset className="flex flex-col gap-2">
       <legend className="font-mono text-sm text-stone-400">Tape format</legend>
       <div className="flex flex-wrap gap-3">
         {TAPE_FORMAT_IDS.map((id) => {
-          const blocked = !canChangeFormat(id, sideA);
+          const blocked = !canChangeFormat(id, sideA, sideB);
           const hintId = `format-hint-${id}`;
           return (
             <div key={id} className="flex flex-col gap-1">
@@ -43,7 +45,7 @@ export function FormatSelector({ format, sideA, onChange }: FormatSelectorProps)
               </label>
               {blocked && (
                 <p id={hintId} className="font-mono text-xs text-red-400">
-                  {formatBlockedMessage(id, sideA)}
+                  {formatBlockedMessage(id, sideA, sideB)}
                 </p>
               )}
             </div>

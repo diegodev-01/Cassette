@@ -1,0 +1,184 @@
+import { render, screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import * as resolveApi from "./api/resolve";
+import * as searchApi from "./api/search";
+import * as sideBApi from "./api/sideB";
+import App from "./App";
+import { listTapes, loadTape, saveTape } from "./storage/tapes";
+import { TAPE_UUID, makeMixtape, makeTrack } from "./test/fixtures";
+import type { SideBEntry } from "./types/sideB";
+import type { Track } from "./types/track";
+
+vi.mock("./api/search", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("./api/search")>()),
+  searchTracks: vi.fn(),
+}));
+vi.mock("./api/resolve", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("./api/resolve")>()),
+  resolveTracks: vi.fn(),
+}));
+vi.mock("./api/sideB", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("./api/sideB")>()),
+  recommendSideB: vi.fn(),
+}));
+
+const searchMock = vi.mocked(searchApi.searchTracks);
+const resolveMock = vi.mocked(resolveApi.resolveTracks);
+const recommendMock = vi.mocked(sideBApi.recommendSideB);
+
+const track = (id: string, title = `Song ${id}`, duration_sec = 200) =>
+  makeTrack({ track_id: `dz_${id}`, title, duration_sec });
+
+const sideBEntry = (id: string, note: string, duration_sec = 200): SideBEntry => ({
+  track: track(id, `Song ${id}`, duration_sec),
+  explainability_note: note,
+});
+
+const sideBList = () => within(screen.getByRole("list", { name: "Side B tracklist" }));
+
+async function addToSideA(user: ReturnType<typeof userEvent.setup>, results: Track[]) {
+  searchMock.mockResolvedValue(results);
+  await user.type(screen.getByRole("searchbox", { name: /search songs/i }), "query");
+  for (const result of results) {
+    await user.click(
+      await screen.findByRole("button", { name: new RegExp(`add ${result.title} to side a`, "i") }),
+    );
+  }
+}
+
+beforeEach(() => {
+  vi.restoreAllMocks();
+  searchMock.mockReset();
+  resolveMock.mockReset();
+  resolveMock.mockResolvedValue([]);
+  recommendMock.mockReset();
+});
+
+describe("App: Side B", () => {
+  it("generates a Side B for Side A, with the capacity of the chosen format", async () => {
+    recommendMock.mockResolvedValue({
+      side_b_tracks: [sideBEntry("8", "Similar mood to your Side A.")],
+      reason: null,
+    });
+    const user = userEvent.setup();
+    render(<App />);
+    await addToSideA(user, [track("1", "Around the World")]);
+    await user.click(screen.getByRole("radio", { name: /c-90/i }));
+    await user.click(screen.getByRole("radio", { name: "Plot Twist" }));
+
+    await user.click(screen.getByRole("button", { name: "Generate Side B" }));
+
+    expect(await screen.findByRole("list", { name: "Side B tracklist" })).toBeInTheDocument();
+    expect(sideBList().getByText("Similar mood to your Side A.")).toBeInTheDocument();
+    const [body] = recommendMock.mock.calls[0];
+    expect(body).toMatchObject({ intent: "PLOT_TWIST", max_side_sec: 2700 });
+    expect(body.side_a_tracks.map((t) => t.track_id)).toEqual(["dz_1"]);
+  });
+
+  it("blocks a smaller format that Side B no longer fits, even if Side A does", async () => {
+    recommendMock.mockResolvedValue({
+      side_b_tracks: [sideBEntry("8", "Long one.", 2400)],
+      reason: null,
+    });
+    const user = userEvent.setup();
+    render(<App />);
+    await addToSideA(user, [track("1", "Short", 300)]);
+    await user.click(screen.getByRole("radio", { name: /c-90/i }));
+    await user.click(screen.getByRole("button", { name: "Generate Side B" }));
+    await screen.findByRole("list", { name: "Side B tracklist" });
+
+    const c60 = screen.getByRole("radio", { name: /c-60/i });
+    expect(c60).toBeDisabled();
+    expect(c60).toHaveAccessibleDescription("Side B is 40:00, over the 30:00 limit");
+    await user.click(c60);
+    expect(screen.getByRole("radio", { name: /c-90/i })).toBeChecked();
+
+    // Clearing Side B lifts the block.
+    await user.click(screen.getByRole("button", { name: "Clear Side B" }));
+    expect(screen.getByRole("radio", { name: /c-60/i })).toBeEnabled();
+    await user.click(screen.getByRole("radio", { name: /c-60/i }));
+    expect(screen.getByRole("radio", { name: /c-60/i })).toBeChecked();
+  });
+
+  it("saves the tape with its Side B and notes, and loads them back", async () => {
+    recommendMock.mockResolvedValue({
+      side_b_tracks: [
+        sideBEntry("8", "Similar mood to your Side A."),
+        sideBEntry("9", "Flips the mood from valence 0.8 to 0.2."),
+      ],
+      reason: null,
+    });
+    const user = userEvent.setup();
+    const first = render(<App />);
+    await addToSideA(user, [track("1", "Around the World")]);
+    await user.click(screen.getByRole("button", { name: "Generate Side B" }));
+    await screen.findByRole("list", { name: "Side B tracklist" });
+    await user.click(screen.getByRole("button", { name: "Save tape" }));
+    await screen.findByText("Tape saved on this device.");
+
+    // What is stored: references and notes, no track data and no URLs.
+    const { tapes } = await listTapes();
+    expect(tapes[0].side_b).toEqual([
+      { track_id: "dz_8", explainability_note: "Similar mood to your Side A." },
+      { track_id: "dz_9", explainability_note: "Flips the mood from valence 0.8 to 0.2." },
+    ]);
+    const stored = await loadTape(tapes[0].id);
+    expect(stored?.tracks.map((t) => t.track_id).sort()).toEqual(["dz_1", "dz_8", "dz_9"]);
+    expect(JSON.stringify(stored)).not.toContain("cdnt-preview");
+
+    // A new session.
+    first.unmount();
+    resolveMock.mockResolvedValue([track("1", "Around the World"), track("8"), track("9")]);
+    render(<App />);
+    expect(screen.queryByRole("list", { name: "Side B tracklist" })).not.toBeInTheDocument();
+    await user.click(await screen.findByRole("button", { name: /^load/i }));
+
+    expect(await screen.findByRole("list", { name: "Side B tracklist" })).toBeInTheDocument();
+    expect(sideBList().getByText("Song 8")).toBeInTheDocument();
+    expect(sideBList().getByText("Similar mood to your Side A.")).toBeInTheDocument();
+    expect(sideBList().getByText("Flips the mood from valence 0.8 to 0.2.")).toBeInTheDocument();
+    expect(resolveMock.mock.calls[0][0]).toEqual(["dz_1", "dz_8", "dz_9"]);
+    expect(await screen.findByText("Tape loaded.")).toBeInTheDocument();
+    expect(sideBList().queryByText("Unavailable")).not.toBeInTheDocument();
+  });
+
+  it("loads a tape without Side B as a tape without Side B", async () => {
+    await saveTape(makeMixtape(), [track("1"), track("2")]);
+    recommendMock.mockResolvedValue({
+      side_b_tracks: [sideBEntry("8", "note")],
+      reason: null,
+    });
+    const user = userEvent.setup();
+    render(<App />);
+    await addToSideA(user, [track("5", "Temp")]);
+    await user.click(screen.getByRole("button", { name: "Generate Side B" }));
+    await screen.findByRole("list", { name: "Side B tracklist" });
+
+    await user.click(await screen.findByRole("button", { name: /^load/i }));
+
+    await screen.findByText(/2 tracks couldn't be refreshed/i);
+    expect(screen.queryByRole("list", { name: "Side B tracklist" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Clear Side B" })).not.toBeInTheDocument();
+  });
+
+  it("marks restored Side B tracks as unavailable offline, and still shows their notes", async () => {
+    await saveTape(
+      makeMixtape({
+        id: TAPE_UUID,
+        side_b: [{ track_id: "dz_3", explainability_note: "Deep cut note." }],
+      }),
+      [track("1"), track("2"), track("3")],
+    );
+    vi.spyOn(window.navigator, "onLine", "get").mockReturnValue(false);
+    const user = userEvent.setup();
+    render(<App />);
+
+    await user.click(await screen.findByRole("button", { name: /^load/i }));
+
+    expect(await screen.findByRole("list", { name: "Side B tracklist" })).toBeInTheDocument();
+    expect(sideBList().getByText("Deep cut note.")).toBeInTheDocument();
+    expect(sideBList().getByText("Unavailable")).toBeInTheDocument();
+    expect(resolveMock).not.toHaveBeenCalled();
+  });
+});

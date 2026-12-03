@@ -6,6 +6,7 @@ import { JCardPreview } from "./components/JCardPreview";
 import { LabelEditor } from "./components/LabelEditor";
 import { ShellSelector } from "./components/ShellSelector";
 import { SideAList } from "./components/SideAList";
+import { SideBPanel } from "./components/SideBPanel";
 import { TapePreview } from "./components/TapePreview";
 import { TapeLibrary } from "./components/TapeLibrary";
 import { TrackSearch, type AddAvailability } from "./components/TrackSearch";
@@ -50,9 +51,10 @@ export default function App() {
         <FormatSelector
           format={state.format}
           sideA={state.sideA}
+          sideB={state.sideB.map((entry) => entry.track)}
           onChange={(format) => dispatch({ type: "setFormat", format })}
         />
-        <CapacityBar format={state.format} sideA={state.sideA} />
+        <CapacityBar format={state.format} tracks={state.sideA} />
         <SideAList
           tracks={state.sideA}
           onRemove={(trackId) => dispatch({ type: "removeTrack", trackId })}
@@ -63,6 +65,14 @@ export default function App() {
       <TrackSearch
         getAddAvailability={getAddAvailability}
         onAdd={(track) => dispatch({ type: "addTrack", track })}
+      />
+
+      <SideBPanel
+        format={state.format}
+        sideA={state.sideA}
+        sideB={state.sideB}
+        onGenerated={(entries) => dispatch({ type: "setSideB", entries })}
+        onClear={() => dispatch({ type: "clearSideB" })}
       />
 
       <section aria-labelledby="case-heading" className="flex flex-col gap-3">
