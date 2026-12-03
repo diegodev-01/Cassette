@@ -5,7 +5,7 @@
 # 📼 PLANNING.md — Proyecto: *Mixtape Resurrection* (Nombre clave)
 
 **Concepto:** *Tu Lado A, nuestro Lado B.*
-**Resurrección (IrDA → QR/NFC):** Revive el intercambio directo, privado y sin fricciones de la era infrarroja (IrDA) combinado con la cultura física de regalar mixtapes. Cada cinta digital contiene un **Lado A** curado a mano, un **Lado B** descubierto mediante Machine Learning y una tarjeta de contacto `.vcf` local incrustada en el mismo código QR. El Lado B es opcional: una cinta puede contener solo el Lado A.
+**Resurrección (IrDA → QR/NFC):** Revive el intercambio directo, privado y sin fricciones de la era infrarroja (IrDA) combinado con la cultura física de regalar mixtapes. Cada cinta digital contiene un **Lado A** curado a mano, un **Lado B** descubierto mediante Machine Learning y, cuando aplica, una tarjeta de contacto `.vcf` local incrustada en el mismo código QR. El Lado B es opcional: una cinta puede contener solo el Lado A.
 
 ## 1. Resumen y Concepto ("Resurrección")
 
@@ -134,8 +134,8 @@ Todas las fuentes se mapean a una estructura común antes de llegar al frontend 
 
 - **1: Fundamentos y Audio.** Configuración del proyecto, integración con la API de Deezer/iTunes, reproductor básico con Web Audio API y diseño visual animado del casete en CSS/SVG. *Nota:* la reproducción completa con deck retro, las animaciones y el volteo se entregan en la Fase 4 del MVP (ver sección 4); la Fase 1 solo construye el creador de cintas (búsqueda, capacidad, reordenamiento).
 - **2: Motor de ML (Lado B).** Limpieza del dataset musical, script en Python (Scikit-Learn / FAISS) para similitud vectorial y exposición del endpoint `/recommend-side-b`.
-- **3: Estudio de Personalización.** Editor de etiquetas, selección de carcasa, límites de minutos por cinta y persistencia de datos.
-- **4: Compartir, NFC/QR y Pulido.** URLs comprimidas + implementación de QR, soporte experimental de Web NFC, efectos de sonido mecánicos y despliegue en producción.
+- **3: Estudio de Personalización.** Editor de etiquetas, selección de carcasa, y límites de minutos por cinta.
+- **4: Compartir, NFC/QR y Pulido.** Persistencia local (IndexedDB), URLs comprimidas + implementación de QR, soporte experimental de Web NFC, efectos de sonido mecánicos y despliegue en producción.
 
 ---
 

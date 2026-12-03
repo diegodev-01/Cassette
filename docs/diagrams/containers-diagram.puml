@@ -20,7 +20,7 @@ package "Plataforma Backend (FastAPI / Python)" {
 }
 
 package "Capa de Persistencia y Vectores" {
-  database "Base de Datos Relacional\n(PostgreSQL / Supabase:\nCintas, Diseños, Stats)" as DB
+  database "Base de Datos Relacional\n(post-MVP)\n(PostgreSQL / Supabase:\nCintas, Diseños, Stats)" as DB
   database "Índice Vectorial\n(FAISS / ChromaDB:\nEmbeddings de Pistas)" as VecDB
   database "Object Storage\n(S3:\nDataset Base CSV/Parquet/JSON)" as S3
 }
@@ -36,11 +36,11 @@ Recipient --> PWA : Abre enlace / escanea QR / NFC,\ninserta cinta y reproduce
 PWA <--> LocalDB : Lee/guarda cintas offline\ny resuelve IDs de pistas localmente
 PWA <--> ShareHW : Lee/genera QR (LZ-String: IDs compactos\n+ config visual + .vcf opcional)\ny transmite vía Web NFC
 
-PWA --> API : HTTPS / JSON\n(CRUD cintas, GET /search,\n/recommend-side-b)
+PWA --> API : HTTPS / JSON\n(CRUD cintas (post-MVP),\nGET /search,\n/recommend-side-b)
 PWA --> API : Resuelve IDs si no están en local\n(POST /tracks/resolve)
 API --> ML : Invoca perfil Side A,\ncálculo de similitud y BPM
 
-API <--> DB : Lee/escribe mixtapes\ny configuraciones visuales
+API <--> DB : (post-MVP) Lee/escribe mixtapes\ny configuraciones visuales
 ML <--> VecDB : Búsqueda de vecinos más cercanos\npor características acústicas
 ML --> S3 : Carga dataset base\ny features offline
 

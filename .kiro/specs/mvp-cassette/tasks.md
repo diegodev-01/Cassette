@@ -24,7 +24,7 @@
 ## Phase 4: Retro Player, Sharing, and Persistence
 
 - [ ] Implement the player with Web Audio API (mechanical clicks, optional *hiss*, visual equalizer), A/B flip animation, and spinning reels.
-- [ ] Add persistence with PostgreSQL/Supabase + IndexedDB and sharing via QR / LZ-String payload / Web NFC.
+- [ ] Add persistence in IndexedDB and sharing via QR / LZ-String payload / Web NFC. Remote persistence with PostgreSQL/Supabase (tape CRUD) is post-MVP.
 - [ ] Implement `POST /tracks/resolve` (`{track_ids: string[]}` → `{tracks: Track[]}`, unresolvable IDs omitted silently) and the compact share payload: LZ-String of `track_id` values plus the visual config, not full track data. On load, resolve IDs from local IndexedDB first, then through the backend. When a shared tape is loaded or played, always resolve fresh `playback` URLs through `POST /tracks/resolve` while online. IndexedDB caches metadata only, and offline playback uses only audio already cached by the Service Worker.
 
 ## Change log
@@ -63,3 +63,6 @@
 - Phase 3 tasks reconcile the UI wording with FR-04: the typography option is labelled "Marker" (FR-04 and PLANNING say "Sharpie marker") to avoid a brand name in the UI.
 - Phase 3 implemented (3.1–3.4): versioned `TapeDesign` with sanitization, `parseTapeDesign` and `designReducer`; shell selector with a static cassette preview; J-Card and center sticker editors with self-hosted woff2 fonts precached by the Service Worker and a WCAG 4.5:1 ink contrast test; back-case dedication editor (≤140 code points, ≤4 lines). Design state is not persisted or shared yet: serialization into the share payload is Phase 4.
 - Terminology: the share payload's visual config is now called "design" (`TapeDesign`, see design.md "Tape Design Model") in design.md Key Data Flow and requirements.md FR-05, replacing "theme or design".
+- Roadmap: PLANNING.md and PLANNING.es.md section 5 move data persistence from step 3 to step 4 (IndexedDB), matching Phase 4 of this file.
+- `.vcf` contact data is optional ("when applicable"): PLANNING.md and PLANNING.es.md intro now match FR-05.
+- MVP storage scope: tapes live in IndexedDB and are shared through LZ-String payloads plus `POST /tracks/resolve`. Remote tape CRUD on PostgreSQL/Supabase is post-MVP (design.md, Phase 4 persistence task, containers diagram labelled "(post-MVP)").

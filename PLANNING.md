@@ -5,7 +5,7 @@
 # 📼 PLANNING.md — Project: *Mixtape Resurrection* (Codename)
 
 **Concept:** *Your Side A, our Side B.*
-**Resurrection (IrDA → QR/NFC):** Revives the direct, private, friction-free exchange of the infrared (IrDA) era combined with the physical culture of gifting mixtapes. Each digital tape contains a hand-curated **Side A**, a Machine Learning-discovered **Side B**, and a local `.vcf` contact card embedded in the same QR code. Side B is optional: a tape may contain only Side A.
+**Resurrection (IrDA → QR/NFC):** Revives the direct, private, friction-free exchange of the infrared (IrDA) era combined with the physical culture of gifting mixtapes. Each digital tape contains a hand-curated **Side A**, a Machine Learning-discovered **Side B**, and, when applicable, a local `.vcf` contact card embedded in the same QR code. Side B is optional: a tape may contain only Side A.
 
 ## 1. Overview and Concept ("Resurrection")
 
@@ -135,8 +135,8 @@ All sources map to a common structure before reaching the frontend or recommenda
 
 - **1: Foundations and Audio.** Project setup, Deezer/iTunes API integration, basic Web Audio API player, and animated CSS/SVG cassette visual design. *Note:* full retro-deck playback, animations, and flip are delivered in MVP Phase 4 (see section 4); Phase 1 only builds the tape builder (search, capacity, reordering).
 - **2: ML Engine (Side B).** Music dataset cleanup, Python script (Scikit-Learn / FAISS) for vector similarity, and exposing the `/recommend-side-b` endpoint.
-- **3: Customization Studio.** Label editor, shell selection, per-tape minute limits, and data persistence.
-- **4: Sharing, NFC/QR, and Polish.** Compressed URLs + QR implementation, experimental Web NFC support, mechanical sound effects, and production deployment.
+- **3: Customization Studio.** Label editor, shell selection, per-tape minute limits.
+- **4: Sharing, NFC/QR, and Polish.** Local persistence (IndexedDB), compressed URLs + QR implementation, experimental Web NFC support, mechanical sound effects, and production deployment.
 
 ---
 

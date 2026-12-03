@@ -12,11 +12,11 @@ Define the technical architecture for creating digital tapes with a hand-curated
    - Shell, label (*J-Card* and center sticker), and back-case dedication customizer.
    - Player built with Web Audio API (mechanical clicks, optional *hiss*, visual equalizer), A/B flip and spinning reel animations, and QR / LZ-String / Web NFC support.
 2. **FastAPI Backend:**
-   - Endpoints for tape management, `GET /search`, `POST /tracks/resolve`, and `POST /recommend-side-b`.
+   - `GET /search`, `POST /tracks/resolve`, and `POST /recommend-side-b`.
    - Parallel aggregator with a 1.5s–2s *timeout*, silent failure hiding, and mapping to the `Track` model. It queries SoundCloud, Deezer, iTunes, Jamendo, and Audius. Spotify is post-MVP, and the local dataset is not a search source (its rows have no playable URL). It keeps only playable tracks: it discards `external_only` tracks and tracks without a valid stream/preview URL.
 3. **ML Engine and Persistence:**
    - Side A profile extraction against the local dataset, in-process FAISS vector search, and BPM transition ordering (see "Side B Engine").
-   - Relational persistence in PostgreSQL / Supabase and local fallback in IndexedDB.
+   - The MVP stores tapes in IndexedDB and shares them through LZ-String payloads, plus `POST /tracks/resolve`. Remote tape CRUD backed by PostgreSQL / Supabase is optional and post-MVP.
 
 ## Key Data Flow
 
