@@ -1,5 +1,6 @@
 import { useReducer } from "react";
 import { CapacityBar } from "./components/CapacityBar";
+import { DedicationField } from "./components/DedicationField";
 import { FormatSelector } from "./components/FormatSelector";
 import { JCardPreview } from "./components/JCardPreview";
 import { LabelEditor } from "./components/LabelEditor";
@@ -91,6 +92,10 @@ export default function App() {
           onInkChange={(ink) => designDispatch({ type: "setLabelInk", label: "j_card", ink })}
         />
         <JCardPreview design={design} />
+        <DedicationField
+          dedication={design.dedication}
+          onChange={(text) => designDispatch({ type: "setDedication", text })}
+        />
       </section>
     </main>
   );

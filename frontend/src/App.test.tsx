@@ -189,3 +189,14 @@ describe("App label editors", () => {
     expect(section.getByText("Road trip")).toBeInTheDocument();
   });
 });
+
+describe("App dedication", () => {
+  it("shows the dedication in the back case preview", () => {
+    render(<App />);
+    const section = within(screen.getByRole("region", { name: "Case" }));
+    fireEvent.change(section.getByRole("textbox", { name: "Dedication" }), {
+      target: { value: "For Ana\nlove, D" },
+    });
+    expect(section.getByTestId("dedication-text").textContent).toBe("For Ana\nlove, D");
+  });
+});
