@@ -269,3 +269,45 @@ describe("SharePanel: QR code", () => {
     expect(qr()).toBeInTheDocument();
   });
 });
+
+describe("SharePanel: NFC", () => {
+  const nfcButton = () => screen.queryByRole("button", { name: "Write to NFC tag" });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it("shows nothing about NFC where Web NFC is not supported", () => {
+    render(<SharePanel tape={tape()} baseUrl={BASE} />);
+    expect(nfcButton()).not.toBeInTheDocument();
+  });
+
+  it("offers the write for the share link where Web NFC is supported", async () => {
+    const writes: { message: NDEFMessageInit; options?: NDEFWriteOptions }[] = [];
+    vi.stubGlobal(
+      "NDEFReader",
+      class {
+        write(message: NDEFMessageInit, options?: NDEFWriteOptions) {
+          writes.push({ message, options });
+          return Promise.resolve();
+        }
+      },
+    );
+    vi.stubGlobal("isSecureContext", true);
+    const user = userEvent.setup();
+    render(<SharePanel tape={tape()} baseUrl={BASE} />);
+
+    await user.click(nfcButton() as HTMLElement);
+
+    expect(writes).toHaveLength(1);
+    expect(writes[0].message).toEqual({ records: [{ recordType: "url", data: linkValue() }] });
+    expect(await screen.findByText("Tape written to the tag.")).toBeInTheDocument();
+  });
+
+  it("does not offer the write when the tape is too big to share", () => {
+    vi.stubGlobal("NDEFReader", class {});
+    vi.stubGlobal("isSecureContext", true);
+    render(<SharePanel tape={tape({ side_a: manyTracks(100) })} baseUrl={BASE} />);
+    expect(nfcButton()).not.toBeInTheDocument();
+  });
+});

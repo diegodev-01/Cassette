@@ -7,6 +7,7 @@ import {
   type EncodeResult,
   type ShareableTape,
 } from "../share/payload";
+import { NfcWrite } from "./NfcWrite";
 import { ShareQr } from "./ShareQr";
 
 export const CONTACT_WARNING =
@@ -162,6 +163,7 @@ export function SharePanel({ tape, baseUrl }: SharePanelProps) {
             </p>
           )}
           <ShareQr url={share.url} />
+          <NfcWrite url={share.url} />
         </div>
       ) : share?.reason === "too_large" ? (
         <p role="status" className="font-mono text-sm text-amber-300">
