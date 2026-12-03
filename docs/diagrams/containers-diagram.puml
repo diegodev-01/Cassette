@@ -11,7 +11,7 @@ actor "Receptor" as Recipient
 package "Dispositivo del Usuario (Cliente / PWA)" {
   [Frontend Web / PWA\n(React / Next.js + Tailwind,\nWeb Audio API, Framer Motion)] as PWA
   database "Almacenamiento Local\n(IndexedDB + Cache Storage\n+ copia local de cintas)" as LocalDB
-  component "Hardware / APIs de Intercambio\n(Cámara QR + Web NFC API)" as ShareHW
+  component "Hardware / APIs de Intercambio\n(QR generado + escritura\nde etiquetas Web NFC)" as ShareHW
 }
 
 package "Plataforma Backend (FastAPI / Python)" {
@@ -31,10 +31,10 @@ package "Servicios y Catálogos Externos" {
 }
 
 Creator --> PWA : Crea Side A, genera Side B,\npersonaliza cinta y comparte
-Recipient --> PWA : Abre enlace / escanea QR / NFC,\ninserta cinta y reproduce
+Recipient --> PWA : Abre el enlace (cámara del teléfono\no etiqueta NFC), inserta cinta y reproduce
 
 PWA <--> LocalDB : Lee/guarda cintas offline\ny resuelve IDs de pistas localmente
-PWA <--> ShareHW : Lee/genera QR (LZ-String: IDs compactos\n+ config visual + .vcf opcional)\ny transmite vía Web NFC
+PWA --> ShareHW : Genera el QR (LZ-String: IDs compactos\n+ config visual + .vcf opcional)\ny escribe la URL en una etiqueta NFC (Web NFC).\nNo hay escáner en la app ni transferencia teléfono a teléfono
 
 PWA --> API : HTTPS / JSON\n(CRUD cintas (post-MVP),\nGET /search,\n/recommend-side-b)
 PWA --> API : Resuelve IDs si no están en local\n(POST /tracks/resolve)

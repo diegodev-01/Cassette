@@ -253,9 +253,10 @@ class SideBRecommender {
 }
 
 class ShareService {
-    +string buildShareUrl(Mixtape tape, boolean use_lz_string)
-    +string generateVCardPayload(string contact_info)
-    +boolean supportsWebNfc()
+    +EncodeResult encodeShareUrl(Mixtape tape, Contact? contact, string baseUrl)
+    +SharePayloadV1? decodeSharePayload(string hash)
+    +string buildVCard(Contact contact)
+    +boolean isNfcSupported()
 }
 
 Mixtape "1" *-- "1..2" TapeSide
