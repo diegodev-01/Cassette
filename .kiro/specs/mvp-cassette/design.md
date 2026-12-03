@@ -143,6 +143,63 @@ The engine is a pure module (`app/recommender/`) that works on the loaded datase
 - Reorder the final selection with BPM smoothing, starting from Side A's last tempo.
 - Rebuild every `explainability_note` on the final order, so the transition suffix always refers to the previous track on the tape.
 
+## Local Storage
+
+Covers the saved tapes of FR-05 (Phase 4). Tapes live in the browser's IndexedDB. There is no remote tape storage in the MVP.
+
+### `Mixtape` record (v1)
+
+| Field | Type | Notes |
+| --- | --- | --- |
+| `schema_version` | `1` | Any other value is rejected. |
+| `id` | string | UUID from `crypto.randomUUID()`. |
+| `format` | `"C-60"` or `"C-90"` | |
+| `side_a` | `{track_id}[]` | At most 100 entries. |
+| `side_b` | `{track_id, explainability_note}[]` | At most 100 entries. An empty list means no Side B. |
+| `design` | `TapeDesign` | See "Tape Design Model". |
+| `created_at`, `updated_at` | ISO 8601 strings | `created_at` stays the same on later saves of the same tape. |
+
+The record holds `track_id` references, not track data. Saving is explicit, through the "Save tape" button.
+
+### IndexedDB schema
+
+The database is `mixtape-resurrection`, version 1, opened through `idb`. A later version adds one `case` per step to the upgrade handler so an old database migrates in order.
+
+- **`tapes`.** Key path `id`, value is a `Mixtape`, with an index on `updated_at` (the list shows the newest first).
+- **`track_meta`.** Key path `track_id`, value is a `TrackMeta`: a `Track` without `playback`, plus `cached_at`. A save writes the tape and the metadata of its tracks in one transaction. Deleting a tape keeps the metadata, because other tapes may use it.
+- **`playback` is never persisted.** `toTrackMeta` copies an explicit list of fields, so `playback` and unknown keys cannot reach the store, and `parseTrackMeta` drops them on read. Some preview URLs are signed and short-lived, so `playback` is always resolved fresh through `POST /tracks/resolve`.
+- The first saved tape asks the browser for persistent storage. The answer is ignored.
+- If IndexedDB is missing (some private modes), the save and library controls show a neutral message and the rest of the app works.
+
+### `parseMixtape`
+
+`parseMixtape(value)` turns an untrusted record into a `Mixtape` or `null`. It never throws. Both `saveTape` and `loadTape`/`listTapes` run it, so a record that would not load again is never written.
+
+- It returns `null` for a value that is not an object, a `schema_version` other than 1, an `id` that is not a UUID, a `format` outside the list, a date that does not parse, a side that is not an array or has more than 100 entries, an entry that is not an object or has an invalid `track_id` (the regex `^(sc|sp|dz|it|jm|au|ds)_[A-Za-z0-9]{1,64}$`), a Side B entry whose note is not a string, and a `design` that fails `parseTapeDesign`.
+- A missing `side_b` means no Side B.
+- A `track_id` repeated inside one side keeps its first occurrence.
+- Notes are sanitized and capped at 500 code points.
+- Only the known keys are copied, so a `playback` key in a stored record is dropped.
+- A record that fails is skipped when listing, counted, and reported ("N saved tapes couldn't be read and were skipped").
+- `parseMixtape` does not check for a `track_id` on both sides. That rule is enforced when a track is added (see below).
+
+### Loading and unavailable placeholders
+
+- Loading puts the tape on screen at once from the cached metadata, so it works offline. While online, it then resolves every `track_id` in one batch through `POST /tracks/resolve` to refresh `playback` and fill in missing metadata.
+- A track keeps its slot when it cannot be resolved. With cached metadata, it shows its title with playback marked "Unavailable".
+- A track with neither cached metadata nor a resolve result becomes a placeholder: title "Unavailable track", `duration_sec` 0, `playback` `{type: "external_only", url: null}`, and its `track_id` as the artist. It still saves (by `track_id`), counts as 0 seconds, and is left out of the Side B request. A zero duration marks a placeholder, since real tracks last at least a second.
+- Offline, every track stays unavailable and playback is disabled (see "Player and audio"). Online, the player skips an unavailable track with a notice.
+
+### Duplicate rule
+
+A `track_id` can be on the tape once, on either side. Adding a track to Side A is refused when its `track_id` is already on Side A or Side B, with the reason `duplicate` and the message "Already on this tape". Capacity is still checked per side: Side B's length does not count against Side A. The backend already leaves Side A tracks out of Side B.
+
+### "New tape" and unsaved changes
+
+- "New tape" resets the tracks, Side B, the design, the format (C-60) and the open `tapeId`, so the next save creates a new record.
+- The editor keeps a signature of the last saved or loaded tape (format, both `track_id` lists, Side B notes, serialized design) and compares it with the current one. When they differ, "New tape" asks for confirmation first. A blank tape and a tape just saved or loaded are not dirty. Deleting the open tape makes what is on screen unsaved.
+- Side A tracks, order and the format are inputs to Side B. When Side A changes after Side B was generated (or loaded), the panel shows a non-blocking hint: "Side A changed since Side B was generated — regenerate?". Side B is never cleared automatically. The list Side B was generated for is kept in memory only and is not part of the record.
+
 ## Player and Sharing
 
 Covers FR-05 (Phase 4). The frontend owns the player and the share payload. The backend adds only `POST /tracks/resolve`.
