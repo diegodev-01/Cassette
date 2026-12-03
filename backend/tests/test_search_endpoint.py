@@ -235,6 +235,46 @@ def test_lifespan_loads_dataset_into_state(lifespan_settings):
     lifespan_settings(dataset_path=FIXTURES / "dataset_sample.csv")
     with TestClient(app):
         index = app.state.feature_index
-        assert len(index) == 6
+        assert len(index) == 30
         found = index.lookup("Velvet Comet", "Glass Hours")
         assert found is not None and found.dataset_id == "ds1"
+
+
+def test_lifespan_builds_vector_index_from_the_same_rows(lifespan_settings, monkeypatch):
+    monkeypatch.setattr(app.state, "vector_index", None, raising=False)
+    lifespan_settings(dataset_path=FIXTURES / "dataset_sample.csv")
+    with TestClient(app):
+        vector_index = app.state.vector_index
+        assert vector_index is not None
+        assert len(vector_index) == 32
+
+
+def test_lifespan_without_dataset_has_no_vector_index(lifespan_settings, monkeypatch):
+    monkeypatch.setattr(app.state, "vector_index", "stale", raising=False)
+    lifespan_settings()
+    with TestClient(app) as client:
+        assert app.state.vector_index is None
+        assert client.get("/health").status_code == 200
+
+
+def test_lifespan_with_bad_dataset_has_no_vector_index(lifespan_settings, tmp_path, monkeypatch):
+    monkeypatch.setattr(app.state, "vector_index", "stale", raising=False)
+    lifespan_settings(dataset_path=tmp_path / "missing.csv")
+    with TestClient(app) as client:
+        assert app.state.vector_index is None
+        assert client.get("/health").status_code == 200
+
+
+def test_lifespan_survives_vector_index_failure(lifespan_settings, monkeypatch):
+    from app import recommender
+
+    def boom(rows):
+        raise RuntimeError("faiss exploded")
+
+    monkeypatch.setattr(recommender.index.VectorIndex, "from_rows", staticmethod(boom))
+    monkeypatch.setattr(app.state, "vector_index", "stale", raising=False)
+    lifespan_settings(dataset_path=FIXTURES / "dataset_sample.csv")
+    with TestClient(app) as client:
+        assert app.state.vector_index is None
+        assert len(app.state.feature_index) == 30
+        assert client.get("/health").status_code == 200

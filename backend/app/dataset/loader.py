@@ -15,7 +15,7 @@ logger = logging.getLogger(__name__)
 
 TAG_SEPARATOR = "|"
 # CSV cells that mean "no value" for optional numeric columns.
-_OPTIONAL_CSV_COLUMNS = ("danceability", "duration_sec")
+_OPTIONAL_CSV_COLUMNS = ("danceability", "duration_sec", "popularity")
 # Cap on row indices listed in the log, to keep the line short.
 _MAX_LOGGED_INDICES = 20
 

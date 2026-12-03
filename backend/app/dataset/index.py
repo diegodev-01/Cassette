@@ -62,25 +62,34 @@ class FeatureIndex:
         return len(self._rows)
 
 
-def load_feature_index(path: Path | None) -> FeatureIndex:
-    """Build the index for `path`, or an empty one. Never raises.
+def load_rows_safe(path: Path | None) -> list[DatasetRow]:
+    """Load the dataset rows for `path`, or an empty list. Never raises.
 
     The app must start without a dataset, so every failure is reduced to one
     warning with the file name and error class only.
     """
     if path is None:
-        logger.info("DATASET_PATH not set: audio_features enrichment disabled")
-        return FeatureIndex.empty()
+        logger.info("DATASET_PATH not set: dataset features disabled")
+        return []
     try:
-        index = FeatureIndex.from_rows(load_dataset(path))
+        return load_dataset(path)
     except DatasetError as exc:
         # Messages name the file only.
         logger.warning("dataset not loaded: %s", exc)
-        return FeatureIndex.empty()
     except Exception as exc:  # noqa: BLE001 - a bad dataset must not stop startup
         logger.warning(
             "dataset %s not loaded (%s)", path.name, type(exc).__name__
         )
-        return FeatureIndex.empty()
+    return []
+
+
+def feature_index_from_rows(rows: Iterable[DatasetRow]) -> FeatureIndex:
+    """Build the lookup index from already loaded rows."""
+    index = FeatureIndex.from_rows(rows)
     logger.info("dataset index ready: %d unambiguous entries", len(index))
     return index
+
+
+def load_feature_index(path: Path | None) -> FeatureIndex:
+    """Build the index for `path`, or an empty one. Never raises."""
+    return feature_index_from_rows(load_rows_safe(path))

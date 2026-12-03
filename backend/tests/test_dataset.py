@@ -84,11 +84,29 @@ def test_row_danceability_is_not_in_audio_features_or_track():
         {"artist": "  "},
         {"title": ""},
         {"dataset_id": ""},
+        {"popularity": -1},
+        {"popularity": 101},
+        {"popularity": 1.5},
     ],
 )
 def test_row_rejects_out_of_range_values(overrides):
     with pytest.raises(ValueError):
         row(**overrides)
+
+
+def test_row_accepts_track_id_or_dataset_id_as_the_row_id():
+    base = {"artist": "A", "title": "B", "energy": 0.5, "valence": 0.5, "tempo": 100}
+    assert DatasetRow(track_id="t1", **base).dataset_id == "t1"
+    assert DatasetRow(dataset_id="d1", **base).dataset_id == "d1"
+    assert DatasetRow.model_validate({"track_id": "t1", **base}).dataset_id == "t1"
+    with pytest.raises(ValueError):
+        DatasetRow(**base)
+
+
+def test_row_popularity_is_optional():
+    assert row().popularity is None
+    assert row(popularity=0).popularity == 0
+    assert row(popularity=100).popularity == 100
 
 
 # --- loader ---------------------------------------------------------------
@@ -97,17 +115,19 @@ def test_row_rejects_out_of_range_values(overrides):
 @pytest.mark.parametrize("path", [CSV_SAMPLE, JSON_SAMPLE], ids=["csv", "json"])
 def test_load_sample(path):
     rows = load_dataset(path)
-    assert [r.dataset_id for r in rows] == [f"ds{i}" for i in range(1, 9)]
+    assert [r.dataset_id for r in rows] == [f"ds{i}" for i in range(1, 33)]
     first = rows[0]
     assert (first.artist, first.title) == ("Velvet Comet", "Glass Hours")
     assert (first.energy, first.valence, first.tempo) == (0.82, 0.64, 124.0)
     assert first.danceability == 0.71
     assert first.tags == ["synthwave", "night drive"]
     assert first.duration_sec == 215
+    assert first.popularity == 72
     # Optional values may be empty.
     assert rows[3].danceability is None
     assert rows[4].tags == []
     assert rows[4].duration_sec is None
+    assert rows[3].popularity is None
 
 
 def test_csv_and_json_samples_are_equivalent():
@@ -115,7 +135,7 @@ def test_csv_and_json_samples_are_equivalent():
 
 
 def test_load_accepts_str_path(tmp_path):
-    assert len(load_dataset(str(CSV_SAMPLE))) == 8
+    assert len(load_dataset(str(CSV_SAMPLE))) == 32
 
 
 def test_csv_without_optional_columns(tmp_path):
@@ -128,6 +148,18 @@ def test_csv_without_optional_columns(tmp_path):
     assert only.danceability is None
     assert only.tags == []
     assert only.duration_sec is None
+
+
+def test_csv_accepts_track_id_and_popularity_columns(tmp_path):
+    path = tmp_path / "kaggle.csv"
+    path.write_text(
+        "track_id,artist,title,energy,valence,tempo,popularity\n"
+        "k1,A,B,0.5,0.5,100,55\n"
+        "k2,A,C,0.5,0.5,100,\n",
+        encoding="utf-8",
+    )
+    rows = load_dataset(path)
+    assert [(r.dataset_id, r.popularity) for r in rows] == [("k1", 55), ("k2", None)]
 
 
 def test_csv_tags_are_split_on_pipe_and_cleaned(tmp_path):
@@ -172,10 +204,11 @@ def test_invalid_json_rows_are_skipped(tmp_path):
         good,
         "not an object",
         None,
-        {**good, "dataset_id": "x2", "energy": 7},
-        {**good, "dataset_id": "x3", "tags": "not-a-list"},
+        {**good, "track_id": "x2", "energy": 7},
+        {**good, "track_id": "x3", "tags": "not-a-list"},
+        {**good, "track_id": "x4", "popularity": 101},
         {k: v for k, v in good.items() if k != "tempo"},
-        {**good, "dataset_id": "ok2"},
+        {**good, "track_id": "ok2"},
     ]
     path = tmp_path / "bad.json"
     path.write_text(json.dumps(payload), encoding="utf-8")
@@ -276,8 +309,8 @@ def test_index_ambiguity_is_order_independent_and_covers_three_rows():
 
 
 def test_index_len_counts_unambiguous_keys(index):
-    # 8 rows, 2 of which are ambiguous with each other.
-    assert len(index) == 6
+    # 32 rows, 2 of which are ambiguous with each other.
+    assert len(index) == 30
     assert len(FeatureIndex.empty()) == 0
 
 
@@ -305,7 +338,7 @@ def test_load_feature_index_bad_path_is_empty_with_one_warning(tmp_path, caplog)
 
 
 def test_load_feature_index_loads_sample():
-    assert len(load_feature_index(JSON_SAMPLE)) == 6
+    assert len(load_feature_index(JSON_SAMPLE)) == 30
 
 
 # --- enrichment -----------------------------------------------------------

@@ -2,7 +2,13 @@
 
 from typing import Annotated
 
-from pydantic import BaseModel, Field, StringConstraints, field_validator
+from pydantic import (
+    AliasChoices,
+    BaseModel,
+    Field,
+    StringConstraints,
+    field_validator,
+)
 
 NonEmptyStr = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]
 
@@ -12,9 +18,15 @@ class DatasetRow(BaseModel):
 
     `danceability` lives here only. It is not part of `AudioFeatures` or the
     `Track` contract (see `.kiro/steering/architecture.md`).
+
+    The row id is read from a `track_id` column (the Kaggle-style name) or a
+    `dataset_id` column. Internally it is always `dataset_id`, so it is not
+    confused with `Track.track_id`.
     """
 
-    dataset_id: NonEmptyStr
+    dataset_id: NonEmptyStr = Field(
+        validation_alias=AliasChoices("track_id", "dataset_id")
+    )
     artist: NonEmptyStr
     title: NonEmptyStr
     energy: float = Field(ge=0, le=1, allow_inf_nan=False)
@@ -23,6 +35,7 @@ class DatasetRow(BaseModel):
     danceability: float | None = Field(default=None, ge=0, le=1, allow_inf_nan=False)
     tags: list[str] = Field(default_factory=list)
     duration_sec: int | None = Field(default=None, gt=0)
+    popularity: int | None = Field(default=None, ge=0, le=100)
 
     @field_validator("tags")
     @classmethod
