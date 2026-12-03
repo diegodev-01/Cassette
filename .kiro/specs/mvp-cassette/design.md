@@ -33,6 +33,11 @@ Define the technical architecture for creating digital tapes with a hand-curated
 - `track_id` is globally unique, in the form `<prefix>_<native_id>` (for example `sc_9847123`, `dz_3135556`), so it can be resolved through `POST /tracks/resolve`. The prefix is lowercase and comes from a fixed set: `sc` SoundCloud, `sp` Spotify, `dz` Deezer, `it` iTunes, `jm` Jamendo, `au` Audius, `ds` Dataset. Parsing splits on the first `_`.
 - Side B entries wrap a `Track` and add `explainability_note`. It is not part of `Track`.
 
+## Side A Rules
+
+- A track is rejected from a side when it would exceed the side's remaining capacity, or when its `track_id` is already on that side. A track that fills the remaining capacity exactly is allowed.
+- Cross-source duplicates are handled upstream: `GET /search` deduplicates on the normalized (artist, title) key. Side A does not re-normalize, so it only compares `track_id`.
+
 ## API Contracts
 
 - `GET /search?q=<query>&limit=<n>` returns `{tracks: Track[]}` from the aggregator. Results are deduplicated by normalized (artist, title), keeping the result from the higher-priority source. Priority: SoundCloud > Spotify > Deezer > iTunes > Jamendo > Audius > Dataset.

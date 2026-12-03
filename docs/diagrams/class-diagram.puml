@@ -118,6 +118,14 @@ class TapeSide {
     +boolean canAddTrack(Track t)
 }
 
+note right of TapeSide
+  canAddTrack devuelve ok o un motivo de rechazo:
+  over_capacity | duplicate.
+  Un ajuste exacto a la capacidad restante se permite.
+  duplicate compara solo track_id; los duplicados entre
+  fuentes se eliminan antes en GET /search.
+end note
+
 class Mixtape {
     +string id
     +string title

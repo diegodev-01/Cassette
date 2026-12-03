@@ -4,7 +4,7 @@
 
 - [x] 1.1 (NFR-01, NFR-03) Set up the base project structure: FastAPI backend in `backend/` and a Vite + React + TypeScript + Tailwind CSS PWA frontend in `frontend/`. Include a web app manifest and Service Worker shell, plus environment-based configuration for source credentials (Spotify optional, S3 dataset). No secrets in code. Stack decision: Vite + React, one of the options allowed by `architecture.md`.
 - [x] 1.2 (FR-02, NFR-02, NFR-03) Implement the normalized `Track` model (architecture.md "Base Track Contract"; `audio_features` nullable until Phase 2) with a contract test, and the parallel aggregator behind `GET /search`. Use a per-source timeout from settings (1.5s–2s), and skip a source silently on 401/403/429, timeout, network or parse errors. Discard tracks that are `external_only` or lack a playable stream/preview URL. Set `source_badge` on every track, and deduplicate by source priority. Phase 1 adapters: Deezer, iTunes, Audius (keyless), plus SoundCloud and Jamendo, which are enabled only when credentials are configured. Spotify and the S3 dataset adapter are wired in Phase 2 task 2.1.
-- [ ] 1.3 (FR-01, FR-02) Build the song search UI over the aggregator, with each result showing its `source_badge`. Add tape-format selection (C-60 = 30 min/side, C-90 = 45 min/side) and a per-side capacity bar computed from the full `duration_sec`, not the preview length. Reject tracks that exceed the remaining side capacity. Add *Drag & Drop* reordering on Side A.
+- [x] 1.3 (FR-01, FR-02) Build the song search UI over the aggregator, with each result showing its `source_badge`. Add tape-format selection (C-60 = 30 min/side, C-90 = 45 min/side) and a per-side capacity bar computed from the full `duration_sec`, not the preview length. Reject tracks that exceed the remaining side capacity. Add *Drag & Drop* reordering on Side A.
 
 ## Phase 2: ML Engine — Side B
 
@@ -37,3 +37,5 @@
 - 1.2 contract alignment: `source` display values and `source_badge = "via " + source`, lowercase `playback.type`, `track_id` as `<source_slug>:<native_id>` (superseded by the entry below), `danceability` dataset-only, `explainability_note` on the Side B entry (steering, design.md, class diagram). `GET /search` added to design.md with dedup by normalized (artist, title) and source priority.
 - track_id format aligned to PLANNING.es.md (`<prefix>_<native_id>`, e.g. `sc_9847123`); containers diagram lists GET /search.
 - 1.2 implemented: Track model, parallel aggregator (Deezer, iTunes, Audius; SoundCloud/Jamendo credential-gated), GET /search.
+- 1.3 implemented: search UI with source badges, C-60/C-90 selection with Side A capacity and rejection reasons, dnd-kit reordering (keyboard accessible).
+- Side A duplicate rule: reject the same `track_id`; cross-source duplicates are deduplicated by GET /search.
