@@ -24,8 +24,8 @@
 ## Phase 4: Retro Player, Sharing, and Persistence
 
 - [x] 4.1 (FR-02, FR-05, NFR-02) `POST /tracks/resolve` with per-source lookup by ID, bounded concurrency, deadline, enrichment.
-- [ ] 4.2 (FR-05, NFR-01) Mixtape model and IndexedDB store (tapes + track metadata, never playback URLs); explicit save, load, list.
-- [ ] 4.3 (FR-03) Side B UI wired to `POST /recommend-side-b` (intent selector, reasons, per-track notes).
+- [x] 4.2 (FR-05, NFR-01) Mixtape model and IndexedDB store (tapes + track metadata, never playback URLs); explicit save, load, list.
+- [x] 4.3 (FR-03) Side B UI wired to `POST /recommend-side-b` (intent selector, reasons, per-track notes).
 - [ ] 4.4 (FR-05) Player core (Play/Pause/Rewind/Fast-Forward, track advance, fresh-URL resolve at load and per-track at play, re-resolve once on error).
 - [ ] 4.5 (FR-05) Web Audio effects: locally generated mechanical clicks, optional analog hiss, fast-forward tape sound; visual EQ.
 - [ ] 4.6 (FR-05) Reel animation tied to playhead, A/B flip, reduced-motion support.
@@ -83,3 +83,5 @@
 - Diagrams: class-diagram `Mixtape` to `TapeSide` is now `"1..2"` (Side B optional) and `no_track_skipping`/`tape_wear_level` moved out of `TapeDesign` fields into the post-MVP note. Flow-diagram labels the PostgreSQL/Supabase save "(post-MVP)" and shows IndexedDB as MVP storage.
 - 4.1 implemented: `POST /tracks/resolve` with a `LookupAdapter` protocol (Deezer, iTunes and Audius checked live; Jamendo and SoundCloud unverified and credential-gated), at most 5 concurrent lookups under the per-source timeout, an overall deadline of 8s (`TRACKS_RESOLVE_DEADLINE_SEC`, 2–15s), playability and returned-ID checks, and dataset enrichment. The deadline wait is shared with Side B resolution.
 - Remaining backend tape storage removed from the MVP flow: design.md Key Data Flow step 3 saves to IndexedDB only (remote storage is post-MVP), and the flow-diagram branch "Consulta Backend por ID de cinta" is labelled "(post-MVP)".
+- 4.2 implemented: versioned `Mixtape` record (`track_id` references only, Side B notes, `TapeDesign`) with a never-throwing `parseMixtape` that shares the `track_id` regex module with the future share payload; IndexedDB `mixtape-resurrection` v1 (`tapes`, `track_meta`) through `idb`, with `playback` never stored; explicit save, load, list and delete (delete asks for confirmation); unreadable records are skipped with a notice. Loading restores from cached metadata, resolves tracks through `POST /tracks/resolve` while online, and keeps tracks that cannot be resolved on the tape marked "Unavailable" (offline, playback stays unavailable).
+- 4.3 implemented: Side B UI wired to `POST /recommend-side-b` (intent radios, per-track notes, capacity bar, friendly text for each `reason`, Clear Side B). A format change is blocked when either side would not fit.
