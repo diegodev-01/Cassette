@@ -47,7 +47,11 @@ Define the technical architecture for creating digital tapes with a hand-curated
 - `POST /recommend-side-b` generates Side B.
   - Request: `{side_a_tracks: Track[] (1–100), intent: "SAME_VIBE" | "DEEP_CUT_DISCOVERY" | "PLOT_TWIST", max_side_sec: int 60–2700}`. `max_side_sec` is the full Side B capacity.
   - Response 200: `{side_b_tracks: [{track: Track, explainability_note: string}], reason: string | null}`.
-  - `reason` is set only when `side_b_tracks` is empty. Values: `insufficient_audio_features`, `dataset_unavailable`, `no_playable_matches`.
+  - `reason` is set only when `side_b_tracks` is empty. Values:
+    - `insufficient_audio_features`: no Side A track has audio features, so no profile can be built.
+    - `dataset_unavailable`: there is no dataset index to search.
+    - `no_candidates`: the engine returned no dataset candidates for this intent (for example, Plot Twist when no row meets the 0.3 valence contrast). No source is queried.
+    - `no_playable_matches`: candidates existed, but none resolved to a playable track that fits the side.
   - Invalid input returns 422. Any valid request returns 200, even when every source fails.
 
 ## Dataset
