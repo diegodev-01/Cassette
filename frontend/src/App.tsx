@@ -1,27 +1,51 @@
-import { useState } from "react";
-import { TrackSearch } from "./components/TrackSearch";
+import { useReducer } from "react";
+import { CapacityBar } from "./components/CapacityBar";
+import { FormatSelector } from "./components/FormatSelector";
+import { SideAList } from "./components/SideAList";
+import { TrackSearch, type AddAvailability } from "./components/TrackSearch";
+import { canAddTrack, remainingSeconds } from "./domain/tape";
+import { addRejectionMessage } from "./lib/tapeMessages";
+import { initialTapeState, tapeReducer } from "./state/tapeReducer";
 import type { Track } from "./types/track";
 
 export default function App() {
-  // Placeholder until the Side A state lands with the capacity feature.
-  const [sideA, setSideA] = useState<Track[]>([]);
+  const [state, dispatch] = useReducer(tapeReducer, initialTapeState);
+
+  const getAddAvailability = (track: Track): AddAvailability => {
+    const check = canAddTrack(state.format, state.sideA, track);
+    if (check.ok) return { canAdd: true };
+    return {
+      canAdd: false,
+      message: addRejectionMessage(check.reason, remainingSeconds(state.format, state.sideA)),
+    };
+  };
 
   return (
     <main className="mx-auto flex min-h-screen max-w-2xl flex-col gap-6 bg-stone-900 p-6 text-stone-100">
       <h1 className="font-mono text-4xl font-bold tracking-tight text-amber-400">
         Mixtape Resurrection
       </h1>
-      <TrackSearch onAdd={(track) => setSideA((current) => [...current, track])} />
-      <section aria-labelledby="side-a-heading">
+
+      <section aria-labelledby="side-a-heading" className="flex flex-col gap-3">
         <h2 id="side-a-heading" className="font-mono text-lg font-bold text-amber-400">
           Side A
         </h2>
-        <ul className="font-mono text-sm text-stone-300">
-          {sideA.map((track, index) => (
-            <li key={`${track.track_id}-${index}`}>{track.title}</li>
-          ))}
-        </ul>
+        <FormatSelector
+          format={state.format}
+          sideA={state.sideA}
+          onChange={(format) => dispatch({ type: "setFormat", format })}
+        />
+        <CapacityBar format={state.format} sideA={state.sideA} />
+        <SideAList
+          tracks={state.sideA}
+          onRemove={(trackId) => dispatch({ type: "removeTrack", trackId })}
+        />
       </section>
+
+      <TrackSearch
+        getAddAvailability={getAddAvailability}
+        onAdd={(track) => dispatch({ type: "addTrack", track })}
+      />
     </main>
   );
 }

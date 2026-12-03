@@ -6,11 +6,17 @@ import type { Track } from "../types/track";
 export const SEARCH_UNAVAILABLE_MESSAGE = "Search is unavailable right now";
 export const NO_RESULTS_MESSAGE = "No playable tracks found";
 
+export type AddAvailability = { canAdd: true } | { canAdd: false; message: string };
+
+const ALWAYS_AVAILABLE = (): AddAvailability => ({ canAdd: true });
+
 interface TrackSearchProps {
   onAdd: (track: Track) => void;
+  /** Tells the list whether a result can be added, and why not. */
+  getAddAvailability?: (track: Track) => AddAvailability;
 }
 
-export function TrackSearch({ onAdd }: TrackSearchProps) {
+export function TrackSearch({ onAdd, getAddAvailability = ALWAYS_AVAILABLE }: TrackSearchProps) {
   const [query, setQuery] = useState("");
   const search = useTrackSearch(query);
 
@@ -37,7 +43,12 @@ export function TrackSearch({ onAdd }: TrackSearchProps) {
       {search.status === "success" && search.tracks.length > 0 && (
         <ul aria-label="Search results" className="flex flex-col gap-2">
           {search.tracks.map((track) => (
-            <TrackResult key={track.track_id} track={track} onAdd={onAdd} />
+            <TrackResult
+              key={track.track_id}
+              track={track}
+              availability={getAddAvailability(track)}
+              onAdd={onAdd}
+            />
           ))}
         </ul>
       )}
@@ -45,7 +56,14 @@ export function TrackSearch({ onAdd }: TrackSearchProps) {
   );
 }
 
-function TrackResult({ track, onAdd }: { track: Track; onAdd: (track: Track) => void }) {
+interface TrackResultProps {
+  track: Track;
+  availability: AddAvailability;
+  onAdd: (track: Track) => void;
+}
+
+function TrackResult({ track, availability, onAdd }: TrackResultProps) {
+  const hintId = `add-hint-${track.track_id}`;
   return (
     <li className="flex items-center gap-3 rounded border border-stone-700 bg-stone-800 p-2">
       <AlbumArt track={track} />
@@ -59,11 +77,18 @@ function TrackResult({ track, onAdd }: { track: Track; onAdd: (track: Track) => 
             {track.source_badge}
           </span>
         </p>
+        {!availability.canAdd && (
+          <p id={hintId} className="text-xs text-red-400">
+            {availability.message}
+          </p>
+        )}
       </div>
       <button
         type="button"
+        disabled={!availability.canAdd}
+        aria-describedby={availability.canAdd ? undefined : hintId}
         onClick={() => onAdd(track)}
-        className="shrink-0 rounded bg-amber-500 px-3 py-1 font-mono text-sm font-bold text-stone-900 hover:bg-amber-400 focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-200"
+        className="shrink-0 rounded bg-amber-500 px-3 py-1 font-mono text-sm font-bold text-stone-900 hover:bg-amber-400 focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-200 disabled:cursor-not-allowed disabled:bg-stone-700 disabled:text-stone-500"
       >
         Add<span className="sr-only"> {track.title}</span> to Side A
       </button>
