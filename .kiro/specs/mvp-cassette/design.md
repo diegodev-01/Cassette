@@ -23,7 +23,7 @@ Define the technical architecture for creating digital tapes with a hand-curated
 1. The user builds **Side A** within the minute limit of the selected tape format.
 2. Optionally, when **Side B** is requested, FastAPI extracts acoustic features and tags from Side A, computes similarity/KNN against the local dataset, orders tracks by BPM, and resolves each candidate through the external sources in parallel until a playable version with `source_badge` is obtained (see "Side B Engine").
 3. The tape is saved to backend/IndexedDB, and a share link/QR (with optional LZ-String payload) or Web NFC exchange is generated. The LZ-String payload holds compact track references (`track_id` values) plus the visual config (design (`TapeDesign`, see design.md "Tape Design Model")), not full track data. When the tape has `.vcf` contact data, it travels in the QR payload (FR-05).
-4. On load, the recipient's client resolves the `track_id` values from local IndexedDB first. If that fails, it calls `POST /tracks/resolve`. Side B is loaded and playable only when the tape has one. When a shared tape is loaded or played, the client always resolves fresh `playback` URLs through `POST /tracks/resolve` while online. IndexedDB caches metadata only, and offline playback uses only audio already cached by the Service Worker.
+4. On load, the recipient's client resolves the `track_id` values from local IndexedDB first. If that fails, it calls `POST /tracks/resolve`. Side B is loaded and playable only when the tape has one. When a shared tape is loaded or played, the client always resolves fresh `playback` URLs through `POST /tracks/resolve` while online. IndexedDB caches metadata only, and the MVP caches no audio (see "Player and Sharing").
 
 ## Track Model Rules
 
@@ -72,8 +72,15 @@ Covers FR-04 (Phase 3). The frontend owns this model. Phase 3 adds no backend ch
 ## API Contracts
 
 - `GET /search?q=<query>&limit=<n>` returns `{tracks: Track[]}` from the aggregator. Results are deduplicated by normalized (artist, title), keeping the result from the higher-priority source. Priority: SoundCloud > Spotify > Deezer > iTunes > Jamendo > Audius > Dataset. Spotify is post-MVP and the dataset is not a search source, but both stay in `SOURCE_PRIORITY` and the `Source` enum.
-- `POST /tracks/resolve` takes `{track_ids: string[]}` and returns `{tracks: Track[]}`. Unresolvable IDs are omitted silently. The client calls it only when IDs from a shared payload cannot be resolved from local IndexedDB.
-- `POST /tracks/resolve` re-fetches fresh `playback` URLs from the sources. Preview URLs from some sources (Deezer, for example) are signed and short-lived, so shared payloads must never rely on stored URLs. The client resolves fresh `playback` URLs on every load or play of a shared tape while online. IndexedDB caches metadata only, and offline playback uses only audio already cached by the Service Worker.
+- `POST /tracks/resolve` takes `{track_ids: string[]}` and returns `{tracks: Track[]}`.
+  - `track_ids` holds 1–100 items, each matching `^(sc|sp|dz|it|jm|au|ds)_[A-Za-z0-9]{1,64}$`. Anything else returns 422. Any valid request returns 200.
+  - Duplicates are removed, keeping the first occurrence. The response keeps request order.
+  - `sp_` and `ds_` IDs, IDs not found, unplayable tracks, and lookups that time out are omitted silently.
+  - Each ID is looked up by its native ID in its own source, under the per-source timeout, with at most 5 lookups at once and an overall deadline of 8s (`TRACKS_RESOLVE_DEADLINE_SEC`, 2–15s). Pending lookups are cancelled at the deadline. Only counts are logged.
+  - A lookup whose returned `track_id` differs from the requested one is rejected. Returned tracks get dataset `audio_features` enrichment like search results.
+  - The client chunks requests at 50 IDs.
+  - The client calls it for IDs from a shared payload that cannot be resolved from local IndexedDB, and for fresh `playback` URLs (see "Player and Sharing").
+- `POST /tracks/resolve` re-fetches fresh `playback` URLs from the sources. Preview URLs from some sources (Deezer, for example) are signed and short-lived, so shared payloads must never rely on stored URLs. The client resolves fresh `playback` URLs on every load or play of a shared tape while online. IndexedDB caches metadata only, and the MVP caches no audio (see "Player and Sharing").
 - `POST /recommend-side-b` generates Side B.
   - Request: `{side_a_tracks: Track[] (1–100), intent: "SAME_VIBE" | "DEEP_CUT_DISCOVERY" | "PLOT_TWIST", max_side_sec: int 60–2700}`. `max_side_sec` is the full Side B capacity.
   - Response 200: `{side_b_tracks: [{track: Track, explainability_note: string}], reason: string | null}`.
@@ -136,6 +143,50 @@ The engine is a pure module (`app/recommender/`) that works on the loaded datase
 - Reorder the final selection with BPM smoothing, starting from Side A's last tempo.
 - Rebuild every `explainability_note` on the final order, so the transition suffix always refers to the previous track on the tape.
 
+## Player and Sharing
+
+Covers FR-05 (Phase 4). The frontend owns the player and the share payload. The backend adds only `POST /tracks/resolve`.
+
+### Player and audio
+
+- **CORS.**
+  - Audio first loads with `crossOrigin="anonymous"` and is routed through Web Audio only after `canplay`.
+  - On error, reload without CORS and play without effects. Never create a `MediaElementAudioSourceNode` for a non-CORS element.
+  - Locally generated effects (clicks, hiss, fast-forward sound) work for every source.
+  - The visual EQ reads the music only in CORS mode. Otherwise it animates from the synthetic signal, and the UI makes no claim that it shows the music.
+  - There is no backend audio proxy.
+- **Preview tracks.** Tracks whose playable length is a short preview (for example 30s from Deezer or iTunes) are labelled "30s preview". Reels and counters use the playable length.
+- **URL freshness.**
+  - Run one batch resolve on tape load and one per-track resolve at play start.
+  - On a playback error, re-resolve that track once and seek back to the saved position.
+  - If it still fails, skip it with a notice.
+- **Offline.** The MVP caches no audio. Offline, the app shows saved tapes, labels, and metadata, and playback is disabled with a message. This replaces any statement implying that cached audio plays offline.
+- **AudioContext.** Create or resume it only inside the Play gesture.
+- **Reels.**
+  - The angle comes from `currentTime` through `requestAnimationFrame` and refs, not React state.
+  - The supply reel radius follows the remaining time on the side.
+  - With `prefers-reduced-motion`, the reels do not spin and progress shows as a bar.
+- **Flip.**
+  - Disabled with the label "No Side B" when Side B is absent.
+  - Otherwise it pauses, switches side, and resumes the other side at its saved position.
+  - Rewind and fast-forward are hold-to-scrub within a track.
+  - Previous and next across tracks are allowed, since No Track Skipping is post-MVP.
+
+### Sharing
+
+- **`SharePayloadV1`.** The shape is `{v:1, format, a: track_id[], b?: track_id[], d: TapeDesign, c?: contact}`.
+  - Compress with LZ-String `compressToEncodedURIComponent` and place it in the URL fragment `#s=`.
+  - The hard cap is 1000 characters of encoded URL. Above it, generation is refused with the reason, and nothing is truncated.
+  - Parsing rejects fragments longer than 2000 characters, and validates `v`, `format`, the ID regex `^(sc|sp|dz|it|jm|au|ds)_[A-Za-z0-9]{1,64}$`, at most 100 IDs per side, and `parseTapeDesign`. A failure shows "This tape can't be opened." Parsing never throws.
+  - Side B explainability notes are not shared.
+- **Contact.** Contact data is optional. The UI warns that anyone who scans the code can read it.
+- **QR.** The phone camera opens the URL, so there is no in-app scanner.
+- **Web NFC.**
+  - It writes a URL record to an NFC tag from a user gesture.
+  - It is feature-detected with `"NDEFReader" in window && isSecureContext`, and the control is hidden when unsupported.
+  - The write is disabled when the URL exceeds the tag capacity.
+  - Web NFC writes tags. It does not do phone-to-phone transfer.
+
 ## Open risks
 
-- The SoundCloud adapter has not been checked against the live API. If SoundCloud stream URLs need authenticated access, a backend stream proxy would be needed. That design decision is still pending. Until then, SoundCloud stays disabled unless credentials are set.
+- The SoundCloud adapter has not been checked against the live API. If SoundCloud stream URLs need authenticated access, SoundCloud stays unusable, because the MVP has no backend audio proxy (see "Player and Sharing"). It stays disabled unless credentials are set.

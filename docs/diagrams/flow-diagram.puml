@@ -15,9 +15,9 @@ endif
 :Personaliza carcasa, J-Card,\ndedicatoria y reglas opcionales\n(post-MVP: No Track Skipping, Tape Wear);
 
 fork
-    :Guarda en Backend (PostgreSQL/Supabase)\ny genera URL corta / QR dinámico;
+    :Guarda en Backend (PostgreSQL/Supabase) (post-MVP)\ny genera URL corta / QR dinámico;
 fork again
-    :Comprime payload (LZ-String) en URL\ny guarda copia local (IndexedDB);
+    :MVP: guarda la cinta en IndexedDB\ny comprime el payload (LZ-String) en el fragmento de la URL;
 end fork
 
 :Comparte vía QR, enlace o Web NFC;

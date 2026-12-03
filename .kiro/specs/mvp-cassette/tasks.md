@@ -23,9 +23,15 @@
 
 ## Phase 4: Retro Player, Sharing, and Persistence
 
-- [ ] Implement the player with Web Audio API (mechanical clicks, optional *hiss*, visual equalizer), A/B flip animation, and spinning reels.
-- [ ] Add persistence in IndexedDB and sharing via QR / LZ-String payload / Web NFC. Remote persistence with PostgreSQL/Supabase (tape CRUD) is post-MVP.
-- [ ] Implement `POST /tracks/resolve` (`{track_ids: string[]}` → `{tracks: Track[]}`, unresolvable IDs omitted silently) and the compact share payload: LZ-String of `track_id` values plus the visual config, not full track data. On load, resolve IDs from local IndexedDB first, then through the backend. When a shared tape is loaded or played, always resolve fresh `playback` URLs through `POST /tracks/resolve` while online. IndexedDB caches metadata only, and offline playback uses only audio already cached by the Service Worker.
+- [ ] 4.1 (FR-02, FR-05, NFR-02) `POST /tracks/resolve` with per-source lookup by ID, bounded concurrency, deadline, enrichment.
+- [ ] 4.2 (FR-05, NFR-01) Mixtape model and IndexedDB store (tapes + track metadata, never playback URLs); explicit save, load, list.
+- [ ] 4.3 (FR-03) Side B UI wired to `POST /recommend-side-b` (intent selector, reasons, per-track notes).
+- [ ] 4.4 (FR-05) Player core (Play/Pause/Rewind/Fast-Forward, track advance, fresh-URL resolve at load and per-track at play, re-resolve once on error).
+- [ ] 4.5 (FR-05) Web Audio effects: locally generated mechanical clicks, optional analog hiss, fast-forward tape sound; visual EQ.
+- [ ] 4.6 (FR-05) Reel animation tied to playhead, A/B flip, reduced-motion support.
+- [ ] 4.7 (FR-05) `SharePayloadV1` encode/decode in the URL fragment with recipient load.
+- [ ] 4.8 (FR-05) QR code rendering with payload size cap.
+- [ ] 4.9 (FR-05) Web NFC tag write (feature-detected; hidden when unsupported).
 
 ## Change log
 
@@ -66,3 +72,12 @@
 - Roadmap: PLANNING.md and PLANNING.es.md section 5 move data persistence from step 3 to step 4 (IndexedDB), matching Phase 4 of this file.
 - `.vcf` contact data is optional ("when applicable"): PLANNING.md and PLANNING.es.md intro now match FR-05.
 - MVP storage scope: tapes live in IndexedDB and are shared through LZ-String payloads plus `POST /tracks/resolve`. Remote tape CRUD on PostgreSQL/Supabase is post-MVP (design.md, Phase 4 persistence task, containers diagram labelled "(post-MVP)").
+- Phase 4 split into 4.1–4.9, each tied to its FR IDs. The old bullets are replaced; their content is kept in the new tasks and in design.md "Player and Sharing".
+- Player decisions (design.md "Player and Sharing"): audio loads with `crossOrigin="anonymous"` and enters Web Audio only after `canplay`; on error it reloads without CORS and plays without effects. Clicks, hiss and FF sound are generated locally and work for every source, while the visual EQ reads the music only in CORS mode. There is no backend audio proxy.
+- Preview tracks are labelled "30s preview", and reels and counters use the playable length.
+- URL freshness: one batch resolve on tape load, one per-track resolve at play start, and one re-resolve with seek-back on a playback error. A track that still fails is skipped with a notice.
+- Offline decision: the MVP caches no audio. Offline, the app shows saved tapes and metadata, and playback is disabled with a message. This supersedes the earlier entry "Phase 4 playback" and the design.md statements that offline playback uses audio cached by the Service Worker.
+- AudioContext is created or resumed only inside the Play gesture. Reel angle comes from `currentTime` via `requestAnimationFrame` and refs. With `prefers-reduced-motion`, reels do not spin and progress shows as a bar. Flip is disabled ("No Side B") without Side B. Rewind and fast-forward are hold-to-scrub within a track, and previous/next across tracks are allowed because No Track Skipping is post-MVP.
+- Sharing decisions: `SharePayloadV1` is `{v:1, format, a, b?, d, c?}` compressed with LZ-String `compressToEncodedURIComponent` in the URL fragment `#s=`. Generation is refused above 1000 encoded characters (nothing is truncated). Parsing rejects fragments over 2000 characters, validates `v`, `format`, the ID regex, at most 100 IDs per side and `parseTapeDesign`, never throws, and shows "This tape can't be opened." on failure. Side B notes are not shared. Contact data is optional and the UI warns that anyone who scans the code can read it. QR has no in-app scanner (the phone camera opens the URL). Web NFC writes a URL record from a user gesture, is feature-detected (`"NDEFReader" in window && isSecureContext`) and hidden when unsupported. It does not do phone-to-phone transfer.
+- `POST /tracks/resolve` contract: 1–100 `track_ids` matching `^(sc|sp|dz|it|jm|au|ds)_[A-Za-z0-9]{1,64}$` (422 otherwise), duplicates removed keeping order, response in request order, and `sp_`, `ds_`, not-found, unplayable and timeout IDs omitted silently. The client chunks requests at 50.
+- Diagrams: class-diagram `Mixtape` to `TapeSide` is now `"1..2"` (Side B optional) and `no_track_skipping`/`tape_wear_level` moved out of `TapeDesign` fields into the post-MVP note. Flow-diagram labels the PostgreSQL/Supabase save "(post-MVP)" and shows IndexedDB as MVP storage.

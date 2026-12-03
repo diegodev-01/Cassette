@@ -169,8 +169,6 @@ class TapeDesign {
     +JCardLabel j_card
     +StickerLabel center_sticker
     +string dedication
-    +boolean no_track_skipping
-    +float tape_wear_level
 }
 
 note right of TapeDesign
@@ -178,8 +176,9 @@ note right of TapeDesign
   compartido (no existe un concepto "theme" aparte).
   dedication: máx. 140 puntos de código y 4 líneas;
   "" significa sin dedicatoria.
-  no_track_skipping y tape_wear_level son post-MVP (backlog)
-  y NO forman parte del esquema v1.
+  Post-MVP (backlog), fuera del esquema v1 y sin campos
+  en esta clase: no_track_skipping (boolean) y
+  tape_wear_level (float).
 end note
 
 TapeDesign "1" *-- "1" JCardLabel
@@ -257,7 +256,11 @@ class ShareService {
     +boolean supportsWebNfc()
 }
 
-Mixtape "1" *-- "2" TapeSide
+Mixtape "1" *-- "1..2" TapeSide
+note on link
+  Side B es opcional: una cinta puede tener solo Side A
+  (side_b es nulo). La cardinalidad 1..2 refleja eso.
+end note
 Mixtape "1" *-- "1" TapeDesign
 TapeSide "1" o-- "*" Track
 Track "1" *-- "1" PlaybackInfo
