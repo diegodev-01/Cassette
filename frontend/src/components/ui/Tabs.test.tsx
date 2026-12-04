@@ -1,7 +1,7 @@
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useState } from "react";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { Tabs } from "./Tabs";
 
 const TABS = [
@@ -150,5 +150,75 @@ describe("Tabs", () => {
     render(<Tabs label="Workbench" tabs={TABS} showTabList={false} />);
     expect(screen.queryByRole("tablist")).not.toBeInTheDocument();
     expect(screen.getByRole("tabpanel", { name: "Side A" })).toBeInTheDocument();
+  });
+});
+
+describe("Tabs indicator", () => {
+  const indicator = () => screen.getByTestId("tab-indicator");
+
+  function stubMotion(reduce: boolean) {
+    vi.stubGlobal(
+      "matchMedia",
+      vi.fn(() => ({ matches: reduce, addEventListener: () => {}, removeEventListener: () => {} })),
+    );
+  }
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it("is off by default", () => {
+    render(<Tabs label="Workbench" tabs={TABS} />);
+    expect(screen.queryByTestId("tab-indicator")).not.toBeInTheDocument();
+  });
+
+  it("is one decorative bar, as wide as one tab, under the selected tab", () => {
+    stubMotion(false);
+    render(<Tabs label="Workbench" tabs={TABS} indicator defaultValue="b" />);
+    expect(indicator()).toHaveAttribute("aria-hidden", "true");
+    expect(indicator().style.width).toBe(`${100 / 3}%`);
+    expect(indicator().style.transform).toBe("translateX(100%)");
+    // It is not a tab, and not a tab stop.
+    expect(screen.getAllByRole("tab")).toHaveLength(3);
+  });
+
+  it("slides with a transform to the tab that is selected", async () => {
+    stubMotion(false);
+    const user = userEvent.setup();
+    render(<Tabs label="Workbench" tabs={TABS} indicator />);
+    expect(indicator().style.transform).toBe("translateX(0%)");
+
+    await user.click(tab("Studio"));
+    expect(indicator().style.transform).toBe("translateX(200%)");
+
+    tab("Studio").focus();
+    await user.keyboard("{ArrowLeft}");
+    expect(indicator().style.transform).toBe("translateX(100%)");
+  });
+
+  it("is the same element after a change, so the slide is a transition and not a redraw", async () => {
+    stubMotion(false);
+    const user = userEvent.setup();
+    render(<Tabs label="Workbench" tabs={TABS} indicator />);
+    const before = indicator();
+    await user.click(tab("Side B"));
+    expect(indicator()).toBe(before);
+  });
+
+  it("carries the transition class, and drops it with prefers-reduced-motion", () => {
+    stubMotion(false);
+    const { unmount } = render(<Tabs label="Workbench" tabs={TABS} indicator />);
+    expect(indicator()).toHaveClass("ui-tab-indicator", "ui-tab-indicator-motion");
+    unmount();
+
+    stubMotion(true);
+    render(<Tabs label="Workbench" tabs={TABS} indicator />);
+    expect(indicator()).toHaveClass("ui-tab-indicator");
+    expect(indicator()).not.toHaveClass("ui-tab-indicator-motion");
+  });
+
+  it("is left out when the tab list is hidden", () => {
+    render(<Tabs label="Workbench" tabs={TABS} indicator showTabList={false} />);
+    expect(screen.queryByTestId("tab-indicator")).not.toBeInTheDocument();
   });
 });

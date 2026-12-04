@@ -2,6 +2,14 @@ import { useEffect, useRef, useSyncExternalStore } from "react";
 import { useDocumentVisible } from "../hooks/useDocumentVisible";
 import { useReducedMotion } from "../hooks/useReducedMotion";
 import type { PlayerEngine } from "../player/engine";
+import {
+  drawnAngle,
+  initialDrive,
+  isSettled,
+  reelModeOf,
+  stepReel,
+  type ReelDrive,
+} from "../player/reelMotion";
 import { HUB_RADIUS, reelAngle, reelRadii } from "../player/reels";
 import { REEL_CENTERS, REEL_RADIUS } from "./cassette/geometry";
 
@@ -86,17 +94,20 @@ function Reel({ accent, spoke, tape, index, refs }: ReelProps) {
   );
 }
 
-/** Draws the reels for the current position. Writes to the elements directly. */
-function paint(engine: PlayerEngine, refs: Refs, reduced: boolean): void {
+/** Draws the progress bar that takes the place of the reels with reduced motion. */
+function paintBar(engine: PlayerEngine, refs: Refs): void {
+  if (!refs.bar) return;
   const { elapsed, total } = engine.getSideProgress();
-  if (reduced) {
-    if (refs.bar) {
-      const share = total > 0 ? Math.min(1, elapsed / total) : 0;
-      refs.bar.style.transform = `scaleX(${share})`;
-    }
-    return;
-  }
-  const angle = reelAngle(engine.getCurrentTime());
+  const share = total > 0 ? Math.min(1, elapsed / total) : 0;
+  refs.bar.style.transform = `scaleX(${share})`;
+}
+
+/**
+ * Draws the reels at `angle`. Writes to the elements directly: transforms only. The pack radius
+ * is exact, from the time played on the side, whatever the reels are doing.
+ */
+function paintReels(engine: PlayerEngine, refs: Refs, angle: number): void {
+  const { elapsed, total } = engine.getSideProgress();
   const radii = reelRadii(elapsed, total);
   // Reels turn counter-clockwise when the tape plays forward.
   for (const hub of refs.hubs) if (hub) hub.style.transform = `rotate(${-angle}deg)`;
@@ -124,23 +135,58 @@ function LiveReels({
   const visible = useDocumentVisible();
   const moving = useSyncExternalStore(engine.subscribe, isMoving(engine), isMoving(engine));
   const refs = useRef<Refs>(newRefs());
+  /** The speed and angle of the reels between frames. A ref, never React state. */
+  const drive = useRef<ReelDrive | null>(null);
 
   useEffect(() => {
-    const draw = () => paint(engine, refs.current, reduced);
-    draw();
-
-    if (reduced || !moving || !visible) {
-      // Nothing moves on its own. Repaint when the player changes (a flip, a seek, a new track).
+    if (reduced) {
+      const draw = () => paintBar(engine, refs.current);
+      draw();
       return engine.subscribe(draw);
     }
 
+    const modeNow = () => reelModeOf(engine.getState());
+    const playhead = () => reelAngle(engine.getCurrentTime());
+    drive.current ??= initialDrive(modeNow(), playhead());
+
+    /** Draws the reels as they are now, without advancing time (the player changed, no frame ran). */
+    const repaint = () => {
+      const current = drive.current!;
+      const angle = drawnAngle(current, playhead());
+      drive.current = { ...current, angle };
+      paintReels(engine, refs.current, angle);
+    };
+    // Frames run while the tape moves, and after it stops until the reels have coasted to a halt.
+    const needsFrames = () => {
+      const current = drive.current!;
+      return (
+        modeNow() !== "stopped" ||
+        current.motion.mode !== "stopped" ||
+        !isSettled(current.motion, current.time ?? 0)
+      );
+    };
+
+    repaint();
+    if (!visible || !needsFrames()) {
+      // Nothing moves on its own. Repaint when the player changes (a flip, a seek, a new track).
+      return engine.subscribe(repaint);
+    }
+
     let frame = 0;
-    const loop = () => {
-      draw();
-      frame = requestAnimationFrame(loop);
+    let release: (() => void) | undefined;
+    const loop = (time: number) => {
+      const next = stepReel(drive.current!, modeNow(), time, playhead());
+      drive.current = next;
+      paintReels(engine, refs.current, next.angle);
+      if (needsFrames()) frame = requestAnimationFrame(loop);
+      else release = engine.subscribe(repaint);
     };
     frame = requestAnimationFrame(loop);
-    return () => cancelAnimationFrame(frame);
+    return () => {
+      cancelAnimationFrame(frame);
+      release?.();
+    };
+    // `moving` restarts the loop when the tape starts, after it ran out because the reels settled.
   }, [engine, reduced, moving, visible]);
 
   return (
@@ -172,11 +218,13 @@ function LiveReels({
 
 /**
  * The two reels of the cassette, drawn as SVG groups inside the cassette drawing. With a player
- * they follow its playhead: the angle comes from `currentTime` at a constant speed, the supply
- * pack shrinks and the take-up pack grows with the time played on the side. A
- * `requestAnimationFrame` loop writes to the elements through refs (never React state), and it
- * runs only while the tape moves and the tab is visible. With `prefers-reduced-motion` the reels
- * stay still and a progress bar takes their place. Everything here is decoration, so the parent
+ * they follow its playhead: while the tape plays at its normal speed the angle comes from
+ * `currentTime` at a constant speed, the supply pack shrinks and the take-up pack grows with the
+ * time played on the side. The reels speed up when the tape starts, coast to a halt when it stops,
+ * and spin about six times faster while fast-forwarding or rewinding (see `player/reelMotion.ts`).
+ * A `requestAnimationFrame` loop writes to the elements through refs (never React state). It runs
+ * only while the tape moves or the reels are still coasting, and while the tab is visible. With
+ * `prefers-reduced-motion` the reels stay still and a progress bar takes their place. Everything here is decoration, so the parent
  * hides it from assistive technology.
  */
 export function TapeReels({ accent, spoke = "#2a2b2f", tape = "#4a3020", engine }: TapeReelsProps) {

@@ -232,8 +232,9 @@ function Console({ playerDeps }: AppProps) {
             value={panel}
             onValueChange={(id) => setPanel(id as PanelId)}
             showTabList={!mobile}
+            indicator
             className="flex min-h-0 flex-1 flex-col"
-            listClassName="flex shrink-0 border-b border-line"
+            listClassName="ui-tab-list flex shrink-0 border-b border-line"
             tabClassName="ui-tab"
             panelClassName="min-h-0 flex-1 overflow-y-auto overscroll-contain p-4"
             tabs={[

@@ -1,4 +1,5 @@
 import { useId, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { useReducedMotion } from "../../hooks/useReducedMotion";
 
 export interface TabItem {
   /** Stable key for the tab. Used for `value` and in element ids. */
@@ -23,6 +24,11 @@ interface TabsProps {
    * bar) hides them. The panels stay labelled by their tab.
    */
   showTabList?: boolean;
+  /**
+   * Draw a bar under the selected tab that slides to the next one. It assumes the tab buttons
+   * share the width equally (`flex: 1 1 0`). The slide is left off with reduced motion.
+   */
+  indicator?: boolean;
   className?: string;
   listClassName?: string;
   tabClassName?: string;
@@ -41,12 +47,14 @@ export function Tabs({
   defaultValue,
   onValueChange,
   showTabList = true,
+  indicator = false,
   className,
   listClassName,
   tabClassName,
   panelClassName,
 }: TabsProps) {
   const base = useId();
+  const reducedMotion = useReducedMotion();
   const [inner, setInner] = useState(defaultValue ?? tabs[0]?.id);
   const selected = value ?? inner;
   const buttons = useRef(new Map<string, HTMLButtonElement>());
@@ -79,6 +87,7 @@ export function Tabs({
     select(tabs[next].id, true);
   };
 
+  const selectedIndex = Math.max(0, tabs.findIndex((tab) => tab.id === selected));
   const tabId = (id: string) => `${base}-tab-${id}`;
   const panelId = (id: string) => `${base}-panel-${id}`;
 
@@ -108,6 +117,17 @@ export function Tabs({
             </button>
           );
         })}
+        {indicator && showTabList && tabs.length > 0 && (
+          <span
+            aria-hidden="true"
+            data-testid="tab-indicator"
+            className={`ui-tab-indicator${reducedMotion ? "" : " ui-tab-indicator-motion"}`}
+            style={{
+              width: `${100 / tabs.length}%`,
+              transform: `translateX(${selectedIndex * 100}%)`,
+            }}
+          />
+        )}
       </div>
       {tabs.map((tab) => (
         <div

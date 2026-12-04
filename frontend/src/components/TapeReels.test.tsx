@@ -1,7 +1,8 @@
 import { act, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { PlayerEngine } from "../player/engine";
-import { HUB_RADIUS, reelAngle, reelRadii } from "../player/reels";
+import { REEL_ACCEL_MS, REEL_DECEL_MS, REEL_SCRUB_FACTOR } from "../player/reelMotion";
+import { HUB_RADIUS, REEL_DEG_PER_SEC, reelAngle, reelRadii } from "../player/reels";
 import { flush, makeHarness, type PlayerHarness } from "../test/fakeAudio";
 import { makeDesign, makeTrack } from "../test/fixtures";
 import type { Track } from "../types/track";
@@ -115,14 +116,19 @@ describe("TapeReels with a player", () => {
     expect(rotation(hubs()[0])).toBe(`rotate(${-reelAngle(2)}deg)`);
   });
 
-  it("stops the loop when the tape pauses, and starts it again on Play", async () => {
+  it("keeps the loop only while the reels coast after a pause, then stops it, and restarts it on Play", async () => {
     const { engine } = await loadedEngine();
     render(<TapeReels accent="x" engine={engine} />);
     expect(frames.size).toBe(1);
 
     act(() => engine.pause());
+    // The reels are still turning: the loop goes on while they coast to a halt.
+    runFrame(1000);
+    expect(frames.size).toBe(1);
+    runFrame(1000 + REEL_DECEL_MS / 2);
+    expect(frames.size).toBe(1);
+    runFrame(1000 + REEL_DECEL_MS + 16);
     expect(frames.size).toBe(0);
-    expect(cancelFrame).toHaveBeenCalled();
 
     const calls = requestFrame.mock.calls.length;
     act(() => engine.play());
@@ -145,16 +151,35 @@ describe("TapeReels with a player", () => {
     expect(rotation(hubs()[1])).toBe(rotation(hubs()[0]));
   });
 
-  it("holds the reels still while paused: the same time draws the same angle", async () => {
+  it("holds the reels still once they have coasted to a halt", async () => {
     const { engine, h } = await loadedEngine();
     h.cors.currentTime = 3;
     render(<TapeReels accent="x" engine={engine} />);
-    runFrame();
-    const playing = rotation(hubs()[0]);
+    runFrame(0);
 
     act(() => engine.pause());
-    runFrame();
-    expect(rotation(hubs()[0])).toBe(playing);
+    runFrame(100);
+    runFrame(100 + REEL_DECEL_MS + 50);
+    const rest = rotation(hubs()[0]);
+    expect(frames.size).toBe(0);
+
+    // Nothing moves, and a repaint of the same player state draws the same angle.
+    act(() => engine.pause());
+    expect(rotation(hubs()[0])).toBe(rest);
+  });
+
+  it("keeps the pack radius exact while the reels coast", async () => {
+    const { engine, h } = await loadedEngine();
+    render(<TapeReels accent="x" engine={engine} />);
+    h.cors.currentTime = 40;
+    runFrame(0);
+    act(() => engine.pause());
+    runFrame(10);
+    runFrame(10 + REEL_DECEL_MS / 3);
+
+    const expected = reelRadii(40, 200);
+    expect(packs()[0].style.transform).toBe(`scale(${expected.supply})`);
+    expect(packs()[1].style.transform).toBe(`scale(${expected.takeUp})`);
   });
 
   it("shrinks the supply pack and grows the take-up pack with the time played on the side", async () => {
@@ -183,20 +208,81 @@ describe("TapeReels with a player", () => {
     expect(Number(disc.getAttribute("r"))).toBeCloseTo(HUB_RADIUS * REEL_RADIUS, 5);
   });
 
-  it("runs while scrubbing a paused tape, and turns back when rewinding", async () => {
+  /** The angle drawn on the first hub, in degrees (the transform turns the other way). */
+  const drawn = () => -Number(/rotate\((-?[\d.e-]+)deg\)/.exec(rotation(hubs()[0]))![1]);
+  /** How far the reels turned between two angles, from -180 to 180 degrees. */
+  const turned = (from: number, to: number) => ((((to - from) % 360) + 540) % 360) - 180;
+
+  async function pausedEngineAt(time: number) {
     const { engine, h } = await loadedEngine();
-    h.cors.currentTime = 10;
+    h.cors.currentTime = time;
     act(() => engine.pause());
+    return { engine, h };
+  }
+
+  it("spins forward at about six times the play speed while fast-forwarding", async () => {
+    const { engine } = await pausedEngineAt(10);
     render(<TapeReels accent="x" engine={engine} />);
     expect(requestFrame).not.toHaveBeenCalled();
 
-    act(() => engine.startScrub("rewind"));
+    act(() => engine.startScrub("forward"));
     expect(frames.size).toBe(1);
-    runFrame();
-    expect(rotation(hubs()[0])).toBe(`rotate(${-reelAngle(h.cors.currentTime)}deg)`);
+    runFrame(0);
+    runFrame(REEL_ACCEL_MS + 100);
+    const before = drawn();
+    runFrame(REEL_ACCEL_MS + 200);
 
+    // 0.1 s at 6 x 90 deg/s, in the playing direction (the drawn angle grows).
+    expect(turned(before, drawn())).toBeCloseTo(REEL_DEG_PER_SEC * REEL_SCRUB_FACTOR * 0.1, 0);
+  });
+
+  it("turns back while rewinding, at the same speed", async () => {
+    const { engine } = await pausedEngineAt(10);
+    render(<TapeReels accent="x" engine={engine} />);
+
+    act(() => engine.startScrub("rewind"));
+    runFrame(0);
+    runFrame(REEL_ACCEL_MS + 100);
+    const before = drawn();
+    runFrame(REEL_ACCEL_MS + 200);
+
+    expect(turned(before, drawn())).toBeCloseTo(-REEL_DEG_PER_SEC * REEL_SCRUB_FACTOR * 0.1, 0);
+  });
+
+  it("coasts to a halt after a scrub, and then stops the loop", async () => {
+    const { engine } = await pausedEngineAt(10);
+    render(<TapeReels accent="x" engine={engine} />);
+
+    act(() => engine.startScrub("forward"));
+    runFrame(0);
+    runFrame(1000);
     act(() => engine.stopScrub());
+    // Still turning for a moment.
+    runFrame(1100);
+    expect(frames.size).toBe(1);
+    runFrame(1100 + REEL_DECEL_MS + 20);
     expect(frames.size).toBe(0);
+  });
+
+  it("speeds up over about 400 ms when the tape starts, instead of jumping to full speed", async () => {
+    const { engine, h } = await pausedEngineAt(0);
+    h.cors.currentTime = 0;
+    render(<TapeReels accent="x" engine={engine} />);
+
+    act(() => engine.play());
+    runFrame(1000);
+    const angles: number[] = [];
+    // The fake playhead does not move, so the angle shows the speed of the reels alone.
+    // The ramp lasts 400 ms, so these four steps are all inside it.
+    for (let step = 1; step <= 4; step += 1) {
+      runFrame(1000 + step * 80);
+      angles.push(drawn());
+    }
+    const advances = angles.map((angle, i) => turned(i === 0 ? 0 : angles[i - 1], angle));
+    // Each 80 ms step turns the reels farther than the one before: they are speeding up.
+    for (let i = 1; i < advances.length; i += 1) expect(advances[i]).toBeGreaterThan(advances[i - 1]);
+    // The first step is far below full speed (full speed is 7.2 degrees in 80 ms).
+    expect(advances[0]).toBeLessThan(REEL_DEG_PER_SEC * 0.08 * 0.5);
   });
 
   it("stops while the tab is hidden and resumes when it shows again", async () => {

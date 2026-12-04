@@ -141,3 +141,41 @@ describe("ToastProvider", () => {
     expect(api).toBeNull();
   });
 });
+
+describe("Toast motion", () => {
+  function stubMotion(reduce: boolean) {
+    vi.stubGlobal(
+      "matchMedia",
+      vi.fn(() => ({ matches: reduce, addEventListener: () => {}, removeEventListener: () => {} })),
+    );
+  }
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it("gives a toast the slide-in class", async () => {
+    stubMotion(false);
+    const user = userEvent.setup();
+    render(
+      <ToastProvider>
+        <Notifier text="Saved" />
+      </ToastProvider>,
+    );
+    await user.click(screen.getByRole("button", { name: "Notify Saved" }));
+    expect(screen.getByText("Saved")).toHaveClass("ui-toast", "ui-toast-motion");
+  });
+
+  it("leaves the slide-in class off with prefers-reduced-motion", async () => {
+    stubMotion(true);
+    const user = userEvent.setup();
+    render(
+      <ToastProvider>
+        <Notifier text="Saved" />
+      </ToastProvider>,
+    );
+    await user.click(screen.getByRole("button", { name: "Notify Saved" }));
+    expect(screen.getByText("Saved")).toHaveClass("ui-toast");
+    expect(screen.getByText("Saved")).not.toHaveClass("ui-toast-motion");
+  });
+});

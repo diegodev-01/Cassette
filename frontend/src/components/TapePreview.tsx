@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from "react";
+import { useReducedMotion } from "../hooks/useReducedMotion";
 import type { TapeDesign } from "../domain/design";
 import { INKS } from "../themes/ink";
 import { SHELL_THEMES } from "../themes/shell";
@@ -6,6 +7,7 @@ import { TYPOGRAPHIES } from "../themes/typography";
 import type { PlayerEngine } from "../player/engine";
 import type { SideId } from "../player/types";
 import { CassetteSvg } from "./cassette/CassetteSvg";
+import { useCassetteFlip } from "./cassette/useCassetteFlip";
 
 interface TapePreviewProps {
   design: TapeDesign;
@@ -34,7 +36,11 @@ export function TapePreview({ design, engine, compact = false }: TapePreviewProp
   const sticker = design.center_sticker;
   const typography = TYPOGRAPHIES[sticker.typography];
   const ink = INKS[sticker.ink];
-  const side = useEngineSide(engine);
+  const target = useEngineSide(engine);
+  const reduced = useReducedMotion();
+  // The deck is already on `target`. The cassette follows it with a turn-over, and clicks halfway.
+  const flip = useCassetteFlip(target, reduced, () => engine?.playClick("flip"));
+  const { state } = flip;
 
   return (
     <figure
@@ -42,7 +48,27 @@ export function TapePreview({ design, engine, compact = false }: TapePreviewProp
       className={`flex flex-col gap-2 ${compact ? "w-32 shrink-0 sm:w-44" : ""}`}
     >
       <div aria-hidden="true" className="cassette-stage mx-auto w-full max-w-[15rem] sm:max-w-sm">
-        <CassetteSvg design={design} engine={engine} compact={compact} side={side} />
+        <div className="cassette-flip" data-side={flip.shown}>
+          <div
+            className="cassette-card"
+            data-flip={flip.flipping ? "running" : "idle"}
+            data-testid="cassette-card"
+          >
+            <div className="cassette-face">
+              <CassetteSvg
+                design={design}
+                engine={engine}
+                compact={compact}
+                side={state.phase === "flipping" ? state.from : target && state.side}
+              />
+            </div>
+            {state.phase === "flipping" && (
+              <div className="cassette-face cassette-face-back">
+                <CassetteSvg design={design} engine={engine} compact={compact} side={state.to} />
+              </div>
+            )}
+          </div>
+        </div>
       </div>
       <figcaption className="sr-only">
         Cassette preview, {theme.label} shell.{" "}

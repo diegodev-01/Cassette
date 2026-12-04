@@ -4,6 +4,7 @@ import { DEFAULT_TAPE_DESIGN } from "../../domain/design";
 import { flush, makeHarness, type PlayerHarness } from "../../test/fakeAudio";
 import { makeTrack } from "../../test/fixtures";
 import type { Track } from "../../types/track";
+import { FLIP_DURATION_MS } from "../cassette/flip";
 import { Player } from "../Player";
 import { DeckDisplay } from "./DeckDisplay";
 import { DeckLeds } from "./DeckLeds";
@@ -36,6 +37,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  vi.useRealTimers();
   vi.restoreAllMocks();
 });
 
@@ -207,11 +209,15 @@ describe("Deck", () => {
   });
 
   it("marks the side on the cassette label after a flip, and lights the matching LED", () => {
+    vi.useFakeTimers();
     const { container } = renderDeck([track(1)], [track(11)]);
     const marker = () => container.querySelector("[data-part='side-marker']")!.textContent;
     expect(marker()).toBe("A");
 
     fireEvent.click(button("Flip to Side B"));
+    // The deck is on Side B at once. The cassette finishes its turn after the animation.
+    expect(button("Flip to Side A")).toBeInTheDocument();
+    act(() => void vi.advanceTimersByTime(FLIP_DURATION_MS));
 
     expect(marker()).toBe("B");
     const lit = Array.from(container.querySelectorAll(".deck-led[data-lit='true']")).map(
@@ -220,6 +226,23 @@ describe("Deck", () => {
     expect(lit).toContain("B");
     expect(lit).not.toContain("A");
     expect(container.querySelector(".vfd-glass")).toHaveTextContent("B");
+  });
+
+  it("keeps the Flip button working while the cassette turns: the deck never waits for the animation", () => {
+    vi.useFakeTimers();
+    const { container } = renderDeck([track(1)], [track(11)]);
+
+    fireEvent.click(button("Flip to Side B"));
+    expect(screen.getByText("Side B", { selector: "p" })).toBeInTheDocument();
+    // Mid-turn, the button is enabled and answers at once.
+    fireEvent.click(button("Flip to Side A"));
+    expect(screen.getByText("Side A", { selector: "p" })).toBeInTheDocument();
+    fireEvent.click(button("Flip to Side B"));
+    expect(screen.getByText("Side B", { selector: "p" })).toBeInTheDocument();
+
+    act(() => void vi.advanceTimersByTime(FLIP_DURATION_MS * 3));
+    expect(container.querySelector("[data-part='side-marker']")!.textContent).toBe("B");
+    expect(container.querySelector("[data-testid='cassette-card']")).toHaveAttribute("data-flip", "idle");
   });
 
   it("hides the faceplate decoration from assistive technology", () => {

@@ -9,6 +9,7 @@ import {
   type ReactNode,
 } from "react";
 import { createPortal } from "react-dom";
+import { useReducedMotion } from "../../hooks/useReducedMotion";
 import { INERT_EXEMPT_ATTRIBUTE } from "./overlayStack";
 
 /** How long a toast stays on screen. */
@@ -56,6 +57,7 @@ export function useToast(): ToastApi | null {
  */
 export function ToastProvider({ children }: { children: ReactNode }) {
   const [toasts, setToasts] = useState<ToastItem[]>([]);
+  const reducedMotion = useReducedMotion();
   const nextId = useRef(1);
   const timers = useRef(new Map<number, number>());
 
@@ -116,7 +118,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
             className="ui-toast-list"
           >
             {toasts.map((toast) => (
-              <p key={toast.id} className="ui-toast">
+              <p key={toast.id} className={`ui-toast${reducedMotion ? "" : " ui-toast-motion"}`}>
                 {toast.text}
               </p>
             ))}

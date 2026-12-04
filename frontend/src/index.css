@@ -97,7 +97,15 @@
     transparent 2px 4px
   );
 
-  /* Bevels and key travel. */
+  /*
+   * Key travel. A key moves down `--travel-key` over `--duration-key` (about 60 to 90 ms, only
+   * `transform` animates). Reduced motion keeps a 1px step and drops the transition.
+   */
+  --duration-key: 70ms;
+  --travel-key: 2px;
+  --travel-deck-key: 3px;
+
+  /* Bevels. */
   --shadow-key:
     inset 0 1px 0 rgb(255 255 255 / 0.12), inset 0 -2px 0 rgb(0 0 0 / 0.45), 0 3px 0 #060607,
     0 6px 8px -2px rgb(0 0 0 / 0.6);
@@ -478,6 +486,10 @@ textarea {
       inset 0 1px 0 rgb(255 255 255 / 0.06),
       0 8px 24px -8px rgb(0 0 0 / 0.8);
   }
+  /* A toast slides up and fades in. Left off with reduced motion (Toast.tsx). */
+  .ui-toast-motion {
+    animation: ui-toast-in 220ms var(--ease-overlay) both;
+  }
 
   /* Skip link: off screen until it gets keyboard focus. */
   .ui-skip-link {
@@ -517,17 +529,18 @@ textarea {
     color: var(--color-ink);
     box-shadow: var(--shadow-key);
     cursor: pointer;
+    transition: transform var(--duration-key) ease-out;
   }
   .ui-button:hover:not(:disabled):not([aria-disabled="true"]) {
     border-color: var(--color-accent);
     color: var(--color-accent-strong);
   }
   .ui-button:active:not(:disabled):not([aria-disabled="true"]) {
-    transform: translateY(2px);
+    transform: translateY(var(--travel-key));
     box-shadow: var(--shadow-key-pressed);
   }
   .ui-button[aria-pressed="true"] {
-    transform: translateY(2px);
+    transform: translateY(var(--travel-key));
     border-color: var(--color-accent);
     background: linear-gradient(180deg, #17191c, var(--color-surface-inset));
     color: var(--color-accent);
@@ -577,13 +590,14 @@ textarea {
     color: var(--color-ink);
     box-shadow: var(--shadow-key);
     cursor: pointer;
+    transition: transform var(--duration-key) ease-out;
   }
   .ui-icon-button:hover {
     border-color: var(--color-accent);
     color: var(--color-accent-strong);
   }
   .ui-icon-button:active {
-    transform: translateY(2px);
+    transform: translateY(var(--travel-key));
     box-shadow: var(--shadow-key-pressed);
   }
 
@@ -603,7 +617,6 @@ textarea {
     min-height: 2.75rem;
     flex: 1 1 0;
     border: 0;
-    border-bottom: 2px solid transparent;
     background: transparent;
     padding: 0.5rem 1rem;
     font-family: var(--font-display);
@@ -615,8 +628,26 @@ textarea {
     color: var(--color-accent-strong);
   }
   .ui-tab[aria-selected="true"] {
-    border-bottom-color: var(--color-accent);
     color: var(--color-accent);
+  }
+  /*
+   * The bar under the selected tab. It is one element that slides: `Tabs` sets its width to one
+   * tab (the tabs are equal) and moves it with a transform. The slide is left off with reduced motion.
+   */
+  .ui-tab-list {
+    position: relative;
+  }
+  .ui-tab-indicator {
+    position: absolute;
+    bottom: 0;
+    left: 0;
+    height: 2px;
+    background: var(--color-accent);
+    box-shadow: 0 0 8px rgb(255 176 46 / 0.6);
+    pointer-events: none;
+  }
+  .ui-tab-indicator-motion {
+    transition: transform var(--duration-overlay) var(--ease-overlay);
   }
 
   /* Mobile bottom bar: a strip of the chassis. */
@@ -660,8 +691,28 @@ textarea {
   }
 }
 
+@keyframes ui-toast-in {
+  from {
+    opacity: 0;
+    transform: translateY(0.75rem);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
-  .ui-dialog-motion {
+  :root {
+    --duration-key: 0ms;
+    --travel-key: 1px;
+    --travel-deck-key: 1px;
+  }
+  .ui-dialog-motion,
+  .ui-tab-indicator-motion {
     transition: none;
+  }
+  .ui-toast-motion {
+    animation: none;
   }
 }
