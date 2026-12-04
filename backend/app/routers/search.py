@@ -10,6 +10,7 @@ from app.config import Settings, get_settings
 from app.dataset import FeatureIndex, enrich_tracks
 from app.models.track import Track
 from app.recommender import VectorIndex
+from app.recommender.live_cache import LiveCache
 
 router = APIRouter()
 
@@ -34,6 +35,19 @@ def get_feature_index(request: Request) -> FeatureIndex:
 def get_vector_index(request: Request) -> VectorIndex | None:
     # None when the lifespan has not run or no dataset is configured.
     return getattr(request.app.state, "vector_index", None)
+
+
+def get_live_cache(
+    request: Request, settings: Annotated[Settings, Depends(get_settings)]
+) -> LiveCache:
+    """The process-wide live lookup cache (created on first use without a lifespan)."""
+    cache = getattr(request.app.state, "live_cache", None)
+    if cache is None:
+        cache = LiveCache(
+            settings.side_b_live_cache_ttl_sec, settings.side_b_live_cache_max_entries
+        )
+        request.app.state.live_cache = cache
+    return cache
 
 
 @router.get("/search", response_model=SearchResponse)

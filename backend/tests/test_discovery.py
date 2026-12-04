@@ -355,3 +355,203 @@ async def test_limits_are_clamped():
     await provider.artist_top_tracks("117", 10_000)
     await provider.artist_top_tracks("117", 0)
     assert [r.url.params["limit"] for r in seen] == ["100", "1"]
+
+
+# --- shared cache ---------------------------------------------------------------------
+
+
+def cached_provider(handler, cache=None, **kwargs):
+    from app.recommender.live_cache import LiveCache
+
+    cache = cache if cache is not None else LiveCache(600, 64)
+    provider, seen = provider_for(handler, cache=cache, **kwargs)
+    return provider, seen, cache
+
+
+async def test_a_repeated_lookup_is_served_from_the_cache():
+    provider, seen, _ = cached_provider(routes({"/artist/117/top": TOP}))
+    first = await provider.artist_top_tracks("117", 10)
+    second = await provider.artist_top_tracks("117", 10)
+    assert len(seen) == 1
+    assert [d.track.track_id for d in second] == [d.track.track_id for d in first]
+    assert provider.cache_hits == 1
+
+
+async def test_every_lookup_kind_is_cached():
+    provider, seen, _ = cached_provider(
+        routes(
+            {
+                "/search/artist": SEARCH,
+                "/artist/117/related": RELATED,
+                "/artist/117/top": TOP,
+                "/chart/132/tracks": CHART,
+            }
+        )
+    )
+    for _ in range(2):
+        assert await provider.find_artist("Slipknot") == "117"
+        assert await provider.related_artists("117", 10)
+        assert await provider.artist_top_tracks("117", 10)
+        assert await provider.genre_chart_tracks("pop", 50)
+    assert len(seen) == 4
+    assert provider.cache_hits == 4
+
+
+async def test_the_cache_is_shared_between_provider_instances():
+    from app.recommender.live_cache import LiveCache
+
+    cache = LiveCache(600, 64)
+    one, seen_one, _ = cached_provider(routes({"/artist/117/top": TOP}), cache)
+    two, seen_two, _ = cached_provider(routes({"/artist/117/top": TOP}), cache)
+    await one.artist_top_tracks("117", 10)
+    await two.artist_top_tracks("117", 10)
+    assert (len(seen_one), len(seen_two)) == (1, 0)
+    assert two.cache_hits == 1 and two.requests_made == 0
+
+
+async def test_cache_hits_do_not_count_toward_the_request_cap():
+    from app.recommender.live_cache import LiveCache
+
+    cache = LiveCache(600, 64)
+    warm, _, _ = cached_provider(routes({"/artist/117/top": TOP}), cache)
+    await warm.artist_top_tracks("117", 10)
+
+    provider, seen, _ = cached_provider(
+        routes({"/artist/117/top": TOP, "/artist/935/top": TOP}), cache, max_requests=2
+    )
+    for _ in range(5):
+        assert await provider.artist_top_tracks("117", 10)  # hits
+    assert provider.requests_made == 0 and provider.requests_remaining == 2
+    # Both real requests still fit under the cap of 2.
+    assert await provider.artist_top_tracks("935", 10)
+    assert await provider.artist_top_tracks("935", 5)
+    assert provider.requests_made == 2 and provider.requests_remaining == 0
+    assert await provider.artist_top_tracks("935", 3) == []  # a third real request: capped
+    assert len(seen) == 2
+    assert provider.cache_hits == 5
+
+
+async def test_a_lookup_that_joins_an_in_flight_one_is_not_a_request():
+    async def slow(request):
+        await asyncio.sleep(0.02)
+        return httpx.Response(200, json=TOP)
+
+    provider, seen, _ = cached_provider(slow)
+    results = await asyncio.gather(*(provider.artist_top_tracks("117", 10) for _ in range(4)))
+    assert all(len(r) == 3 for r in results)
+    assert len(seen) == 1
+    assert provider.requests_made == 1
+    assert provider.cache_hits == 3
+
+
+@pytest.mark.parametrize("handler", failing_handlers(), ids=lambda h: h.__name__)
+async def test_failures_are_not_cached(handler):
+    provider, seen, cache = cached_provider(handler)
+    assert await provider.artist_top_tracks("117", 10) == []
+    assert await provider.find_artist("Slipknot") is None
+    assert len(cache) == 0
+    await provider.artist_top_tracks("117", 10)
+    # The failed lookup was retried instead of replayed from the cache.
+    assert len(seen) == 3
+    assert provider.cache_hits == 0
+
+
+async def test_a_failure_does_not_poison_a_later_success():
+    state = {"ok": False}
+
+    def handler(request):
+        if not state["ok"]:
+            return httpx.Response(500, json={})
+        return httpx.Response(200, json=TOP)
+
+    provider, seen, _ = cached_provider(handler)
+    assert await provider.artist_top_tracks("117", 10) == []
+    state["ok"] = True
+    assert len(await provider.artist_top_tracks("117", 10)) == 3
+    assert len(await provider.artist_top_tracks("117", 10)) == 3
+    assert len(seen) == 2
+
+
+async def test_a_capped_lookup_is_not_cached():
+    provider, seen, cache = cached_provider(routes({"/artist/117/top": TOP}), max_requests=0)
+    assert await provider.artist_top_tracks("117", 10) == []
+    assert len(cache) == 0 and seen == []
+    assert provider.failures == {}
+
+
+async def test_an_unknown_artist_is_cached_as_a_successful_empty_answer():
+    provider, seen, _ = cached_provider(routes({"/search/artist": {"data": [], "total": 0}}))
+    assert await provider.find_artist("Nobody") is None
+    assert await provider.find_artist("Nobody") is None
+    assert len(seen) == 1
+
+
+async def test_cached_tracks_keep_their_playback_urls():
+    provider, _, _ = cached_provider(routes({"/artist/117/top": TOP}))
+    first = await provider.artist_top_tracks("117", 10)
+    second = await provider.artist_top_tracks("117", 10)
+    assert first[0].track.playback.url is not None
+    assert second[0].track.playback.url == first[0].track.playback.url
+
+
+async def test_enrichment_uses_the_callers_feature_index_not_the_cached_one():
+    from app.recommender.live_cache import LiveCache
+
+    cache = LiveCache(600, 64)
+    row = DatasetRow(
+        dataset_id="r1", artist="Slipknot", title="Psychosocial",
+        energy=0.9, valence=0.3, tempo=140.0, tags=["metal"],
+    )
+    enriched, _, _ = cached_provider(
+        routes({"/artist/117/top": TOP}), cache, feature_index=FeatureIndex.from_rows([row])
+    )
+    plain, seen, _ = cached_provider(routes({"/artist/117/top": TOP}), cache)
+    assert any(d.track.audio_features for d in await enriched.artist_top_tracks("117", 10))
+    assert not any(d.track.audio_features for d in await plain.artist_top_tracks("117", 10))
+    assert seen == []
+
+
+async def test_callers_cannot_change_the_cached_list():
+    provider, _, _ = cached_provider(routes({"/artist/117/related": RELATED}))
+    first = await provider.related_artists("117", 10)
+    first.clear()
+    assert len(await provider.related_artists("117", 10)) == 4
+
+
+# --- failure kinds -------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    "handler,kind",
+    [
+        (failing_handlers()[0], "error"),
+        (failing_handlers()[1], "rate_limited"),
+        (failing_handlers()[2], "rate_limited"),
+        (failing_handlers()[3], "error"),
+        (failing_handlers()[6], "error"),
+    ],
+    ids=["http_500", "http_429", "deezer_quota", "not_json", "transport_error"],
+)
+async def test_failures_are_tallied_by_kind(handler, kind):
+    provider, _ = provider_for(handler)
+    await provider.artist_top_tracks("117", 10)
+    assert provider.failures == {kind: 1}
+
+
+async def test_a_timeout_is_tallied_as_a_timeout():
+    async def slow(request):
+        await asyncio.sleep(5)
+        return httpx.Response(200, json=TOP)
+
+    provider = DeezerDiscovery(httpx.AsyncClient(transport=httpx.MockTransport(slow)), 0.05)
+    await provider.artist_top_tracks("117", 10)
+    assert provider.failures == {"timeout": 1}
+
+
+async def test_a_deezer_error_with_another_code_is_not_a_rate_limit():
+    def handler(request):
+        return httpx.Response(200, json={"error": {"code": 800, "type": "DataException"}})
+
+    provider, _ = provider_for(handler)
+    await provider.artist_top_tracks("117", 10)
+    assert provider.failures == {"error": 1}

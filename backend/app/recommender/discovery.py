@@ -22,12 +22,20 @@ Failure policy is the aggregator's: every request goes through the shared
 client under the per-source timeout, and any error, timeout, error payload or
 malformed answer gives an empty result. Nothing is raised, and only the error
 class is logged: httpx messages carry request URLs.
+
+With a `LiveCache`, each lookup is cached by its arguments. Only successful
+answers are stored, so a failure is retried by the next request. A cache hit
+makes no HTTP request and does not count toward `max_requests`. The provider
+also tallies failures by kind (`timeout`, `rate_limited`, `error`), which the
+Side B assembly turns into a fallback reason.
 """
 
 import asyncio
 import logging
+from collections import Counter
+from collections.abc import Awaitable, Callable, Hashable
 from dataclasses import dataclass
-from typing import Any, Protocol
+from typing import Any, Protocol, TypeVar
 
 import httpx
 
@@ -38,8 +46,11 @@ from app.dataset import FeatureIndex, enrich_tracks
 from app.dataset.deezer_genres import DEEZER_GENRE_IDS
 from app.models.track import Track
 from app.recommender.index import artist_key
+from app.recommender.live_cache import LiveCache
 
 logger = logging.getLogger(__name__)
+
+T = TypeVar("T")
 
 DEEZER_API = "https://api.deezer.com"
 
@@ -113,12 +124,38 @@ def _rank_of(raw: Any) -> int | None:
     return int(rank) if rank >= 0 else None
 
 
+# Deezer reports quota errors with HTTP 200 and `{"error": {"code": 4}}`.
+_DEEZER_QUOTA_CODE = 4
+
+KIND_TIMEOUT = "timeout"
+KIND_RATE_LIMITED = "rate_limited"
+KIND_ERROR = "error"
+# Not an upstream failure: the request cap was reached, so nothing was asked.
+KIND_BUDGET = "budget"
+
+
+class LookupFailure(Exception):
+    """A lookup that did not produce an answer. `kind` says why.
+
+    Raised inside a fetch so that `LiveCache` never stores it, and turned into
+    an empty result at the provider boundary.
+    """
+
+    def __init__(self, kind: str) -> None:
+        super().__init__(kind)
+        self.kind = kind
+
+
 class DeezerDiscovery:
     """`DiscoveryProvider` over the public Deezer API.
 
     One instance serves one Side B request: it owns the request budget
     (`max_requests`) and the concurrency bound. Tracks are enriched with the
     dataset feature index, which rarely matches.
+
+    With a shared `cache`, answers are reused across requests. Only a real HTTP
+    request counts toward `max_requests`: a cache hit, or a lookup that joins
+    one already in flight, is free.
     """
 
     def __init__(
@@ -129,22 +166,68 @@ class DeezerDiscovery:
         *,
         max_requests: int = MAX_DISCOVERY_REQUESTS,
         concurrency: int = DISCOVERY_CONCURRENCY,
+        cache: LiveCache | None = None,
     ) -> None:
         self._client = client
         self._timeout = timeout
         self._feature_index = feature_index
         self._max_requests = max_requests
         self._semaphore = asyncio.Semaphore(concurrency)
+        self._cache = cache
         self._requests = 0
+        self._cache_hits = 0
+        self._failures: Counter[str] = Counter()
 
     @property
     def requests_made(self) -> int:
+        """HTTP requests made (cache hits excluded)."""
         return self._requests
 
-    async def _get(self, path: str, params: dict[str, Any]) -> dict[str, Any] | None:
-        """The JSON object of `GET path`, or None on any failure or an exhausted budget."""
+    @property
+    def requests_remaining(self) -> int:
+        return max(0, self._max_requests - self._requests)
+
+    @property
+    def cache_hits(self) -> int:
+        return self._cache_hits
+
+    @property
+    def failures(self) -> Counter[str]:
+        """Upstream failures so far, by kind (`timeout`, `rate_limited`, `error`)."""
+        return Counter(self._failures)
+
+    async def _lookup(
+        self, key: Hashable, fetch: Callable[[], Awaitable[T]], default: T
+    ) -> T:
+        """`fetch()` through the cache. Any failure gives `default`.
+
+        A failure is tallied by kind and never cached.
+        """
+        try:
+            if self._cache is None:
+                return await fetch()
+            value, served = await self._cache.get_or_fetch(key, fetch)
+        except asyncio.CancelledError:
+            raise
+        except LookupFailure as failure:
+            if failure.kind != KIND_BUDGET:
+                self._failures[failure.kind] += 1
+            return default
+        except Exception as exc:  # noqa: BLE001 - discovery must never fail a request
+            self._failures[KIND_ERROR] += 1
+            logger.info("discovery: lookup skipped (%s)", type(exc).__name__)
+            return default
+        if served:
+            self._cache_hits += 1
+        return value
+
+    async def _get(self, path: str, params: dict[str, Any]) -> dict[str, Any]:
+        """The JSON object of `GET path`. Raises `LookupFailure` otherwise.
+
+        The request cap is checked here, so only real requests are counted.
+        """
         if self._requests >= self._max_requests:
-            return None
+            raise LookupFailure(KIND_BUDGET)
         self._requests += 1
         try:
             async with self._semaphore:
@@ -153,76 +236,113 @@ class DeezerDiscovery:
                 )
         except asyncio.CancelledError:
             raise
+        except (asyncio.TimeoutError, httpx.TimeoutException):
+            logger.info("discovery: lookup skipped (timeout)")
+            raise LookupFailure(KIND_TIMEOUT) from None
+        except httpx.HTTPStatusError as exc:
+            status = exc.response.status_code
+            logger.info("discovery: lookup skipped (HTTP %s)", status)
+            raise LookupFailure(KIND_RATE_LIMITED if status == 429 else KIND_ERROR) from None
         except Exception as exc:  # noqa: BLE001 - discovery must never fail a request
             logger.info("discovery: lookup skipped (%s)", type(exc).__name__)
-            return None
+            raise LookupFailure(KIND_ERROR) from None
+        if not isinstance(payload, dict):
+            logger.info("discovery: lookup skipped (malformed answer)")
+            raise LookupFailure(KIND_ERROR)
         # Deezer reports quota and API errors with HTTP 200 and an `error` object.
-        if not isinstance(payload, dict) or "error" in payload:
+        if "error" in payload:
+            error = payload["error"]
+            quota = isinstance(error, dict) and error.get("code") == _DEEZER_QUOTA_CODE
             logger.info("discovery: lookup skipped (error payload)")
-            return None
+            raise LookupFailure(KIND_RATE_LIMITED if quota else KIND_ERROR)
         return payload
 
     @staticmethod
-    def _items(payload: dict[str, Any] | None) -> list[dict[str, Any]]:
-        data = payload.get("data") if payload is not None else None
+    def _items(payload: dict[str, Any]) -> list[dict[str, Any]]:
+        data = payload.get("data")
         if not isinstance(data, list):
-            return []
+            # A list answer without `data` is malformed, not empty: not cached.
+            raise LookupFailure(KIND_ERROR)
         return [item for item in data if isinstance(item, dict)]
 
-    def _tracks(self, payload: dict[str, Any] | None) -> list[DiscoveredTrack]:
-        """Playable tracks of a track list payload, in the catalog's order."""
-        found: list[tuple[Track, int | None]] = []
+    def _parse_tracks(self, payload: dict[str, Any]) -> tuple[DiscoveredTrack, ...]:
+        """Playable tracks of a track list payload, in the catalog's order.
+
+        Not enriched: the cache is shared, and the feature index belongs to the
+        caller (see `_enrich`).
+        """
+        found: list[DiscoveredTrack] = []
         for raw in self._items(payload):
             parsed = normalize_items(DeezerAdapter.source, [raw], DeezerAdapter.parse)
             if parsed and is_playable(parsed[0]):
-                found.append((parsed[0], _rank_of(raw)))
-        tracks = [track for track, _ in found]
-        if self._feature_index is not None:
-            tracks = enrich_tracks(tracks, self._feature_index)
+                found.append(DiscoveredTrack(parsed[0], _rank_of(raw)))
+        return tuple(found)
+
+    def _enrich(self, found: tuple[DiscoveredTrack, ...]) -> list[DiscoveredTrack]:
+        if self._feature_index is None or not found:
+            return list(found)
+        tracks = enrich_tracks([d.track for d in found], self._feature_index)
         return [
-            DiscoveredTrack(track, rank)
-            for track, (_, rank) in zip(tracks, found, strict=True)
+            DiscoveredTrack(track, d.rank) for track, d in zip(tracks, found, strict=True)
         ]
 
     async def find_artist(self, name: str) -> str | None:
         if not name.strip():
             return None
-        payload = await self._get(
-            "/search/artist", {"q": name, "limit": _ARTIST_SEARCH_LIMIT}
-        )
         wanted = artist_key(name)
-        for item in self._items(payload):
-            hit, ident = item.get("name"), item.get("id")
-            if isinstance(hit, str) and ident is not None and artist_key(hit) == wanted:
-                return str(ident)
-        return None
+
+        async def fetch() -> str | None:
+            payload = await self._get(
+                "/search/artist", {"q": name, "limit": _ARTIST_SEARCH_LIMIT}
+            )
+            for item in self._items(payload):
+                hit, ident = item.get("name"), item.get("id")
+                if isinstance(hit, str) and ident is not None and artist_key(hit) == wanted:
+                    return str(ident)
+            return None
+
+        return await self._lookup(("deezer", "find_artist", wanted), fetch, None)
 
     async def related_artists(self, artist_id: str, limit: int) -> list[RelatedArtist]:
         if not artist_id.isdigit():
             return []
-        payload = await self._get(f"/artist/{artist_id}/related", {"limit": _clamp(limit)})
-        related: list[RelatedArtist] = []
-        for item in self._items(payload):
-            ident, name = item.get("id"), item.get("name")
-            if ident is None or not isinstance(name, str) or not name.strip():
-                continue
-            fans = item.get("nb_fan")
-            related.append(
-                RelatedArtist(
-                    id=str(ident),
-                    name=name.strip(),
-                    nb_fan=fans if isinstance(fans, int) and not isinstance(fans, bool) else None,
+        limit = _clamp(limit)
+
+        async def fetch() -> tuple[RelatedArtist, ...]:
+            payload = await self._get(f"/artist/{artist_id}/related", {"limit": limit})
+            related: list[RelatedArtist] = []
+            for item in self._items(payload):
+                ident, name = item.get("id"), item.get("name")
+                if ident is None or not isinstance(name, str) or not name.strip():
+                    continue
+                fans = item.get("nb_fan")
+                related.append(
+                    RelatedArtist(
+                        id=str(ident),
+                        name=name.strip(),
+                        nb_fan=fans
+                        if isinstance(fans, int) and not isinstance(fans, bool)
+                        else None,
+                    )
                 )
-            )
-        return related
+            return tuple(related)
+
+        found = await self._lookup(("deezer", "related", artist_id, limit), fetch, ())
+        return list(found)
 
     async def artist_top_tracks(
         self, artist_id: str, limit: int
     ) -> list[DiscoveredTrack]:
         if not artist_id.isdigit():
             return []
-        payload = await self._get(f"/artist/{artist_id}/top", {"limit": _clamp(limit)})
-        return self._tracks(payload)
+        limit = _clamp(limit)
+
+        async def fetch() -> tuple[DiscoveredTrack, ...]:
+            payload = await self._get(f"/artist/{artist_id}/top", {"limit": limit})
+            return self._parse_tracks(payload)
+
+        found = await self._lookup(("deezer", "top", artist_id, limit), fetch, ())
+        return self._enrich(found)
 
     async def genre_chart_tracks(
         self, genre: str, limit: int
@@ -230,5 +350,11 @@ class DeezerDiscovery:
         genre_id = DEEZER_GENRE_IDS.get(genre)
         if genre_id is None:
             return []
-        payload = await self._get(f"/chart/{genre_id}/tracks", {"limit": _clamp(limit)})
-        return self._tracks(payload)
+        limit = _clamp(limit)
+
+        async def fetch() -> tuple[DiscoveredTrack, ...]:
+            payload = await self._get(f"/chart/{genre_id}/tracks", {"limit": limit})
+            return self._parse_tracks(payload)
+
+        found = await self._lookup(("deezer", "chart", genre_id, limit), fetch, ())
+        return self._enrich(found)

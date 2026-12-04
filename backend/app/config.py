@@ -36,6 +36,12 @@ class Settings(BaseSettings):
     # How many Side A artists to sample for discovery lookups.
     side_b_discovery_artist_sample: int = Field(default=3, ge=1, le=5)
 
+    # In-memory cache of live discovery lookups, shared by the whole process.
+    # The TTL is capped at 15 minutes because Deezer preview URLs, which the
+    # cache keeps, are signed for about that long.
+    side_b_live_cache_ttl_sec: float = Field(default=600.0, ge=60.0, le=900.0)
+    side_b_live_cache_max_entries: int = Field(default=512, ge=16, le=10_000)
+
     # Overall deadline for `POST /tracks/resolve` (lookups by track ID).
     tracks_resolve_deadline_sec: float = Field(default=8.0, ge=2.0, le=15.0)
 
