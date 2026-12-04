@@ -1,26 +1,73 @@
 @import "tailwindcss";
 
-@theme {
-  /* Typewriter face for headings. Already self-hosted and precached by fonts.css. */
-  --font-display: "Special Elite", ui-monospace, "SFMono-Regular", Menlo, monospace;
-}
-
 /*
- * Placeholder design tokens for the console layout. The hardware look (pass 2) replaces the
- * values here, so layout and overlay components use these names and not raw palette colours.
- * `static` keeps them in the CSS even when only plain CSS below refers to them.
+ * Hardware design tokens. Every colour is a plain #rrggbb so the contrast unit test
+ * (src/lib/tokens.contrast.test.ts) can read this file and check each text-on-surface pair.
+ * `static` keeps all of them in the CSS even when only plain CSS below refers to them.
+ *
+ * The look is a cassette deck: matte black plastic chassis, a brushed aluminium faceplate,
+ * raised keys and inset wells, a warm amber LED, a red REC tone, and a cyan-green phosphor
+ * (VFD) display.
  */
 @theme static {
-  --color-surface: var(--color-stone-900);
-  --color-surface-raised: var(--color-stone-800);
-  --color-line: var(--color-stone-700);
-  --color-line-strong: var(--color-stone-600);
-  --color-ink: var(--color-stone-100);
-  --color-ink-muted: var(--color-stone-400);
-  --color-accent: var(--color-amber-400);
-  --color-accent-strong: var(--color-amber-300);
-  --color-on-accent: var(--color-stone-950);
-  --color-danger: var(--color-red-300);
+  /* Typewriter face for headings. Self-hosted and precached by fonts.css. */
+  --font-display: "Special Elite", ui-monospace, "SFMono-Regular", Menlo, monospace;
+  /* Phosphor face of the VFD readout (VT323, OFL-1.1). Self-hosted by fonts.css. */
+  --font-vfd: "VT323", ui-monospace, "SFMono-Regular", Menlo, monospace;
+
+  /* Chassis: matte black plastic. */
+  --color-chassis: #121315;
+  --color-chassis-hi: #1b1d20;
+
+  /* Faceplate: brushed aluminium, with dark engraving on it. */
+  --color-metal: #aeb2b9;
+  --color-metal-hi: #dcdfe4;
+  --color-metal-lo: #8a8f97;
+  --color-metal-edge: #4d5158;
+  --color-on-metal: #101113;
+
+  /* Surfaces: a panel, a raised key or card, an inset well, and a chip. */
+  --color-surface: #1a1c1f;
+  --color-surface-raised: #26292d;
+  --color-surface-inset: #0c0d0f;
+  --color-chip: #30343a;
+
+  /* Borders. `line-strong` is the border of controls and needs 3:1. */
+  --color-line: #3b3f45;
+  --color-line-strong: #757a82;
+
+  /* Text tiers on dark surfaces. `ink-faint` is for disabled text only. */
+  --color-ink: #f0ede6;
+  --color-ink-soft: #d2cec5;
+  --color-ink-muted: #a8a59d;
+  --color-ink-faint: #858279;
+
+  /* Accent: the warm amber LED. */
+  --color-accent: #ffb02e;
+  --color-accent-strong: #ffc761;
+  --color-accent-dim: #5c3d0a;
+  --color-on-accent: #1a1103;
+
+  /* REC red, and the red used for text on dark. */
+  --color-rec: #ff4d40;
+  --color-danger: #ff8f86;
+
+  /* VFD: cyan-green phosphor on a near-black glass. */
+  --color-vfd: #6dffcf;
+  --color-vfd-label: #3fc7a2;
+  --color-vfd-dim: #17493b;
+  --color-vfd-bg: #031210;
+
+  /* Focus ring: on the dark chassis, and on the aluminium faceplate. */
+  --color-focus: #66d2ff;
+  --color-focus-dark: #0b0c0e;
+
+  /* Paper that labels and the dedication are written on, and the ink for it. */
+  --color-paper: #e9e4d6;
+  --color-on-paper: #1c1917;
+  --color-on-paper-muted: #57534e;
+  --color-paper-edge: #a8a29e;
+
   --radius-panel: 0.75rem;
   --radius-control: 0.5rem;
   /* Open and close duration of dialogs. DIALOG_TRANSITION_MS in Dialog.tsx matches it. */
@@ -30,37 +77,63 @@
 
 :root {
   color-scheme: dark;
-  /* Radios, checkboxes and range inputs take the amber of the palette instead of browser blue. */
-  accent-color: var(--color-amber-400);
-  scrollbar-color: var(--color-stone-600) var(--color-stone-950);
+  /* Radios, checkboxes and range inputs take the amber LED instead of browser blue. */
+  accent-color: var(--color-accent);
+  scrollbar-color: var(--color-line-strong) var(--color-chassis);
+
+  /*
+   * Textures. Pure CSS, painted once as static background images (no runtime filters on
+   * animated elements). The noise is a tiny SVG tile used as a data URI: the filter inside it
+   * is rasterised once by the browser when the image loads. It is faint on purpose, and text
+   * never sits on a texture without a solid or near-solid backing.
+   */
+  --texture-noise-light: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='120'%3E%3Cfilter id='n' x='0' y='0' width='100%25' height='100%25'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.8' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 .09 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+  --texture-noise-dark: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='120'%3E%3Cfilter id='n' x='0' y='0' width='100%25' height='100%25'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 .1 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+  /* Fine vertical grain of brushed metal. */
+  --texture-brushed: repeating-linear-gradient(
+    90deg,
+    rgb(255 255 255 / 0.08) 0 1px,
+    rgb(0 0 0 / 0.05) 1px 2px,
+    transparent 2px 4px
+  );
+
+  /* Bevels and key travel. */
+  --shadow-key:
+    inset 0 1px 0 rgb(255 255 255 / 0.12), inset 0 -2px 0 rgb(0 0 0 / 0.45), 0 3px 0 #060607,
+    0 6px 8px -2px rgb(0 0 0 / 0.6);
+  --shadow-key-pressed:
+    inset 0 2px 5px rgb(0 0 0 / 0.7), inset 0 -1px 0 rgb(255 255 255 / 0.05), 0 1px 0 #060607;
+  --shadow-inset: inset 0 2px 6px rgb(0 0 0 / 0.65), inset 0 -1px 0 rgb(255 255 255 / 0.06);
+  --shadow-panel: inset 0 1px 0 rgb(255 255 255 / 0.06), 0 12px 28px -14px rgb(0 0 0 / 0.85);
 }
 
 html {
-  background-color: var(--color-stone-950);
+  background-color: var(--color-chassis);
 }
 
 body {
   min-height: 100vh;
-  color: var(--color-stone-100);
-  /* A warm lamp glow at the top of the desk, falling off to near-black. */
+  color: var(--color-ink);
+  /* Matte black plastic: a faint grain over a soft vertical shade, and a warm lamp glow at the top. */
   background:
-    radial-gradient(ellipse 80% 40% at 50% -5%, rgb(251 191 36 / 0.09), transparent 70%),
-    var(--color-stone-950);
+    radial-gradient(ellipse 80% 40% at 50% -5%, rgb(255 176 46 / 0.07), transparent 70%),
+    var(--texture-noise-light), linear-gradient(180deg, var(--color-chassis-hi), var(--color-chassis) 40%);
+  background-color: var(--color-chassis);
 }
 
 ::selection {
-  background-color: var(--color-amber-400);
-  color: var(--color-stone-950);
+  background-color: var(--color-accent);
+  color: var(--color-on-accent);
 }
 
 :focus-visible {
-  outline: 2px solid var(--color-amber-300);
+  outline: 2px solid var(--color-focus);
   outline-offset: 2px;
 }
 
 input,
 textarea {
-  caret-color: var(--color-amber-400);
+  caret-color: var(--color-accent);
 }
 
 ::-webkit-scrollbar {
@@ -68,299 +141,527 @@ textarea {
   height: 10px;
 }
 ::-webkit-scrollbar-track {
-  background: var(--color-stone-950);
+  background: var(--color-chassis);
 }
 ::-webkit-scrollbar-thumb {
-  background: var(--color-stone-700);
+  background: var(--color-line-strong);
   border-radius: 999px;
-  border: 2px solid var(--color-stone-950);
+  border: 2px solid var(--color-chassis);
 }
 
-/*
- * Dialogs, sheets and drawers (components/ui/Dialog.tsx). The layer fills the screen, the
- * backdrop fades, and the panel slides. Only opacity and transform change. The `ui-dialog-motion`
- * class carries the transition and is left off when the user prefers reduced motion.
- */
-.ui-dialog-layer {
-  position: fixed;
-  inset: 0;
-  z-index: 50;
-  display: flex;
-}
+@layer components {
+  /* ------------------------------------------------------------------ textures */
 
-.ui-dialog-backdrop {
-  position: absolute;
-  inset: 0;
-  background: rgb(0 0 0 / 0.65);
-  opacity: 0;
-}
-.ui-dialog-layer[data-state="open"] .ui-dialog-backdrop {
-  opacity: 1;
-}
+  /* Brushed aluminium: grain over a lit gradient. Put dark engraving on it, nothing small. */
+  .tex-brushed {
+    background:
+      var(--texture-brushed), var(--texture-noise-dark),
+      linear-gradient(
+        100deg,
+        var(--color-metal-lo) 0%,
+        var(--color-metal) 18%,
+        var(--color-metal-hi) 38%,
+        var(--color-metal) 55%,
+        var(--color-metal-lo) 78%,
+        var(--color-metal) 100%
+      );
+    background-color: var(--color-metal);
+  }
 
-.ui-dialog-panel {
-  position: relative;
-  display: flex;
-  min-height: 0;
-  flex-direction: column;
-  overflow: hidden;
-  border: 1px solid var(--color-line-strong);
-  background: var(--color-surface);
-  color: var(--color-ink);
-  box-shadow: 0 24px 48px -12px rgb(0 0 0 / 0.7);
-  opacity: 0;
-}
-.ui-dialog-layer[data-state="open"] .ui-dialog-panel {
-  opacity: 1;
-  transform: none;
-}
-.ui-dialog-panel:focus {
-  outline: none;
-}
+  /* Matte black plastic. */
+  .tex-matte {
+    background:
+      var(--texture-noise-light), linear-gradient(180deg, var(--color-chassis-hi), var(--color-chassis));
+    background-color: var(--color-chassis);
+  }
 
-.ui-dialog-motion {
-  transition:
-    opacity var(--duration-overlay) var(--ease-overlay),
-    transform var(--duration-overlay) var(--ease-overlay);
-}
+  /* ------------------------------------------------------------------ surfaces */
 
-/* modal: centred */
-.ui-dialog-layer[data-variant="modal"] {
-  align-items: center;
-  justify-content: center;
-  padding: 1rem;
-}
-.ui-dialog-layer[data-variant="modal"] .ui-dialog-panel {
-  width: 100%;
-  max-width: 36rem;
-  max-height: calc(100dvh - 2rem);
-  border-radius: var(--radius-panel);
-  transform: translateY(0.75rem) scale(0.98);
-}
+  /* A panel of the chassis, such as the Workbench. Solid, so text on it is always readable. */
+  .ui-panel {
+    border: 1px solid var(--color-line);
+    background: linear-gradient(180deg, var(--color-surface), #15171a);
+    box-shadow: var(--shadow-panel);
+  }
 
-.ui-dialog-layer[data-variant="modal"][data-size="lg"] .ui-dialog-panel {
-  max-width: 44rem;
-}
+  /* A card or list row that stands out from its panel. */
+  .ui-row {
+    border: 1px solid var(--color-line);
+    border-radius: 0.375rem;
+    background: var(--color-surface-raised);
+    box-shadow:
+      inset 0 1px 0 rgb(255 255 255 / 0.05),
+      0 1px 0 rgb(0 0 0 / 0.5);
+  }
+  .ui-row[data-active="true"] {
+    border-color: var(--color-accent);
+  }
 
-/* sheet: anchored to the bottom edge */
-.ui-dialog-layer[data-variant="sheet"] {
-  align-items: flex-end;
-  justify-content: center;
-}
-.ui-dialog-layer[data-variant="sheet"] .ui-dialog-panel {
-  width: 100%;
-  max-height: 88dvh;
-  border-radius: var(--radius-panel) var(--radius-panel) 0 0;
-  border-bottom: 0;
-  padding-bottom: env(safe-area-inset-bottom);
-  transform: translateY(100%);
-}
-.ui-dialog-layer[data-variant="sheet"][data-full="true"] .ui-dialog-panel {
-  height: 100dvh;
-  max-height: 100dvh;
-  border-radius: 0;
-}
+  /* An inset well: a recessed area. */
+  .ui-well {
+    border: 1px solid var(--color-line);
+    border-radius: 0.375rem;
+    background: var(--color-surface-inset);
+    box-shadow: var(--shadow-inset);
+  }
 
-/* drawer: a side panel on the right */
-.ui-dialog-layer[data-variant="drawer"] {
-  justify-content: flex-end;
-}
-.ui-dialog-layer[data-variant="drawer"] .ui-dialog-panel {
-  width: min(28rem, 100vw);
-  height: 100dvh;
-  border-width: 0 0 0 1px;
-  transform: translateX(100%);
-}
+  /* Text fields: an inset slot. */
+  .ui-field {
+    border: 1px solid var(--color-line-strong);
+    border-radius: 0.375rem;
+    background: var(--color-surface-inset);
+    box-shadow: var(--shadow-inset);
+    color: var(--color-ink);
+  }
+  .ui-field::placeholder {
+    color: var(--color-ink-muted);
+  }
+  .ui-field:focus {
+    border-color: var(--color-accent);
+    outline: none;
+  }
+  .ui-field:focus-visible {
+    outline: 2px solid var(--color-focus);
+    outline-offset: 2px;
+  }
+  .ui-field[aria-invalid="true"] {
+    border-color: var(--color-danger);
+  }
 
-.ui-dialog-header {
-  display: flex;
-  align-items: flex-start;
-  gap: 0.75rem;
-  border-bottom: 1px solid var(--color-line);
-  padding: 0.75rem 1rem;
-}
-.ui-dialog-title {
-  font-family: var(--font-display);
-  font-size: 1.25rem;
-  line-height: 1.75rem;
-  color: var(--color-accent);
-}
-.ui-dialog-description {
-  margin-top: 0.125rem;
-  font-family: ui-monospace, "SFMono-Regular", Menlo, monospace;
-  font-size: 0.875rem;
-  color: var(--color-ink-muted);
-}
-.ui-dialog-body {
-  min-height: 0;
-  flex: 1 1 auto;
-  overflow-y: auto;
-  overscroll-behavior: contain;
-  padding: 1rem;
-}
+  /* Option labels (radios, checkboxes): a small key that lights when checked. */
+  .ui-choice {
+    border: 1px solid var(--color-line-strong);
+    border-radius: 0.375rem;
+    background: var(--color-surface-raised);
+    color: var(--color-ink);
+  }
+  .ui-choice:has(:checked) {
+    border-color: var(--color-accent);
+    color: var(--color-accent);
+    box-shadow: inset 0 0 0 1px var(--color-accent-dim);
+  }
+  .ui-choice:has(:focus-visible) {
+    outline: 2px solid var(--color-focus);
+    outline-offset: 2px;
+  }
+  .ui-choice[data-disabled="true"] {
+    cursor: not-allowed;
+    border-color: var(--color-line);
+    color: var(--color-ink-faint);
+  }
 
-/* A square 44px button for icons, such as the dialog close button. */
-.ui-icon-button {
-  display: inline-flex;
-  height: 2.75rem;
-  width: 2.75rem;
-  align-items: center;
-  justify-content: center;
-  border: 1px solid var(--color-line-strong);
-  border-radius: var(--radius-control);
-  background: var(--color-surface-raised);
-  color: var(--color-ink);
-  cursor: pointer;
-}
-.ui-icon-button:hover {
-  border-color: var(--color-accent);
-  color: var(--color-accent-strong);
-}
+  /* Paper: the J-Card and the back of the case. Text on it is dark ink. */
+  .ui-paper {
+    border: 1px solid var(--color-paper-edge);
+    background: var(--color-paper);
+    color: var(--color-on-paper);
+    box-shadow: 0 2px 6px rgb(0 0 0 / 0.5);
+  }
 
-@media (prefers-reduced-motion: reduce) {
+  /* Meters: a recessed track with an LED bar and fine ticks over it. */
+  .ui-meter {
+    position: relative;
+    overflow: hidden;
+    border: 1px solid var(--color-line);
+    border-radius: 0.25rem;
+    background: var(--color-surface-inset);
+    box-shadow: var(--shadow-inset);
+  }
+  .ui-meter::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: repeating-linear-gradient(90deg, transparent 0 9px, rgb(0 0 0 / 0.45) 9px 10px);
+    pointer-events: none;
+  }
+  .ui-meter-fill {
+    height: 100%;
+    background: linear-gradient(180deg, var(--color-accent-strong), var(--color-accent));
+  }
+  .ui-meter-fill[data-tone="warning"] {
+    background: linear-gradient(180deg, #ffe08a, var(--color-accent-strong));
+  }
+  .ui-meter-fill[data-tone="over"] {
+    background: linear-gradient(180deg, #ff7468, var(--color-rec));
+  }
+
+  /* Chips and badges. They always carry text. A dashed border is a second cue (not colour). */
+  .ui-chip {
+    display: inline-block;
+    border: 1px solid var(--color-line-strong);
+    border-radius: 0.25rem;
+    background: var(--color-surface-inset);
+    padding: 0.125rem 0.25rem;
+    color: var(--color-ink-muted);
+  }
+  .ui-chip-source {
+    border-color: transparent;
+    background: var(--color-chip);
+    color: var(--color-accent);
+  }
+  /* A state shown in words ("Playing", "Unavailable"), with a border so it is not colour alone. */
+  .ui-tag {
+    display: inline-block;
+    border: 1px solid currentColor;
+    border-radius: 0.25rem;
+    padding: 0 0.25rem;
+    font-weight: 700;
+  }
+  .ui-tag-live {
+    color: var(--color-accent);
+  }
+  .ui-tag-bad {
+    color: var(--color-danger);
+  }
+
+  /* ------------------------------------------------------------------ dialogs */
+
+  /*
+   * Dialogs, sheets and drawers (components/ui/Dialog.tsx). The layer fills the screen, the
+   * backdrop fades, and the panel slides. Only opacity and transform change. The `ui-dialog-motion`
+   * class carries the transition and is left off when the user prefers reduced motion.
+   */
+  .ui-dialog-layer {
+    position: fixed;
+    inset: 0;
+    z-index: 50;
+    display: flex;
+  }
+
+  .ui-dialog-backdrop {
+    position: absolute;
+    inset: 0;
+    background: rgb(0 0 0 / 0.7);
+    opacity: 0;
+  }
+  .ui-dialog-layer[data-state="open"] .ui-dialog-backdrop {
+    opacity: 1;
+  }
+
+  .ui-dialog-panel {
+    position: relative;
+    display: flex;
+    min-height: 0;
+    flex-direction: column;
+    overflow: hidden;
+    border: 1px solid var(--color-line-strong);
+    background: linear-gradient(180deg, var(--color-surface), #15171a);
+    color: var(--color-ink);
+    box-shadow:
+      inset 0 1px 0 rgb(255 255 255 / 0.08),
+      0 24px 48px -12px rgb(0 0 0 / 0.8);
+    opacity: 0;
+  }
+  .ui-dialog-layer[data-state="open"] .ui-dialog-panel {
+    opacity: 1;
+    transform: none;
+  }
+  .ui-dialog-panel:focus {
+    outline: none;
+  }
+
   .ui-dialog-motion {
-    transition: none;
+    transition:
+      opacity var(--duration-overlay) var(--ease-overlay),
+      transform var(--duration-overlay) var(--ease-overlay);
+  }
+
+  /* modal: centred */
+  .ui-dialog-layer[data-variant="modal"] {
+    align-items: center;
+    justify-content: center;
+    padding: 1rem;
+  }
+  .ui-dialog-layer[data-variant="modal"] .ui-dialog-panel {
+    width: 100%;
+    max-width: 36rem;
+    max-height: calc(100dvh - 2rem);
+    border-radius: var(--radius-panel);
+    transform: translateY(0.75rem) scale(0.98);
+  }
+
+  .ui-dialog-layer[data-variant="modal"][data-size="lg"] .ui-dialog-panel {
+    max-width: 44rem;
+  }
+
+  /* sheet: anchored to the bottom edge */
+  .ui-dialog-layer[data-variant="sheet"] {
+    align-items: flex-end;
+    justify-content: center;
+  }
+  .ui-dialog-layer[data-variant="sheet"] .ui-dialog-panel {
+    width: 100%;
+    max-height: 88dvh;
+    border-radius: var(--radius-panel) var(--radius-panel) 0 0;
+    border-bottom: 0;
+    padding-bottom: env(safe-area-inset-bottom);
+    transform: translateY(100%);
+  }
+  .ui-dialog-layer[data-variant="sheet"][data-full="true"] .ui-dialog-panel {
+    height: 100dvh;
+    max-height: 100dvh;
+    border-radius: 0;
+  }
+
+  /* drawer: a side panel on the right */
+  .ui-dialog-layer[data-variant="drawer"] {
+    justify-content: flex-end;
+  }
+  .ui-dialog-layer[data-variant="drawer"] .ui-dialog-panel {
+    width: min(28rem, 100vw);
+    height: 100dvh;
+    border-width: 0 0 0 1px;
+    transform: translateX(100%);
+  }
+
+  .ui-dialog-header {
+    display: flex;
+    align-items: flex-start;
+    gap: 0.75rem;
+    border-bottom: 1px solid var(--color-line);
+    background: var(--color-chassis-hi);
+    padding: 0.75rem 1rem;
+  }
+  .ui-dialog-title {
+    font-family: var(--font-display);
+    font-size: 1.25rem;
+    line-height: 1.75rem;
+    color: var(--color-accent);
+  }
+  .ui-dialog-description {
+    margin-top: 0.125rem;
+    font-family: ui-monospace, "SFMono-Regular", Menlo, monospace;
+    font-size: 0.875rem;
+    color: var(--color-ink-muted);
+  }
+  .ui-dialog-body {
+    min-height: 0;
+    flex: 1 1 auto;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding: 1rem;
+  }
+
+  /* ------------------------------------------------------------------ toasts */
+
+  /*
+   * Toasts (components/ui/Toast.tsx). One region at the bottom centre of the screen, above the
+   * mobile bottom bar and above dialogs. It never takes pointer events.
+   */
+  .ui-toast-host {
+    position: fixed;
+    inset-inline: 0;
+    bottom: calc(1rem + env(safe-area-inset-bottom));
+    z-index: 60;
+    display: flex;
+    justify-content: center;
+    padding-inline: 1rem;
+    pointer-events: none;
+  }
+  .ui-toast-list {
+    display: flex;
+    width: 100%;
+    max-width: 28rem;
+    flex-direction: column;
+    gap: 0.5rem;
+  }
+  .ui-toast {
+    border: 1px solid var(--color-line-strong);
+    border-left: 4px solid var(--color-accent);
+    border-radius: var(--radius-control);
+    background: var(--color-surface-raised);
+    padding: 0.5rem 0.75rem;
+    font-family: ui-monospace, "SFMono-Regular", Menlo, monospace;
+    font-size: 0.875rem;
+    color: var(--color-ink);
+    box-shadow:
+      inset 0 1px 0 rgb(255 255 255 / 0.06),
+      0 8px 24px -8px rgb(0 0 0 / 0.8);
+  }
+
+  /* Skip link: off screen until it gets keyboard focus. */
+  .ui-skip-link {
+    position: absolute;
+    left: 0.75rem;
+    top: -4rem;
+    z-index: 70;
+    border-radius: var(--radius-control);
+    background: var(--color-accent);
+    padding: 0.5rem 0.75rem;
+    font-family: ui-monospace, "SFMono-Regular", Menlo, monospace;
+    font-size: 0.875rem;
+    color: var(--color-on-accent);
+  }
+  .ui-skip-link:focus {
+    top: 0.75rem;
+  }
+
+  /* ------------------------------------------------------------------ keys (buttons) */
+
+  /*
+   * A mechanical key: raised by default, pushed in on :active, and latched when `aria-pressed`
+   * is true. Hover only lights the label. The travel is a `translateY` and a shadow change.
+   */
+  .ui-button {
+    display: inline-flex;
+    min-height: 2.5rem;
+    align-items: center;
+    justify-content: center;
+    gap: 0.5rem;
+    border: 1px solid var(--color-line-strong);
+    border-radius: var(--radius-control);
+    background: linear-gradient(180deg, #34383e, var(--color-surface-raised) 55%, #1f2226);
+    padding: 0.25rem 0.75rem;
+    font-family: ui-monospace, "SFMono-Regular", Menlo, monospace;
+    font-size: 0.875rem;
+    color: var(--color-ink);
+    box-shadow: var(--shadow-key);
+    cursor: pointer;
+  }
+  .ui-button:hover:not(:disabled):not([aria-disabled="true"]) {
+    border-color: var(--color-accent);
+    color: var(--color-accent-strong);
+  }
+  .ui-button:active:not(:disabled):not([aria-disabled="true"]) {
+    transform: translateY(2px);
+    box-shadow: var(--shadow-key-pressed);
+  }
+  .ui-button[aria-pressed="true"] {
+    transform: translateY(2px);
+    border-color: var(--color-accent);
+    background: linear-gradient(180deg, #17191c, var(--color-surface-inset));
+    color: var(--color-accent);
+    box-shadow: var(--shadow-key-pressed);
+  }
+  .ui-button:disabled,
+  .ui-button[aria-disabled="true"] {
+    cursor: not-allowed;
+    border-color: var(--color-line);
+    color: var(--color-ink-faint);
+  }
+  .ui-button-sm {
+    min-height: 2rem;
+    padding: 0.125rem 0.75rem;
+  }
+  .ui-button-danger:hover:not(:disabled):not([aria-disabled="true"]) {
+    border-color: var(--color-danger);
+    color: var(--color-danger);
+  }
+  .ui-button-primary {
+    border-color: var(--color-accent);
+    background: linear-gradient(180deg, var(--color-accent-strong), var(--color-accent));
+    color: var(--color-on-accent);
+    font-weight: 700;
+  }
+  .ui-button-primary:hover:not(:disabled) {
+    border-color: var(--color-accent-strong);
+    background: linear-gradient(180deg, #ffd88f, var(--color-accent-strong));
+    color: var(--color-on-accent);
+  }
+  .ui-button-primary:disabled {
+    border-color: var(--color-line);
+    background: var(--color-surface-raised);
+    color: var(--color-ink-faint);
+  }
+
+  /* A square 44px button for icons, such as the dialog close button. */
+  .ui-icon-button {
+    display: inline-flex;
+    height: 2.75rem;
+    width: 2.75rem;
+    align-items: center;
+    justify-content: center;
+    border: 1px solid var(--color-line-strong);
+    border-radius: var(--radius-control);
+    background: linear-gradient(180deg, #34383e, var(--color-surface-raised));
+    color: var(--color-ink);
+    box-shadow: var(--shadow-key);
+    cursor: pointer;
+  }
+  .ui-icon-button:hover {
+    border-color: var(--color-accent);
+    color: var(--color-accent-strong);
+  }
+  .ui-icon-button:active {
+    transform: translateY(2px);
+    box-shadow: var(--shadow-key-pressed);
+  }
+
+  /* ------------------------------------------------------------------ chrome */
+
+  /* The top bar: a strip of the chassis with a lit top edge. */
+  .ui-header {
+    border-bottom: 1px solid var(--color-line);
+    background: linear-gradient(180deg, #202327, var(--color-chassis-hi));
+    box-shadow:
+      inset 0 1px 0 rgb(255 255 255 / 0.08),
+      0 6px 14px -8px rgb(0 0 0 / 0.9);
+  }
+
+  /* Workbench tab buttons (desktop and tablet). */
+  .ui-tab {
+    min-height: 2.75rem;
+    flex: 1 1 0;
+    border: 0;
+    border-bottom: 2px solid transparent;
+    background: transparent;
+    padding: 0.5rem 1rem;
+    font-family: var(--font-display);
+    font-size: 1rem;
+    color: var(--color-ink-muted);
+    cursor: pointer;
+  }
+  .ui-tab:hover {
+    color: var(--color-accent-strong);
+  }
+  .ui-tab[aria-selected="true"] {
+    border-bottom-color: var(--color-accent);
+    color: var(--color-accent);
+  }
+
+  /* Mobile bottom bar: a strip of the chassis. */
+  .ui-bottombar {
+    border-top: 1px solid var(--color-line);
+    background: linear-gradient(180deg, var(--color-chassis-hi), #17191c);
+    box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.06);
+  }
+
+  /* Mobile bottom bar items: icon over label, at least 44px each way. */
+  .ui-bar-item {
+    display: flex;
+    min-height: 3.5rem;
+    min-width: 2.75rem;
+    width: 100%;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 0.125rem;
+    border: 0;
+    background: transparent;
+    font-family: ui-monospace, "SFMono-Regular", Menlo, monospace;
+    font-size: 0.75rem;
+    color: var(--color-ink-muted);
+    cursor: pointer;
+  }
+  .ui-bar-item[aria-current="page"] {
+    color: var(--color-accent);
+    box-shadow: inset 0 2px 0 var(--color-accent);
+    background: linear-gradient(180deg, rgb(255 176 46 / 0.1), transparent);
+  }
+  .ui-bar-item:hover {
+    color: var(--color-accent-strong);
   }
 }
 
-/*
- * Toasts (components/ui/Toast.tsx). One region at the bottom centre of the screen, above the
- * mobile bottom bar and above dialogs. It never takes pointer events.
- */
-.ui-toast-host {
-  position: fixed;
-  inset-inline: 0;
-  bottom: calc(1rem + env(safe-area-inset-bottom));
-  z-index: 60;
-  display: flex;
-  justify-content: center;
-  padding-inline: 1rem;
-  pointer-events: none;
-}
 @media (max-width: 767.98px) {
   /* Clear the bottom bar (3.5rem). */
   .ui-toast-host {
     bottom: calc(4.5rem + env(safe-area-inset-bottom));
   }
 }
-.ui-toast-list {
-  display: flex;
-  width: 100%;
-  max-width: 28rem;
-  flex-direction: column;
-  gap: 0.5rem;
-}
-.ui-toast {
-  border: 1px solid var(--color-line-strong);
-  border-radius: var(--radius-control);
-  background: var(--color-surface-raised);
-  padding: 0.5rem 0.75rem;
-  font-family: ui-monospace, "SFMono-Regular", Menlo, monospace;
-  font-size: 0.875rem;
-  color: var(--color-ink);
-  box-shadow: 0 8px 24px -8px rgb(0 0 0 / 0.7);
-}
 
-/* Skip link: off screen until it gets keyboard focus. */
-.ui-skip-link {
-  position: absolute;
-  left: 0.75rem;
-  top: -4rem;
-  z-index: 70;
-  border-radius: var(--radius-control);
-  background: var(--color-accent);
-  padding: 0.5rem 0.75rem;
-  font-family: ui-monospace, "SFMono-Regular", Menlo, monospace;
-  font-size: 0.875rem;
-  color: var(--color-on-accent);
-}
-.ui-skip-link:focus {
-  top: 0.75rem;
-}
-
-/* Buttons of the console chrome (header, bottom bar, dialogs). Placeholder look, pass 2 restyles. */
-.ui-button {
-  display: inline-flex;
-  min-height: 2.5rem;
-  align-items: center;
-  justify-content: center;
-  gap: 0.5rem;
-  border: 1px solid var(--color-line-strong);
-  border-radius: var(--radius-control);
-  background: var(--color-surface-raised);
-  padding: 0.25rem 0.75rem;
-  font-family: ui-monospace, "SFMono-Regular", Menlo, monospace;
-  font-size: 0.875rem;
-  color: var(--color-ink);
-  cursor: pointer;
-}
-.ui-button:hover:not(:disabled) {
-  border-color: var(--color-accent);
-  color: var(--color-accent-strong);
-}
-.ui-button:disabled,
-.ui-button[aria-disabled="true"] {
-  cursor: not-allowed;
-  border-color: var(--color-line);
-  color: var(--color-ink-muted);
-}
-.ui-button-primary {
-  border-color: var(--color-accent);
-  background: var(--color-accent);
-  color: var(--color-on-accent);
-}
-.ui-button-primary:hover:not(:disabled) {
-  background: var(--color-accent-strong);
-  color: var(--color-on-accent);
-}
-.ui-button-primary:disabled {
-  border-color: var(--color-line);
-  background: var(--color-surface-raised);
-  color: var(--color-ink-muted);
-}
-
-/* Workbench tab buttons (desktop and tablet). */
-.ui-tab {
-  min-height: 2.75rem;
-  flex: 1 1 0;
-  border: 0;
-  border-bottom: 2px solid transparent;
-  background: transparent;
-  padding: 0.5rem 1rem;
-  font-family: var(--font-display);
-  font-size: 1rem;
-  color: var(--color-ink-muted);
-  cursor: pointer;
-}
-.ui-tab:hover {
-  color: var(--color-accent-strong);
-}
-.ui-tab[aria-selected="true"] {
-  border-bottom-color: var(--color-accent);
-  color: var(--color-accent);
-}
-
-/* Mobile bottom bar items: icon over label, at least 44px each way. */
-.ui-bar-item {
-  display: flex;
-  min-height: 3.5rem;
-  min-width: 2.75rem;
-  width: 100%;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 0.125rem;
-  border: 0;
-  background: transparent;
-  font-family: ui-monospace, "SFMono-Regular", Menlo, monospace;
-  font-size: 0.75rem;
-  color: var(--color-ink-muted);
-  cursor: pointer;
-}
-.ui-bar-item[aria-current="page"] {
-  color: var(--color-accent);
-  box-shadow: inset 0 2px 0 var(--color-accent);
-}
-.ui-bar-item:hover {
-  color: var(--color-accent-strong);
+@media (prefers-reduced-motion: reduce) {
+  .ui-dialog-motion {
+    transition: none;
+  }
 }

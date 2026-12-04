@@ -14,8 +14,7 @@ interface NfcWriteProps {
 
 type Outcome = { url: string; kind: "success" | "error"; message: string };
 
-const BUTTON =
-  "rounded border border-stone-600 px-3 py-1 font-mono text-sm text-stone-300 hover:border-amber-400 hover:text-amber-300 focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-200 disabled:cursor-not-allowed disabled:border-stone-700 disabled:text-stone-400";
+const BUTTON = "ui-button ui-button-sm";
 
 /**
  * "Write to NFC tag". Renders nothing where Web NFC is missing. The write starts inside the
@@ -91,12 +90,12 @@ export function NfcWrite({ url }: NfcWriteProps) {
         )}
       </div>
       {tooLong && (
-        <p id="nfc-too-long" className="font-mono text-xs text-amber-300">
+        <p id="nfc-too-long" className="font-mono text-xs text-accent">
           This link is {bytes} bytes, and a standard NFC tag holds {NFC_MAX_URL_BYTES}. Remove some
           tracks or the contact info to write it to a tag.
         </p>
       )}
-      <div role="status" className="font-mono text-sm text-stone-300">
+      <div role="status" className="font-mono text-sm text-ink-soft">
         {writing && <p>{NFC_MESSAGES.writing}</p>}
         {!writing && shown && <p>{shown.message}</p>}
       </div>

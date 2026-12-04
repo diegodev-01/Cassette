@@ -9,7 +9,7 @@ export function MoodDataBadge({ track }: { track: Pick<Track, "audio_features"> 
   // `== null` also covers tracks cached before the field existed.
   if (track.audio_features == null) return null;
   return (
-    <span className="ml-1 rounded border border-stone-600 px-1 py-0.5 text-stone-400">
+    <span className="ui-chip ml-1">
       <span aria-hidden="true">Mood data</span>
       <span className="sr-only">Has mood data</span>
     </span>

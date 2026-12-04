@@ -17,8 +17,7 @@ interface ShareQrProps {
   blockedReasonId?: string;
 }
 
-const BUTTON =
-  "rounded border border-stone-600 px-3 py-1 font-mono text-sm text-stone-300 hover:border-amber-400 hover:text-amber-300 focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-200 disabled:cursor-not-allowed disabled:border-stone-700 disabled:text-stone-500";
+const BUTTON = "ui-button ui-button-sm";
 
 const SVG_NAMESPACE = "http://www.w3.org/2000/svg";
 
@@ -130,7 +129,7 @@ export function ShareQr({ url, blockedReasonId }: ShareQrProps) {
         </button>
       </div>
       {failed && (
-        <p role="status" className="font-mono text-sm text-amber-300">
+        <p role="status" className="font-mono text-sm text-accent">
           {QR_PNG_FAILED_MESSAGE}
         </p>
       )}

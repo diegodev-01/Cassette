@@ -18,7 +18,7 @@ interface FormatSelectorProps {
 export function FormatSelector({ format, sideA, sideB = [], onChange }: FormatSelectorProps) {
   return (
     <fieldset className="flex flex-col gap-2">
-      <legend className="font-mono text-sm text-stone-400">Tape format</legend>
+      <legend className="font-mono text-sm text-ink-muted">Tape format</legend>
       <div className="flex flex-wrap gap-3">
         {TAPE_FORMAT_IDS.map((id) => {
           const blocked = !canChangeFormat(id, sideA, sideB);
@@ -26,10 +26,9 @@ export function FormatSelector({ format, sideA, sideB = [], onChange }: FormatSe
           return (
             <div key={id} className="flex flex-col gap-1">
               <label
-                className={`flex items-center gap-2 rounded border px-3 py-1 font-mono text-sm ${
-                  blocked
-                    ? "cursor-not-allowed border-stone-700 text-stone-500"
-                    : "cursor-pointer border-stone-600 text-stone-100 has-[:checked]:border-amber-400 has-[:checked]:text-amber-300"
+                data-disabled={blocked ? "true" : undefined}
+                className={`ui-choice flex items-center gap-2 px-3 py-1 font-mono text-sm ${
+                  blocked ? "" : "cursor-pointer"
                 }`}
               >
                 <input
@@ -44,7 +43,7 @@ export function FormatSelector({ format, sideA, sideB = [], onChange }: FormatSe
                 {id} · {sideCapacitySeconds(id) / 60} min/side
               </label>
               {blocked && (
-                <p id={hintId} className="font-mono text-xs text-red-400">
+                <p id={hintId} className="font-mono text-xs text-danger">
                   {formatBlockedMessage(id, sideA, sideB)}
                 </p>
               )}

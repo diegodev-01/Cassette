@@ -23,7 +23,7 @@ export function TrackSearch({ onAdd, getAddAvailability = ALWAYS_AVAILABLE }: Tr
 
   return (
     <section aria-labelledby="search-heading" className="flex flex-col gap-3">
-      <h2 id="search-heading" className="font-display text-xl text-amber-400">
+      <h2 id="search-heading" className="font-display text-xl text-accent">
         Search songs
       </h2>
       <input
@@ -32,10 +32,10 @@ export function TrackSearch({ onAdd, getAddAvailability = ALWAYS_AVAILABLE }: Tr
         onChange={(event) => setQuery(event.target.value)}
         placeholder="Artist or song title"
         aria-label="Search songs"
-        className="rounded border border-stone-600 bg-stone-800 px-3 py-2 font-mono text-stone-100 placeholder:text-stone-400 focus:border-amber-400 focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-200"
+        className="ui-field px-3 py-2 font-mono"
       />
 
-      <div role="status" aria-live="polite" className="font-mono text-sm text-stone-400">
+      <div role="status" aria-live="polite" className="font-mono text-sm text-ink-muted">
         {search.status === "loading" && "Searching…"}
         {search.status === "error" && SEARCH_UNAVAILABLE_MESSAGE}
         {search.status === "success" && search.tracks.length === 0 && NO_RESULTS_MESSAGE}
@@ -69,21 +69,21 @@ interface TrackResultProps {
 function TrackResult({ track, availability, onAdd }: TrackResultProps) {
   const hintId = `add-hint-${track.track_id}`;
   return (
-    <li className="flex items-center gap-3 rounded border border-stone-700 bg-stone-800 p-2">
+    <li className="ui-row flex items-center gap-3 p-2">
       <AlbumArt track={track} />
       <div className="min-w-0 flex-1 font-mono">
-        <p className="truncate font-bold text-stone-100">{track.title}</p>
-        <p className="truncate text-sm text-stone-400">{track.artist}</p>
-        <p className="text-xs text-stone-400">
+        <p className="truncate font-bold text-ink">{track.title}</p>
+        <p className="truncate text-sm text-ink-muted">{track.artist}</p>
+        <p className="text-xs text-ink-muted">
           <span>{formatDuration(track.duration_sec)}</span>
           {" · "}
-          <span className="rounded bg-stone-700 px-1 py-0.5 text-amber-300">
+          <span className="ui-chip ui-chip-source">
             {track.source_badge}
           </span>
           <MoodDataBadge track={track} />
         </p>
         {!availability.canAdd && (
-          <p id={hintId} className="text-xs text-red-400">
+          <p id={hintId} className="text-xs text-danger">
             {availability.message}
           </p>
         )}
@@ -93,7 +93,7 @@ function TrackResult({ track, availability, onAdd }: TrackResultProps) {
         disabled={!availability.canAdd}
         aria-describedby={availability.canAdd ? undefined : hintId}
         onClick={() => onAdd(track)}
-        className="shrink-0 rounded bg-amber-500 px-3 py-1 font-mono text-sm font-bold text-stone-900 hover:bg-amber-400 focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-200 disabled:cursor-not-allowed disabled:bg-stone-700 disabled:text-stone-400"
+        className="ui-button ui-button-primary ui-button-sm shrink-0"
       >
         Add<span className="sr-only"> {track.title}</span>
         <span className="max-sm:sr-only"> to Side A</span>
@@ -111,7 +111,7 @@ export function AlbumArt({ track }: { track: Track }) {
       <div
         data-testid="album-art-placeholder"
         aria-hidden="true"
-        className="flex h-12 w-12 shrink-0 items-center justify-center rounded bg-stone-700 text-xl text-stone-400"
+        className="ui-well flex h-12 w-12 shrink-0 items-center justify-center text-xl text-ink-muted"
       >
         ♪
       </div>

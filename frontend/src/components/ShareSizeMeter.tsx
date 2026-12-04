@@ -47,10 +47,10 @@ interface ShareSizeMeterProps {
   baseUrl?: string;
 }
 
-const TONE: Record<ShareSizeState, { text: string; bar: string; icon: string }> = {
-  ok: { text: "text-stone-300", bar: "bg-amber-500", icon: "✓" },
-  warning: { text: "text-amber-300", bar: "bg-amber-300", icon: "⚠" },
-  over: { text: "text-red-300", bar: "bg-red-400", icon: "✖" },
+const TONE: Record<ShareSizeState, { text: string; icon: string }> = {
+  ok: { text: "text-ink-soft", icon: "✓" },
+  warning: { text: "text-accent", icon: "⚠" },
+  over: { text: "text-danger", icon: "✖" },
 };
 
 /**
@@ -99,9 +99,10 @@ export function ShareSizeMeter({ tape, contact, baseUrl }: ShareSizeMeterProps) 
             Shareable link: {length} / {limit}
             {state === "warning" && " (nearly full)"}
           </p>
-          <div aria-hidden="true" className="h-2 overflow-hidden rounded bg-stone-700">
+          <div aria-hidden="true" className="ui-meter h-2">
             <div
-              className={`h-full ${TONE[state].bar}`}
+              className="ui-meter-fill"
+              data-tone={state}
               style={{ width: `${Math.min(100, Math.round((length / limit) * 100))}%` }}
             />
           </div>

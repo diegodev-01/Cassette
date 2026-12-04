@@ -22,7 +22,7 @@ export function CapacityBar({ format, tracks, label = "Side A" }: CapacityBarPro
 
   return (
     <div className="flex flex-col gap-1 font-mono text-sm">
-      <div className="flex justify-between text-stone-300">
+      <div className="flex justify-between text-ink-soft">
         <span>
           {formatClock(used)} / {formatClock(total)}
         </span>
@@ -35,9 +35,9 @@ export function CapacityBar({ format, tracks, label = "Side A" }: CapacityBarPro
         aria-valuemax={total}
         aria-valuenow={Math.min(used, total)}
         aria-valuetext={`${formatClock(used)} of ${formatClock(total)} used`}
-        className="h-3 overflow-hidden rounded bg-stone-700"
+        className="ui-meter h-3"
       >
-        <div className="h-full bg-amber-500" style={{ width: `${percent}%` }} />
+        <div className="ui-meter-fill" style={{ width: `${percent}%` }} />
       </div>
     </div>
   );

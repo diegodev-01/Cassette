@@ -35,13 +35,11 @@ interface SharePanelProps {
   contactForm?: ContactForm;
 }
 
-const BUTTON =
-  "rounded border border-stone-600 px-3 py-1 font-mono text-sm text-stone-300 hover:border-amber-400 hover:text-amber-300 focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-200 disabled:cursor-not-allowed disabled:border-stone-700 disabled:text-stone-500";
+const BUTTON = "ui-button ui-button-sm";
 
-const INPUT =
-  "rounded border border-stone-600 bg-stone-900 px-2 py-1 font-mono text-sm text-stone-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-200 aria-[invalid=true]:border-red-400";
+const INPUT = "ui-field px-2 py-1 font-mono text-sm";
 
-const HEADING = "font-display text-lg text-amber-400";
+const HEADING = "font-display text-lg text-accent";
 
 const BLOCKED_REASON_ID = "share-blocked-reason";
 
@@ -132,9 +130,9 @@ export function SharePanel({ tape, baseUrl, contactForm }: SharePanelProps) {
     <section aria-label="Share" className="flex flex-col gap-5">
       {tape && <ShareCard tape={tape} />}
 
-      <fieldset className="flex flex-col gap-2 rounded border border-stone-700 p-3">
-        <legend className="px-1 font-mono text-sm text-stone-300">Contact info (optional)</legend>
-        <p id="contact-warning" className="font-mono text-xs text-amber-300">
+      <fieldset className="ui-well flex flex-col gap-2 p-3">
+        <legend className="px-1 font-mono text-sm text-ink-soft">Contact info (optional)</legend>
+        <p id="contact-warning" className="font-mono text-xs text-accent">
           {CONTACT_WARNING}
         </p>
         {FIELDS.map(({ field, label, type, autoComplete }) => {
@@ -142,7 +140,7 @@ export function SharePanel({ tape, baseUrl, contactForm }: SharePanelProps) {
           const errorId = `contact-${field}-error`;
           return (
             <div key={field} className="flex flex-col gap-1">
-              <label htmlFor={`contact-${field}`} className="font-mono text-sm text-stone-300">
+              <label htmlFor={`contact-${field}`} className="font-mono text-sm text-ink-soft">
                 {label}
               </label>
               <input
@@ -157,7 +155,7 @@ export function SharePanel({ tape, baseUrl, contactForm }: SharePanelProps) {
                 className={INPUT}
               />
               {invalid && (
-                <p id={errorId} role="alert" className="font-mono text-xs text-red-300">
+                <p id={errorId} role="alert" className="font-mono text-xs text-danger">
                   {contactError.message}
                 </p>
               )}
@@ -167,13 +165,13 @@ export function SharePanel({ tape, baseUrl, contactForm }: SharePanelProps) {
       </fieldset>
 
       {!tape ? (
-        <p className="font-mono text-sm text-stone-400">Add a track to Side A to share the tape.</p>
+        <p className="font-mono text-sm text-ink-muted">Add a track to Side A to share the tape.</p>
       ) : contactError ? (
-        <p className="font-mono text-sm text-stone-400">Fix the contact info to get a link.</p>
+        <p className="font-mono text-sm text-ink-muted">Fix the contact info to get a link.</p>
       ) : share?.ok || tooLarge ? (
         <>
           {tooLarge && (
-            <div id={BLOCKED_REASON_ID} className="flex flex-col gap-1 font-mono text-sm text-amber-300">
+            <div id={BLOCKED_REASON_ID} className="flex flex-col gap-1 font-mono text-sm text-accent">
               <p role="status">{tooLargeMessage(tooLarge.length, hasContact)}</p>
               {overageHint && <p className="text-xs">{OVERAGE_HINTS[overageHint]}</p>}
             </div>
@@ -183,7 +181,7 @@ export function SharePanel({ tape, baseUrl, contactForm }: SharePanelProps) {
             <h3 className={HEADING}>Link</h3>
             {share?.ok && (
               <>
-                <label htmlFor="share-link" className="font-mono text-sm text-stone-300">
+                <label htmlFor="share-link" className="font-mono text-sm text-ink-soft">
                   Share link
                 </label>
                 <input
@@ -207,7 +205,7 @@ export function SharePanel({ tape, baseUrl, contactForm }: SharePanelProps) {
                 Copy link
               </button>
               {share?.ok && (
-                <p className="font-mono text-xs text-stone-400">
+                <p className="font-mono text-xs text-ink-muted">
                   {share.length} of {MAX_SHARE_URL_LENGTH} characters
                 </p>
               )}
@@ -215,7 +213,7 @@ export function SharePanel({ tape, baseUrl, contactForm }: SharePanelProps) {
             {copyStatus && (
               <p
                 role="status"
-                className={`font-mono text-sm ${copyStatus.ok ? "text-stone-300" : "text-amber-300"}`}
+                className={`font-mono text-sm ${copyStatus.ok ? "text-ink-soft" : "text-accent"}`}
               >
                 {copyStatus.text}
               </p>

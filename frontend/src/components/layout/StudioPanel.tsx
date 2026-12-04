@@ -19,7 +19,7 @@ interface StudioPanelProps {
 export function StudioPanel({ design, designDispatch }: StudioPanelProps) {
   return (
     <section aria-labelledby="case-heading" className="flex flex-col gap-5">
-      <h2 id="case-heading" className="font-display text-xl text-amber-400">
+      <h2 id="case-heading" className="font-display text-xl text-accent">
         Case
       </h2>
       <ShellSelector

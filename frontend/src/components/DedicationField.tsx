@@ -30,7 +30,7 @@ export function DedicationField({ dedication, onChange }: DedicationFieldProps) 
   return (
     <div className="flex flex-col gap-3">
       <div className="flex flex-col gap-1">
-        <label htmlFor={inputId} className="font-mono text-sm text-stone-100">
+        <label htmlFor={inputId} className="font-mono text-sm text-ink">
           Dedication
         </label>
         <textarea
@@ -39,9 +39,9 @@ export function DedicationField({ dedication, onChange }: DedicationFieldProps) 
           value={dedication}
           aria-describedby={counterId}
           onChange={(event) => onChange(event.target.value)}
-          className="rounded border border-stone-600 bg-stone-800 px-3 py-2 text-stone-100"
+          className="ui-field px-3 py-2"
         />
-        <p id={counterId} className="font-mono text-xs text-stone-400">
+        <p id={counterId} className="font-mono text-xs text-ink-muted">
           {count} / {maxChars} characters, {lines} / {maxLines} lines
         </p>
         {/* Announced politely, and only while a limit is reached, so typing is not interrupted. */}
@@ -51,10 +51,10 @@ export function DedicationField({ dedication, onChange }: DedicationFieldProps) 
       </div>
 
       <figure className="flex flex-col gap-1">
-        <figcaption className="font-mono text-xs text-stone-400">Back case preview</figcaption>
-        <div className="mx-auto flex min-h-24 w-full max-w-sm items-center justify-center rounded border border-stone-400 bg-stone-200 px-4 py-6 text-center text-stone-900 shadow">
+        <figcaption className="font-mono text-xs text-ink-muted">Back case preview</figcaption>
+        <div className="mx-auto flex min-h-24 w-full max-w-sm items-center justify-center ui-paper rounded px-4 py-6 text-center">
           {dedication === "" ? (
-            <span className="font-mono text-sm text-stone-500 italic">No dedication</span>
+            <span className="font-mono text-sm text-on-paper-muted italic">No dedication</span>
           ) : (
             <p
               data-testid="dedication-text"

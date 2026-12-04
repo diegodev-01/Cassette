@@ -37,7 +37,7 @@ export function SideAList({ tracks, onRemove, onReorder }: SideAListProps) {
 
   if (tracks.length === 0) {
     return (
-      <p className="font-mono text-sm text-stone-400">
+      <p className="font-mono text-sm text-ink-muted">
         Side A is empty. Search for songs to add.
       </p>
     );
@@ -81,9 +81,8 @@ function SortableTrackRow({ track, index, onRemove }: SortableTrackRowProps) {
     <li
       ref={setNodeRef}
       style={{ transform: CSS.Transform.toString(transform), transition }}
-      className={`flex items-center gap-3 rounded border bg-stone-800 p-2 ${
-        isDragging ? "relative z-10 border-amber-400 shadow-lg" : "border-stone-700"
-      }`}
+      data-active={isDragging ? "true" : undefined}
+      className={`ui-row flex items-center gap-3 p-2 ${isDragging ? "relative z-10 shadow-lg" : ""}`}
     >
       <button
         type="button"
@@ -91,26 +90,26 @@ function SortableTrackRow({ track, index, onRemove }: SortableTrackRowProps) {
         {...attributes}
         {...listeners}
         aria-label={`Reorder ${track.title}`}
-        className="shrink-0 cursor-grab touch-none rounded px-1 font-mono text-stone-400 hover:text-amber-300 focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-200 active:cursor-grabbing"
+        className="shrink-0 cursor-grab touch-none rounded px-1 font-mono text-ink-muted hover:text-accent-strong active:cursor-grabbing"
       >
         ⠿
       </button>
-      <span className="w-6 text-right font-mono text-sm text-stone-400">{index + 1}</span>
+      <span className="w-6 text-right font-mono text-sm text-ink-muted">{index + 1}</span>
       <AlbumArt track={track} />
       <div className="min-w-0 flex-1 font-mono">
-        <p className="truncate font-bold text-stone-100">{track.title}</p>
-        <p className="truncate text-sm text-stone-400">{track.artist}</p>
-        <p className="text-xs text-stone-400">
+        <p className="truncate font-bold text-ink">{track.title}</p>
+        <p className="truncate text-sm text-ink-muted">{track.artist}</p>
+        <p className="text-xs text-ink-muted">
           <span>{formatDuration(track.duration_sec)}</span>
           {" · "}
-          <span className="rounded bg-stone-700 px-1 py-0.5 text-amber-300">
+          <span className="ui-chip ui-chip-source">
             {track.source_badge}
           </span>
           <MoodDataBadge track={track} />
           {!isPlayable(track) && (
             <>
               {" · "}
-              <span className="text-red-300">Unavailable</span>
+              <span className="ui-tag ui-tag-bad">Unavailable</span>
             </>
           )}
         </p>
@@ -118,7 +117,7 @@ function SortableTrackRow({ track, index, onRemove }: SortableTrackRowProps) {
       <button
         type="button"
         onClick={() => onRemove(track.track_id)}
-        className="shrink-0 rounded border border-stone-600 px-3 py-1 font-mono text-sm text-stone-300 hover:border-red-400 hover:text-red-300 focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-200"
+        className="ui-button ui-button-sm ui-button-danger shrink-0"
       >
         <span className="max-sm:sr-only">Remove</span>
         <span className="sm:hidden"><CloseIcon /></span>

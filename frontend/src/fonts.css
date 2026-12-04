@@ -6,7 +6,7 @@
  * browser with Service Worker support loads woff2, so woff files would never be used).
  * The unicode-range lines are copied from each package's unicode.json. The packages'
  * per-subset CSS files omit them, so the browser could not pick the right file per character.
- * Licenses: Permanent Marker and Special Elite are Apache-2.0, Caveat is OFL-1.1.
+ * Licenses: Permanent Marker and Special Elite are Apache-2.0, Caveat and VT323 are OFL-1.1.
  */
 
 /* Permanent Marker (marker): latin only, the package has no latin-ext. */
@@ -65,6 +65,20 @@
   font-weight: 400;
   src: url("../node_modules/@fontsource/caveat/files/caveat-latin-400-normal.woff2")
     format("woff2");
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304,
+    U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+/*
+ * VT323 (display): the phosphor face of the deck's VFD readout. License: OFL-1.1.
+ * Only the latin subset is declared. The readout writes ASCII only (digits, A to Z, ":", "-").
+ */
+@font-face {
+  font-family: "VT323";
+  font-style: normal;
+  font-display: swap;
+  font-weight: 400;
+  src: url("../node_modules/@fontsource/vt323/files/vt323-latin-400-normal.woff2") format("woff2");
   unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304,
     U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
 }

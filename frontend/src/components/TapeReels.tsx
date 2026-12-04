@@ -22,19 +22,21 @@ interface Refs {
 
 function Reel({ accent, index, refs }: { accent: string; index: 0 | 1; refs: Refs }) {
   return (
-    <span className="relative flex h-10 w-10 items-center justify-center rounded-full border-2 border-stone-900/40 bg-stone-900/20">
+    <span className="relative flex h-10 w-10 items-center justify-center rounded-full border-2 border-chassis/40 bg-chassis/20">
       <span
         ref={(element) => {
           refs.packs[index] = element;
         }}
-        className="absolute inset-0 rounded-full bg-stone-950/70"
+        data-reel="pack"
+        className="absolute inset-0 rounded-full bg-chassis/70"
         style={{ transform: `scale(${STILL_RADIUS})` }}
       />
       <span
         ref={(element) => {
           refs.hubs[index] = element;
         }}
-        className={`relative rounded-full border-2 border-dashed border-stone-900/60 ${accent}`}
+        data-reel="hub"
+        className={`relative rounded-full border-2 border-dashed border-chassis/60 ${accent}`}
         style={{ width: `${HUB_RADIUS * 100}%`, height: `${HUB_RADIUS * 100}%` }}
       />
     </span>
@@ -91,13 +93,13 @@ function LiveReels({ accent, engine }: { accent: string; engine: PlayerEngine })
       {reduced && (
         <span
           data-testid="reel-progress"
-          className="mx-3 h-1.5 flex-1 overflow-hidden rounded bg-stone-900/40"
+          className="mx-3 h-1.5 flex-1 overflow-hidden rounded bg-surface-inset/40"
         >
           <span
             ref={(element) => {
               refs.current.bar = element;
             }}
-            className="block h-full bg-stone-100/80"
+            className="block h-full bg-ink/80"
             style={{ width: "0%" }}
           />
         </span>

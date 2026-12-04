@@ -17,8 +17,8 @@ export default defineConfig({
         description: "Build, customize and share retro cassette mixtapes.",
         display: "standalone",
         start_url: "/",
-        background_color: "#1c1917",
-        theme_color: "#1c1917",
+        background_color: "#121315",
+        theme_color: "#121315",
         icons: [
           { src: "pwa-192x192.png", sizes: "192x192", type: "image/png" },
           { src: "pwa-512x512.png", sizes: "512x512", type: "image/png" },

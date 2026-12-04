@@ -51,8 +51,7 @@ interface SideBPanelProps {
 
 type RequestState = { kind: "idle" } | { kind: "loading" } | { kind: "message"; text: string };
 
-const BUTTON =
-  "rounded border border-stone-600 px-3 py-1 font-mono text-sm text-stone-300 hover:border-amber-400 hover:text-amber-300 focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-200 disabled:cursor-not-allowed disabled:border-stone-700 disabled:text-stone-500";
+const BUTTON = "ui-button ui-button-sm";
 
 /** The profile behind the Side B that was generated here: shown only while that Side B is on screen. */
 interface GeneratedProfile {
@@ -329,10 +328,10 @@ export function SideBPanel({
 
   return (
     <section aria-labelledby="side-b-heading" className="flex flex-col gap-3">
-      <h2 id="side-b-heading" className="font-display text-xl text-amber-400">
+      <h2 id="side-b-heading" className="font-display text-xl text-accent">
         Side B
       </h2>
-      <p className="font-mono text-sm text-stone-400">
+      <p className="font-mono text-sm text-ink-muted">
         Optional. Let us pick a Side B that goes with your Side A.
       </p>
 
@@ -345,17 +344,17 @@ export function SideBPanel({
         <p
           id="side-b-language-hint"
           role="status"
-          className="font-mono text-xs text-stone-400"
+          className="font-mono text-xs text-ink-muted"
         >
           {SIDE_B_LANGUAGE_HINT}
         </p>
       )}
 
       <fieldset className="flex flex-col gap-2">
-        <legend className="font-mono text-sm text-stone-400">Side B intent</legend>
+        <legend className="font-mono text-sm text-ink-muted">Side B intent</legend>
         {INTENT_OPTIONS.map((option) => (
           <div key={option.value} className="flex flex-col gap-0.5">
-            <label className="flex w-fit cursor-pointer items-center gap-2 font-mono text-sm text-stone-100 has-[:checked]:text-amber-300">
+            <label className="flex w-fit cursor-pointer items-center gap-2 font-mono text-sm text-ink has-[:checked]:text-accent">
               <input
                 type="radio"
                 name="side-b-intent"
@@ -366,7 +365,7 @@ export function SideBPanel({
               />
               {option.label}
             </label>
-            <p id={`intent-hint-${option.value}`} className="ml-6 font-mono text-xs text-stone-400">
+            <p id={`intent-hint-${option.value}`} className="ml-6 font-mono text-xs text-ink-muted">
               {option.description}
             </p>
           </div>
@@ -401,28 +400,28 @@ export function SideBPanel({
           </button>
         )}
         {usable.length === 0 && (
-          <p id="side-b-hint" className="font-mono text-xs text-stone-400">
+          <p id="side-b-hint" className="font-mono text-xs text-ink-muted">
             Add a track to Side A to generate a Side B.
           </p>
         )}
       </div>
 
-      <div role="status" aria-live="polite" className="font-mono text-sm text-stone-400">
+      <div role="status" aria-live="polite" className="font-mono text-sm text-ink-muted">
         {loading && "Generating Side B…"}
         {request.kind === "message" && request.text}
-        {sideBStale && <p className="text-amber-300">{SIDE_B_STALE_MESSAGE}</p>}
+        {sideBStale && <p className="text-accent">{SIDE_B_STALE_MESSAGE}</p>}
       </div>
 
       {sideB.length > 0 && (
         <>
           {profileNote !== null && (
-            <p className="font-mono text-xs text-stone-400">{profileNote}</p>
+            <p className="font-mono text-xs text-ink-muted">{profileNote}</p>
           )}
           {fallbackNote !== null && (
-            <p className="font-mono text-xs text-stone-400">{fallbackNote}</p>
+            <p className="font-mono text-xs text-ink-muted">{fallbackNote}</p>
           )}
           {languageNote !== null && (
-            <p className="font-mono text-xs text-stone-400">{languageNote}</p>
+            <p className="font-mono text-xs text-ink-muted">{languageNote}</p>
           )}
           {showCapacity && (
             <CapacityBar format={format} tracks={sideB.map((entry) => entry.track)} label="Side B" />

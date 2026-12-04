@@ -178,7 +178,7 @@ function Console({ playerDeps }: AppProps) {
   const tapeTitle = design.j_card.title || "Untitled tape";
 
   return (
-    <div className="flex min-h-[100dvh] flex-col text-stone-100 max-md:h-[100dvh] max-md:overflow-hidden lg:h-[100dvh] lg:overflow-hidden">
+    <div className="flex min-h-[100dvh] flex-col text-ink max-md:h-[100dvh] max-md:overflow-hidden lg:h-[100dvh] lg:overflow-hidden">
       <a
         href="#workbench"
         className="ui-skip-link"
@@ -225,7 +225,7 @@ function Console({ playerDeps }: AppProps) {
           ref={workbenchRef}
           tabIndex={-1}
           aria-label="Workbench"
-          className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-panel border border-line bg-surface focus:outline-none md:min-h-[28rem] lg:min-h-0"
+          className="flex min-h-0 flex-1 flex-col overflow-hidden ui-panel rounded-panel focus:outline-none md:min-h-[28rem] lg:min-h-0"
         >
           <Tabs
             label="Workbench panels"

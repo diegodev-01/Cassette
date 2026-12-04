@@ -45,8 +45,7 @@ interface SideBListProps {
   languages?: readonly LanguageCode[];
 }
 
-const ROW_BUTTON =
-  "shrink-0 rounded border border-stone-600 px-3 py-1 font-mono text-sm text-stone-300 hover:border-amber-400 hover:text-amber-300 focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-200 aria-disabled:cursor-not-allowed aria-disabled:border-stone-700 aria-disabled:text-stone-500 aria-disabled:hover:border-stone-700 aria-disabled:hover:text-stone-500";
+const ROW_BUTTON = "ui-button ui-button-sm shrink-0";
 
 /** Side B tracks with the note that explains each pick. User-facing text only as text nodes. */
 export function SideBList({
@@ -89,17 +88,17 @@ export function SideBList({
             key={trackId}
             aria-busy={pending || undefined}
             aria-current={playing ? "true" : undefined}
-            className="flex items-start gap-3 rounded border border-stone-700 bg-stone-800 p-2"
+            className="ui-row flex items-start gap-3 p-2"
           >
-            <span className="w-6 pt-1 text-right font-mono text-sm text-stone-400">{index + 1}</span>
+            <span className="w-6 pt-1 text-right font-mono text-sm text-ink-muted">{index + 1}</span>
             <AlbumArt track={track} />
             <div className="min-w-0 flex-1 font-mono">
-              <p className="truncate font-bold text-stone-100">{track.title}</p>
-              <p className="truncate text-sm text-stone-400">{track.artist}</p>
-              <p className="text-xs text-stone-400">
+              <p className="truncate font-bold text-ink">{track.title}</p>
+              <p className="truncate text-sm text-ink-muted">{track.artist}</p>
+              <p className="text-xs text-ink-muted">
                 <span>{formatDuration(track.duration_sec)}</span>
                 {" · "}
-                <span className="rounded bg-stone-700 px-1 py-0.5 text-amber-300">
+                <span className="ui-chip ui-chip-source">
                   {track.source_badge}
                 </span>
                 <MoodDataBadge track={track} />
@@ -108,20 +107,20 @@ export function SideBList({
                 {unavailable && (
                   <>
                     {" · "}
-                    <span className="text-red-300">Unavailable</span>
+                    <span className="ui-tag ui-tag-bad">Unavailable</span>
                   </>
                 )}
                 {playing && (
                   <>
                     {" · "}
-                    <span className="text-amber-300">Playing</span>
+                    <span className="ui-tag ui-tag-live">Playing</span>
                   </>
                 )}
               </p>
               {explainability_note !== "" && (
-                <p className="mt-1 text-sm italic text-stone-300">{explainability_note}</p>
+                <p className="mt-1 text-sm italic text-ink-soft">{explainability_note}</p>
               )}
-              <div role="status" aria-live="polite" className="text-xs text-stone-400">
+              <div role="status" aria-live="polite" className="text-xs text-ink-muted">
                 {pending ? "Replacing…" : message}
               </div>
             </div>
@@ -174,7 +173,7 @@ export function SideBList({
                 </button>
                 {reason !== null &&
                   (playing ? (
-                    <p id={reasonId} className="text-xs text-stone-400">
+                    <p id={reasonId} className="text-xs text-ink-muted">
                       {reason}
                     </p>
                   ) : (

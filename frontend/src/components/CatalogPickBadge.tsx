@@ -9,7 +9,7 @@ import type { SideBEntry } from "../types/sideB";
 export function CatalogPickBadge({ origin }: Pick<SideBEntry, "origin">) {
   if (origin !== "catalog") return null;
   return (
-    <span className="ml-1 rounded border border-dashed border-stone-500 px-1 py-0.5 text-stone-400">
+    <span className="ui-chip ml-1 border-dashed">
       <span aria-hidden="true">Catalog pick</span>
       <span className="sr-only">Catalog pick, from our mood catalog</span>
     </span>

@@ -41,11 +41,9 @@ type PlayerProps = PlayerBaseProps &
       }
   );
 
-const BUTTON =
-  "inline-flex h-11 min-w-11 items-center justify-center rounded-lg border border-stone-600 bg-stone-900 px-3 font-mono text-sm text-stone-200 hover:border-amber-400 hover:text-amber-300 aria-pressed:border-amber-400 aria-pressed:bg-stone-700 aria-pressed:text-amber-300 disabled:cursor-not-allowed disabled:border-stone-700 disabled:text-stone-500";
+const BUTTON = "ui-button h-11 min-w-11 px-3";
 
-const PLAY_BUTTON =
-  "inline-flex h-11 w-16 items-center justify-center rounded-lg border border-amber-400 bg-amber-400 font-mono text-stone-950 hover:bg-amber-300 aria-pressed:bg-amber-200 disabled:cursor-not-allowed disabled:border-stone-700 disabled:bg-stone-800 disabled:text-stone-500";
+const PLAY_BUTTON = "ui-button ui-button-primary h-11 w-16";
 
 const HOLD_KEYS = new Set([" ", "Enter"]);
 
@@ -181,14 +179,14 @@ function PlayerView({ design, player, compact = false }: PlayerBaseProps & { pla
 
         <div className={compact ? "flex min-w-0 flex-1 flex-col gap-2" : "contents"}>
           <div className="flex flex-wrap items-center gap-3 font-mono">
-            <p className="text-sm font-bold text-amber-300">{`Side ${state.side}`}</p>
+            <p className="text-sm font-bold text-accent">{`Side ${state.side}`}</p>
             <button
               type="button"
               aria-disabled={!state.hasSideB}
               onClick={() => {
                 if (state.hasSideB) engine.flip();
               }}
-              className={`${BUTTON} aria-disabled:cursor-not-allowed aria-disabled:border-stone-700 aria-disabled:text-stone-400`}
+              className={BUTTON}
             >
               {state.hasSideB ? `Flip to Side ${state.side === "A" ? "B" : "A"}` : "No Side B"}
             </button>
@@ -196,29 +194,29 @@ function PlayerView({ design, player, compact = false }: PlayerBaseProps & { pla
 
           {state.track ? (
             <div className="flex flex-col gap-1 font-mono">
-              <p className="truncate font-bold text-stone-100">{state.track.title}</p>
-              <p className="truncate text-sm text-stone-400">{state.track.artist}</p>
-              <p className="flex flex-wrap items-center gap-2 text-xs text-stone-400">
-                <span className="rounded bg-stone-700 px-1 py-0.5 text-amber-300">
+              <p className="truncate font-bold text-ink">{state.track.title}</p>
+              <p className="truncate text-sm text-ink-muted">{state.track.artist}</p>
+              <p className="flex flex-wrap items-center gap-2 text-xs text-ink-muted">
+                <span className="ui-chip ui-chip-source">
                   {state.track.source_badge}
                 </span>
-                {state.isPreview && <span className="text-stone-300">{PREVIEW_LABEL}</span>}
+                {state.isPreview && <span className="text-ink-soft">{PREVIEW_LABEL}</span>}
                 <span>
                   Track {state.trackIndex + 1} of {state.queueLength}
                 </span>
               </p>
-              <p className="text-sm text-stone-300">
+              <p className="text-sm text-ink-soft">
                 <span className="sr-only">Time </span>
                 {formatClock(state.currentTime)} / {formatClock(state.playableLength)}
               </p>
             </div>
           ) : (
-            <p className="font-mono text-sm text-stone-400">Add a track to Side A to play it.</p>
+            <p className="font-mono text-sm text-ink-muted">Add a track to Side A to play it.</p>
           )}
         </div>
       </div>
 
-      <div className="flex flex-col gap-1 font-mono text-xs text-stone-400">
+      <div className="flex flex-col gap-1 font-mono text-xs text-ink-muted">
         <div
           role="progressbar"
           aria-label="Side progress"
@@ -226,9 +224,9 @@ function PlayerView({ design, player, compact = false }: PlayerBaseProps & { pla
           aria-valuemax={Math.round(state.sideLength)}
           aria-valuenow={Math.round(Math.min(state.sideElapsed, state.sideLength))}
           aria-valuetext={`${formatClock(state.sideElapsed)} of ${formatClock(state.sideLength)}`}
-          className="h-2 w-full overflow-hidden rounded bg-stone-700"
+          className="ui-meter h-2 w-full"
         >
-          <div className="h-full bg-amber-500" style={{ width: `${sideShare * 100}%` }} />
+          <div className="ui-meter-fill" style={{ width: `${sideShare * 100}%` }} />
         </div>
         <span aria-hidden="true">
           Side {formatClock(state.sideElapsed)} / {formatClock(state.sideLength)}
@@ -302,7 +300,7 @@ function PlayerView({ design, player, compact = false }: PlayerBaseProps & { pla
         </div>
       )}
 
-      <label className="flex w-fit cursor-pointer items-center gap-2 font-mono text-sm text-stone-300">
+      <label className="flex w-fit cursor-pointer items-center gap-2 font-mono text-sm text-ink-soft">
         <input
           type="checkbox"
           checked={state.hiss}
@@ -315,7 +313,7 @@ function PlayerView({ design, player, compact = false }: PlayerBaseProps & { pla
       <div
         role={toast ? undefined : "status"}
         aria-label={toast ? undefined : "Connection"}
-        className="font-mono text-sm text-stone-400"
+        className="font-mono text-sm text-ink-muted"
       >
         {!online && <p id="player-offline">{OFFLINE_MESSAGE}</p>}
       </div>
@@ -325,7 +323,7 @@ function PlayerView({ design, player, compact = false }: PlayerBaseProps & { pla
           aria-label="Player notices"
           aria-live="polite"
           aria-atomic="false"
-          className="font-mono text-sm text-amber-300">
+          className="font-mono text-sm text-accent">
           {state.notices.map((notice) => (
             <p key={notice.id}>{notice.text}</p>
           ))}

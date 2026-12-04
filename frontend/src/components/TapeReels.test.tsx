@@ -60,8 +60,8 @@ async function loadedEngine(): Promise<{ engine: PlayerEngine; h: PlayerHarness 
   return { engine, h };
 }
 
-const hubs = () => Array.from(document.querySelectorAll<HTMLElement>("span.border-dashed"));
-const packs = () => Array.from(document.querySelectorAll<HTMLElement>("span.bg-stone-950\\/70"));
+const hubs = () => Array.from(document.querySelectorAll<HTMLElement>("[data-reel=hub]"));
+const packs = () => Array.from(document.querySelectorAll<HTMLElement>("[data-reel=pack]"));
 const rotation = (element: HTMLElement) => element.style.transform;
 
 beforeEach(() => {

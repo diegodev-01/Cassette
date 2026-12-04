@@ -78,7 +78,7 @@ export function TapeEq({ engine, running }: TapeEqProps) {
         aria-hidden="true"
         data-testid="eq"
         data-static={reduced ? "true" : "false"}
-        className="flex h-10 items-end gap-1 rounded bg-stone-800 p-1"
+        className="ui-well flex h-10 items-end gap-1 p-1"
       >
         {Array.from({ length: EQ_BAR_COUNT }, (_, index) => (
           <span
@@ -86,12 +86,12 @@ export function TapeEq({ engine, running }: TapeEqProps) {
             ref={(element) => {
               bars.current[index] = element;
             }}
-            className="w-full rounded-sm bg-amber-500"
+            className="w-full rounded-sm bg-accent"
             style={{ height: height(reduced ? EQ_STATIC_LEVELS[index] : EQ_REST_LEVEL) }}
           />
         ))}
       </div>
-      <p className="font-mono text-xs text-stone-400">Decorative meter</p>
+      <p className="font-mono text-xs text-ink-muted">Decorative meter</p>
     </div>
   );
 }

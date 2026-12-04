@@ -10,7 +10,7 @@ interface LanguageSelectorProps {
 }
 
 const CHECKBOX_LABEL =
-  "flex w-fit cursor-pointer items-center gap-2 font-mono text-sm text-stone-100 has-[:checked]:text-amber-300";
+  "flex w-fit cursor-pointer items-center gap-2 font-mono text-sm text-ink has-[:checked]:text-accent";
 
 /**
  * The languages Side B may use, as a collapsible group of native checkboxes. The summary shows the
@@ -20,12 +20,12 @@ const CHECKBOX_LABEL =
 export function LanguageSelector({ selected, onChange, describedBy }: LanguageSelectorProps) {
   const any = selected.length === 0;
   return (
-    <details className="rounded border border-stone-700 px-3 py-2">
-      <summary className="w-fit cursor-pointer font-mono text-sm text-stone-300 focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-200">
+    <details className="ui-well px-3 py-2">
+      <summary className="w-fit cursor-pointer font-mono text-sm text-ink-soft">
         {languageSummary(selected)}
       </summary>
       <fieldset aria-describedby={describedBy} className="mt-2 flex flex-col gap-2">
-        <legend className="font-mono text-sm text-stone-400">Languages</legend>
+        <legend className="font-mono text-sm text-ink-muted">Languages</legend>
         <div className="grid grid-cols-1 gap-x-4 gap-y-1 sm:grid-cols-2">
           <label className={CHECKBOX_LABEL}>
             <input

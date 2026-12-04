@@ -9,12 +9,12 @@ interface ShellSelectorProps {
 export function ShellSelector({ shell, onChange }: ShellSelectorProps) {
   return (
     <fieldset className="flex flex-col gap-2">
-      <legend className="font-mono text-sm text-stone-400">Cassette shell</legend>
+      <legend className="font-mono text-sm text-ink-muted">Cassette shell</legend>
       <div className="flex flex-wrap gap-3">
         {SHELL_STYLES.map((id) => (
           <label
             key={id}
-            className="flex cursor-pointer items-center gap-2 rounded border border-stone-600 px-3 py-1 font-mono text-sm text-stone-100 has-[:checked]:border-amber-400 has-[:checked]:text-amber-300 has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-amber-400"
+            className="ui-choice flex cursor-pointer items-center gap-2 px-3 py-1 font-mono text-sm"
           >
             <input
               type="radio"

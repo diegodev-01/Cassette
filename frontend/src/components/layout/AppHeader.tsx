@@ -44,7 +44,7 @@ export function AppHeader({
   shareButtonRef,
 }: AppHeaderProps) {
   return (
-    <header className="flex shrink-0 items-center gap-3 border-b border-line bg-surface px-3 py-2 md:px-4 lg:px-6">
+    <header className="ui-header flex shrink-0 items-center gap-3 px-3 py-2 md:px-4 lg:px-6">
       <h1 className="font-display text-2xl leading-none tracking-tight text-accent">Cassette</h1>
 
       {!mobile && (

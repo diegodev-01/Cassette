@@ -25,8 +25,7 @@ interface LabelEditorProps {
   onInkChange: (ink: InkColor) => void;
 }
 
-const RADIO_LABEL =
-  "flex cursor-pointer items-center gap-2 rounded border border-stone-600 px-3 py-1 text-sm text-stone-100 has-[:checked]:border-amber-400 has-[:checked]:text-amber-300 has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-amber-400";
+const RADIO_LABEL = "ui-choice flex cursor-pointer items-center gap-2 px-3 py-1 text-sm";
 
 /** Edits one label (the J-Card or the center sticker): text, typography and ink. */
 export function LabelEditor({
@@ -48,10 +47,10 @@ export function LabelEditor({
 
   return (
     <fieldset className="flex flex-col gap-3">
-      <legend className="font-mono text-sm text-stone-400">{heading}</legend>
+      <legend className="font-mono text-sm text-ink-muted">{heading}</legend>
 
       <div className="flex flex-col gap-1">
-        <label htmlFor={inputId} className="font-mono text-sm text-stone-100">
+        <label htmlFor={inputId} className="font-mono text-sm text-ink">
           {textLabel}
         </label>
         <input
@@ -61,9 +60,9 @@ export function LabelEditor({
           autoComplete="off"
           aria-describedby={counterId}
           onChange={(event) => onTextChange(event.target.value)}
-          className="rounded border border-stone-600 bg-stone-800 px-3 py-2 text-stone-100"
+          className="ui-field px-3 py-2"
         />
-        <p id={counterId} className="font-mono text-xs text-stone-400">
+        <p id={counterId} className="font-mono text-xs text-ink-muted">
           {count} / {max} characters
         </p>
         {/* Announced politely, and only while the limit is reached, so typing is not interrupted. */}
@@ -73,7 +72,7 @@ export function LabelEditor({
       </div>
 
       <fieldset className="flex flex-col gap-2">
-        <legend className="font-mono text-sm text-stone-400">{heading} typography</legend>
+        <legend className="font-mono text-sm text-ink-muted">{heading} typography</legend>
         <div className="flex flex-wrap gap-3">
           {LABEL_TYPOGRAPHIES.map((option) => (
             <label key={option} className={RADIO_LABEL}>
@@ -93,7 +92,7 @@ export function LabelEditor({
       </fieldset>
 
       <fieldset className="flex flex-col gap-2">
-        <legend className="font-mono text-sm text-stone-400">{heading} ink</legend>
+        <legend className="font-mono text-sm text-ink-muted">{heading} ink</legend>
         <div className="flex flex-wrap gap-3">
           {INK_COLORS.map((option) => (
             <label key={option} className={RADIO_LABEL}>
@@ -106,7 +105,7 @@ export function LabelEditor({
               />
               <span
                 aria-hidden="true"
-                className="h-3 w-3 rounded-full border border-stone-400"
+                className="h-3 w-3 rounded-full border border-line-strong"
                 style={{ backgroundColor: INKS[option].hex }}
               />
               {INKS[option].label}

@@ -68,7 +68,7 @@ export function BottomBar({
   return (
     <nav
       aria-label="Cassette"
-      className="shrink-0 border-t border-line bg-surface pb-[env(safe-area-inset-bottom)]"
+      className="ui-bottombar shrink-0 pb-[env(safe-area-inset-bottom)]"
     >
       <ul className="grid grid-cols-5">
         <Item

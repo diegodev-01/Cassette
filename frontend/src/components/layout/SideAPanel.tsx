@@ -39,7 +39,7 @@ export function SideAPanel({
       {meters}
       <TrackSearch getAddAvailability={getAddAvailability} onAdd={onAdd} />
       <section aria-labelledby="side-a-heading" className="flex flex-col gap-3">
-        <h2 id="side-a-heading" className="font-display text-xl text-amber-400">
+        <h2 id="side-a-heading" className="font-display text-xl text-accent">
           Side A
         </h2>
         <SideAList tracks={sideA} onRemove={onRemove} onReorder={onReorder} />

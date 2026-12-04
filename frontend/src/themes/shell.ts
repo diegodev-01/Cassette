@@ -19,34 +19,34 @@ export const SHELL_THEMES: Record<ShellStyle, ShellTheme> = {
   // Translucent clear plastic: the desk shows through the shell.
   clear_90s: {
     label: "Clear plastic 90s",
-    body: "border-sky-100/50 bg-gradient-to-br from-sky-100/40 via-stone-300/25 to-sky-200/35",
-    window: "border-sky-100/40 bg-stone-950/55",
-    accent: "bg-stone-300/80",
+    body: "border-[#e0f2fe]/50 bg-gradient-to-br from-[#e0f2fe]/40 via-[#d6d3d1]/25 to-[#bae6fd]/35",
+    window: "border-[#e0f2fe]/40 bg-[#0c0a09]/55",
+    accent: "bg-[#d6d3d1]/80",
   },
   matte_black: {
     label: "Matte black",
-    body: "border-neutral-700 bg-neutral-900",
-    window: "border-neutral-700 bg-neutral-950",
-    accent: "bg-neutral-400",
+    body: "border-[#404040] bg-[#171717]",
+    window: "border-[#404040] bg-[#0a0a0a]",
+    accent: "bg-[#a3a3a3]",
   },
   bone_white: {
     label: "Bone white",
-    body: "border-stone-300 bg-stone-100",
-    window: "border-stone-400 bg-stone-700",
-    accent: "bg-stone-200",
+    body: "border-[#d6d3d1] bg-[#f5f5f4]",
+    window: "border-[#a8a29e] bg-[#44403c]",
+    accent: "bg-[#e7e5e4]",
   },
   // Bright and saturated.
   neon: {
     label: "Neon Edition",
-    body: "border-lime-300 bg-fuchsia-500",
-    window: "border-lime-300 bg-fuchsia-950",
-    accent: "bg-lime-300",
+    body: "border-[#bef264] bg-[#d946ef]",
+    window: "border-[#bef264] bg-[#4a044e]",
+    accent: "bg-[#bef264]",
   },
   // Metallic gradient.
   gold: {
     label: "Gold Edition",
-    body: "border-yellow-200 bg-gradient-to-br from-yellow-200 via-amber-400 to-yellow-600",
-    window: "border-yellow-100 bg-amber-950/80",
-    accent: "bg-yellow-100",
+    body: "border-[#fef08a] bg-gradient-to-br from-[#fef08a] via-[#fbbf24] to-[#ca8a04]",
+    window: "border-[#fef9c3] bg-[#451a03]/80",
+    accent: "bg-[#fef9c3]",
   },
 };

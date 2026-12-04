@@ -21,12 +21,12 @@ export function LanguageChips({ language, selected }: LanguageChipsProps) {
       <span
         role="img"
         aria-label={languageName(language)}
-        className="ml-1 rounded border border-stone-600 px-1 py-0.5 text-stone-400"
+        className="ui-chip ml-1"
       >
         {language.toUpperCase()}
       </span>
       {other && (
-        <span className="ml-1 rounded border border-dashed border-stone-500 px-1 py-0.5 text-stone-400">
+        <span className="ui-chip ml-1 border-dashed">
           Other language
         </span>
       )}

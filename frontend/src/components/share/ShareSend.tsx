@@ -17,8 +17,7 @@ interface ShareSendProps {
   blockedReasonId?: string;
 }
 
-const BUTTON =
-  "rounded border border-stone-600 px-3 py-1 font-mono text-sm text-stone-300 hover:border-amber-400 hover:text-amber-300 focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-200 disabled:cursor-not-allowed disabled:border-stone-700 disabled:text-stone-500";
+const BUTTON = "ui-button ui-button-sm";
 
 const PRIVACY_NOTE_ID = "share-privacy-note";
 
@@ -71,14 +70,14 @@ export function ShareSend({ url, design, blockedReasonId }: ShareSendProps) {
             Share…
           </button>
           {showFailure && (
-            <p role="status" className="font-mono text-sm text-amber-300">
+            <p role="status" className="font-mono text-sm text-accent">
               {NATIVE_SHARE_FAILED_MESSAGE}
             </p>
           )}
         </div>
       )}
 
-      <p id={PRIVACY_NOTE_ID} className="font-mono text-xs text-amber-300">
+      <p id={PRIVACY_NOTE_ID} className="font-mono text-xs text-accent">
         {QUICK_LINKS_PRIVACY_NOTE}
       </p>
       <ul aria-label="Send through another app" className="flex flex-wrap gap-2">
