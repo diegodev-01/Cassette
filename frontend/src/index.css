@@ -5,6 +5,29 @@
   --font-display: "Special Elite", ui-monospace, "SFMono-Regular", Menlo, monospace;
 }
 
+/*
+ * Placeholder design tokens for the console layout. The hardware look (pass 2) replaces the
+ * values here, so layout and overlay components use these names and not raw palette colours.
+ * `static` keeps them in the CSS even when only plain CSS below refers to them.
+ */
+@theme static {
+  --color-surface: var(--color-stone-900);
+  --color-surface-raised: var(--color-stone-800);
+  --color-line: var(--color-stone-700);
+  --color-line-strong: var(--color-stone-600);
+  --color-ink: var(--color-stone-100);
+  --color-ink-muted: var(--color-stone-400);
+  --color-accent: var(--color-amber-400);
+  --color-accent-strong: var(--color-amber-300);
+  --color-on-accent: var(--color-stone-950);
+  --color-danger: var(--color-red-300);
+  --radius-panel: 0.75rem;
+  --radius-control: 0.5rem;
+  /* Open and close duration of dialogs. DIALOG_TRANSITION_MS in Dialog.tsx matches it. */
+  --duration-overlay: 200ms;
+  --ease-overlay: cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
 :root {
   color-scheme: dark;
   /* Radios, checkboxes and range inputs take the amber of the palette instead of browser blue. */
@@ -51,4 +74,147 @@ textarea {
   background: var(--color-stone-700);
   border-radius: 999px;
   border: 2px solid var(--color-stone-950);
+}
+
+/*
+ * Dialogs, sheets and drawers (components/ui/Dialog.tsx). The layer fills the screen, the
+ * backdrop fades, and the panel slides. Only opacity and transform change. The `ui-dialog-motion`
+ * class carries the transition and is left off when the user prefers reduced motion.
+ */
+.ui-dialog-layer {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  display: flex;
+}
+
+.ui-dialog-backdrop {
+  position: absolute;
+  inset: 0;
+  background: rgb(0 0 0 / 0.65);
+  opacity: 0;
+}
+.ui-dialog-layer[data-state="open"] .ui-dialog-backdrop {
+  opacity: 1;
+}
+
+.ui-dialog-panel {
+  position: relative;
+  display: flex;
+  min-height: 0;
+  flex-direction: column;
+  overflow: hidden;
+  border: 1px solid var(--color-line-strong);
+  background: var(--color-surface);
+  color: var(--color-ink);
+  box-shadow: 0 24px 48px -12px rgb(0 0 0 / 0.7);
+  opacity: 0;
+}
+.ui-dialog-layer[data-state="open"] .ui-dialog-panel {
+  opacity: 1;
+  transform: none;
+}
+.ui-dialog-panel:focus {
+  outline: none;
+}
+
+.ui-dialog-motion {
+  transition:
+    opacity var(--duration-overlay) var(--ease-overlay),
+    transform var(--duration-overlay) var(--ease-overlay);
+}
+
+/* modal: centred */
+.ui-dialog-layer[data-variant="modal"] {
+  align-items: center;
+  justify-content: center;
+  padding: 1rem;
+}
+.ui-dialog-layer[data-variant="modal"] .ui-dialog-panel {
+  width: 100%;
+  max-width: 36rem;
+  max-height: calc(100dvh - 2rem);
+  border-radius: var(--radius-panel);
+  transform: translateY(0.75rem) scale(0.98);
+}
+
+/* sheet: anchored to the bottom edge */
+.ui-dialog-layer[data-variant="sheet"] {
+  align-items: flex-end;
+  justify-content: center;
+}
+.ui-dialog-layer[data-variant="sheet"] .ui-dialog-panel {
+  width: 100%;
+  max-height: 88dvh;
+  border-radius: var(--radius-panel) var(--radius-panel) 0 0;
+  border-bottom: 0;
+  padding-bottom: env(safe-area-inset-bottom);
+  transform: translateY(100%);
+}
+.ui-dialog-layer[data-variant="sheet"][data-full="true"] .ui-dialog-panel {
+  height: 100dvh;
+  max-height: 100dvh;
+  border-radius: 0;
+}
+
+/* drawer: a side panel on the right */
+.ui-dialog-layer[data-variant="drawer"] {
+  justify-content: flex-end;
+}
+.ui-dialog-layer[data-variant="drawer"] .ui-dialog-panel {
+  width: min(28rem, 100vw);
+  height: 100dvh;
+  border-width: 0 0 0 1px;
+  transform: translateX(100%);
+}
+
+.ui-dialog-header {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.75rem;
+  border-bottom: 1px solid var(--color-line);
+  padding: 0.75rem 1rem;
+}
+.ui-dialog-title {
+  font-family: var(--font-display);
+  font-size: 1.25rem;
+  line-height: 1.75rem;
+  color: var(--color-accent);
+}
+.ui-dialog-description {
+  margin-top: 0.125rem;
+  font-family: ui-monospace, "SFMono-Regular", Menlo, monospace;
+  font-size: 0.875rem;
+  color: var(--color-ink-muted);
+}
+.ui-dialog-body {
+  min-height: 0;
+  flex: 1 1 auto;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 1rem;
+}
+
+/* A square 44px button for icons, such as the dialog close button. */
+.ui-icon-button {
+  display: inline-flex;
+  height: 2.75rem;
+  width: 2.75rem;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--color-line-strong);
+  border-radius: var(--radius-control);
+  background: var(--color-surface-raised);
+  color: var(--color-ink);
+  cursor: pointer;
+}
+.ui-icon-button:hover {
+  border-color: var(--color-accent);
+  color: var(--color-accent-strong);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ui-dialog-motion {
+    transition: none;
+  }
 }
