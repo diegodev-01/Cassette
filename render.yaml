@@ -75,8 +75,8 @@ services:
       # The audio-features dataset is not in git. Add it in the Render
       # dashboard (Environment > Secret Files) as a file named `dataset.csv`.
       # Render mounts Secret Files under /etc/secrets/ (per Render docs; verify).
-      # Without it /search and /tracks/resolve work, but Side B answers with
-      # reason `dataset_unavailable`.
+      # The file is optional. Without it /search and /tracks/resolve work, and
+      # Side B runs live-only (live tracks only, no catalog fallback).
       - key: DATASET_PATH
         value: /etc/secrets/dataset.csv
 

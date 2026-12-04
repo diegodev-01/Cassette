@@ -43,7 +43,7 @@ The backend deploys to Render as a free web service from the Blueprint in `rende
    - `ALLOWED_ORIGINS`: the origin of the deployed frontend (a comma-separated list or a JSON list).
    - `TELEMETRY_TABLE`, `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`: see "Telemetry" below. Without a table name, telemetry stays off.
    - `SOUNDCLOUD_CLIENT_ID`, `JAMENDO_CLIENT_ID`: optional. Deezer, iTunes and Audius need no key.
-3. Add the audio-features dataset as a Secret File named `dataset.csv` (Environment, Secret Files). `DATASET_PATH` is already set to `/etc/secrets/dataset.csv` (verify that Render mounts Secret Files there). Without it `/search` and `/tracks/resolve` work, and Side B answers with `reason: dataset_unavailable`.
+3. Optional: add the audio-features dataset as a Secret File named `dataset.csv` (Environment, Secret Files). `DATASET_PATH` is already set to `/etc/secrets/dataset.csv` (verify that Render mounts Secret Files there). With it Side B is hybrid: live tracks first, and the dataset as the base for mood estimates and as a catalog top-up. Without it the app still starts and Side B runs live-only: every track comes from Deezer, Audius or iTunes for that request, the Side A mood is estimated from its tags (or a neutral prior), and the answer can be shorter, or an empty list when live finds nothing. The file improves quality, it is not required.
 4. Deploy from the dashboard. Build the frontend with `VITE_API_BASE_URL` set to the service URL.
 
 Notes:
@@ -52,7 +52,8 @@ Notes:
 - Rate limits are per IP and per minute: `RATE_LIMIT_SEARCH_PER_MIN` 60, `RATE_LIMIT_RESOLVE_PER_MIN` 30, `RATE_LIMIT_SIDE_B_PER_MIN` 10, `RATE_LIMIT_REPLACE_PER_MIN` 30, `RATE_LIMIT_TELEMETRY_PER_MIN` 120. `/health` has none. Over the limit the API answers `429` with `Retry-After`.
 - Uvicorn runs with `--no-access-log`, because the access log would record client IPs and search queries.
 - The free plan spins the service down when idle, so the first request after a pause also pays the cold start and the dataset and FAISS load (per Render docs; verify).
-- `backend/requirements.txt` is not used for deployment: the build runs `pip install .` from `backend/pyproject.toml`. That file has a `git+ssh` editable line for this repository and does not list `boto3`. It is left unchanged.
+- `backend/requirements.txt` is generated from `backend/pyproject.toml`: runtime pins only (no dev packages, no editable line, `boto3` included). It is for reproducible installs. The Render build runs `pip install .`. The regenerate command is in the file header, and `backend/tests/test_requirements_sync.py` fails when the file falls out of sync with `pyproject.toml`.
+- The blueprint sets `AWS_EC2_METADATA_DISABLED=true` as defence in depth, so boto3 never probes the EC2 instance metadata endpoint outside AWS. The app also creates no boto3 session unless telemetry is on and a table and a region are set. For local runs outside AWS you can set the same variable (see `backend/.env.example`).
 - The backend settings are documented in `backend/.env.example`.
 
 ## Telemetry (optional, DynamoDB free tier)
