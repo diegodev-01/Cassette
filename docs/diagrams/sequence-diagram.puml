@@ -46,8 +46,8 @@ API -> ML: Ordenar con suavizado de BPM\n(desde el último tempo del Lado A)
 ML --> API: Orden final
 API -> API: Reconstruir explainability_note por pista\nsobre el orden final (sufijo de transición\nrefiere a la pista previa de la cinta)
 
-API --> FE: Respuesta 200 OK\n{side_b_tracks[{track, explainability_note}], reason}
-note right of API: reason solo se informa cuando la lista está vacía\n(insufficient_audio_features, dataset_unavailable,\nno_candidates, no_playable_matches)
+API --> FE: Respuesta 200 OK\n{side_b_tracks[{track, explainability_note}], reason,\nprofile_match{matched, ignored}}
+note right of API: reason solo se informa cuando la lista está vacía\n(insufficient_audio_features, dataset_unavailable,\nno_candidates, no_playable_matches)\nprofile_match siempre se informa: matched + ignored = len(side_a_tracks)
 FE -> FE: Guardar en IndexedDB y renderizar\ntracklist con insignias de origen
 FE --> Usuario: Muestra Lado B listo para reproducir
 @enduml

@@ -85,12 +85,13 @@ Covers FR-04 (Phase 3). The frontend owns this model. Phase 3 adds no backend ch
 - `POST /tracks/resolve` re-fetches fresh `playback` URLs from the sources. Preview URLs from some sources (Deezer, for example) are signed and short-lived, so shared payloads must never rely on stored URLs. The client resolves fresh `playback` URLs when a tape loads while online, and again at Play when a URL is older than 10 minutes (see "Player and Sharing"). IndexedDB caches metadata only, and the MVP caches no audio (see "Player and Sharing").
 - `POST /recommend-side-b` generates Side B.
   - Request: `{side_a_tracks: Track[] (1–100), intent: "SAME_VIBE" | "DEEP_CUT_DISCOVERY" | "PLOT_TWIST", max_side_sec: int 60–2700}`. `max_side_sec` is the full Side B capacity.
-  - Response 200: `{side_b_tracks: [{track: Track, explainability_note: string}], reason: string | null}`.
+  - Response 200: `{side_b_tracks: [{track: Track, explainability_note: string}], reason: string | null, profile_match: {matched: int, ignored: int}}`.
   - `reason` is set only when `side_b_tracks` is empty. Values:
     - `insufficient_audio_features`: no Side A track has audio features, so no profile can be built.
     - `dataset_unavailable`: there is no dataset index to search.
     - `no_candidates`: the engine returned no dataset candidates for this intent (for example, Plot Twist when no row meets the 0.3 valence contrast). No source is queried.
     - `no_playable_matches`: candidates existed, but none resolved to a playable track that fits the side.
+  - `profile_match` is always present, for every `reason` and for a non-empty result. `matched` is the number of Side A tracks whose features came from the request (`audio_features`) or from the dataset lookup by normalized (artist, title). `ignored` is the number with neither. `matched + ignored` always equals `len(side_a_tracks)`. With `dataset_unavailable` there is no lookup, so `matched` counts only the tracks that sent their own `audio_features`.
   - Invalid input returns 422. Any valid request returns 200, even when every source fails.
 
 ## Dataset
@@ -106,6 +107,14 @@ Covers FR-04 (Phase 3). The frontend owns this model. Phase 3 adds no backend ch
 - `feature_source` records the origin of each feature per row, for example `tempo:deezer_bpm_halved;energy:heuristic`. The loader ignores it.
 - Tracks over 1200 s and tracks without BPM are skipped by default.
 - Side B quality is limited by these estimates.
+- `scripts/merge_dataset.py` puts a hand-made CSV back into the generated one: `.venv/bin/python -m scripts.merge_dataset --base local/dataset.csv --extra local/dataset.manual.csv --out local/dataset.csv`, run from `backend/`. It reuses the builder's `DatasetRow` validation, atomic write and loader check.
+  - Rows match by `dedup_key(artist, title)`. When a key is in both files, the base (generated) row wins and the conflict is printed.
+  - A key that would be ambiguous in the result is dropped with all its rows (two rows in the base, or two in the extra with no base row), as are rows with an empty key part.
+  - A `track_id` that is already taken gets a deterministic new id (`<id>_x2`, `<id>_x3`, ...). Base rows keep their ids, and each rename is printed. Ids must stay unique because Side B keys candidates by `dataset_id`.
+  - The output has the base file's columns. Extra rows with no `feature_source` get `tempo:manual;energy:manual;valence:manual;danceability:manual;popularity:manual`.
+  - The summary prints the rows in base, rows in extra, rows added, conflicts kept from base, ambiguous keys dropped, and the final total. If the loader check fails (every row valid, every key unambiguous), `--out` is left unchanged.
+- Backups in `backend/local/`, never overwritten once they exist: `dataset.manual.csv` is the builder's copy of a hand-made file it replaces, and `dataset.generated.csv` is the merge script's copy of the base when `--out` is the base file. `--out` may not be the extra file.
+- After a merge, restart the backend to load the new file.
 
 ## Side B Engine
 
@@ -113,7 +122,9 @@ The engine is a pure module (`app/recommender/`) that works on the loaded datase
 
 **Vector.** `[energy, valence, tempo_norm, danceability]`, with `tempo_norm = clip((tempo - 60) / 140, 0, 1)`. A missing `danceability` is imputed with the dataset mean, or 0.5 when no row has it. Distance is L2 over float32 vectors (`faiss.IndexFlatL2`). Ties break by `dataset_id`, so results are deterministic.
 
-**Side A profile.** The mean vector of the Side A tracks. A track uses its own `audio_features` when present, and otherwise the dataset row found by normalized (artist, title). Tracks without features are ignored and counted. When none has features, the result is empty with `reason = "insufficient_audio_features"` and the engine never raises. The same applies when there is no vector index or it is empty.
+**Side A profile.** The mean vector of the Side A tracks. A track uses its own `audio_features` when present, and otherwise the dataset row found by normalized (artist, title). Tracks without features are ignored and counted, so a partial profile (built from some of Side A) is allowed. When none has features, the result is empty with `reason = "insufficient_audio_features"` and the engine never raises. The same applies when there is no vector index or it is empty.
+
+**Profile counts.** The engine counts the matched and ignored Side A tracks before it checks the vector index, so every result reports them, whatever the `reason` (`SideBResult.matched_side_a` and `ignored_side_a`, which add up to the number of Side A tracks). Without a dataset only a track's own `audio_features` count as matched. The API returns them as `profile_match` (see "API Contracts"). In the client, a track with `audio_features` carries a small "Mood data" pill next to its source badge (visible text "Mood data", accessible text "Has mood data") in search results, Side A and Side B. After a Side B is generated and some Side A tracks were ignored, the Side B panel says "Mood profile based on N of M Side A tracks." When `matched` is 0 the `insufficient_audio_features` message covers it. A response without `profile_match` (an older backend) is read as everything matched.
 
 **Common rules.** Dataset rows whose normalized (artist, title) key matches a Side A track are always excluded. At most 2 tracks per artist (1 for Deep Cut).
 
@@ -129,7 +140,7 @@ The engine is a pure module (`app/recommender/`) that works on the loaded datase
 
 **Index data.** `VectorIndex` precomputes, once per row, the `dedup_key`, the normalized artist key and the artist row counts, so the engine does not recompute them per request. `DatasetRow` is frozen, and rows are shared across requests by the vector and feature indexes. Frozen is shallow: `tags` is still a list and must not be modified. If building either index fails at startup, the app starts with an empty feature index and no vector index.
 
-**Engine output** (internal, not the public API contract): `SideBResult { intent, entries: SideBCandidate[], reason: str | None, profile: {energy, valence, tempo} | None }` and `SideBCandidate { row: DatasetRow, score: float, explainability_note: str }`. Task 2.3 maps each candidate to a playable `Track` and wraps it with `explainability_note`.
+**Engine output** (internal, not the public API contract): `SideBResult { intent, entries: SideBCandidate[], reason: str | None, profile: {energy, valence, tempo} | None, matched_side_a: int, ignored_side_a: int, last_tempo: float | None }` and `SideBCandidate { row: DatasetRow, score: float, explainability_note: str }`. Task 2.3 maps each candidate to a playable `Track` and wraps it with `explainability_note`.
 
 ### Resolution and fitting
 
@@ -150,6 +161,13 @@ The engine is a pure module (`app/recommender/`) that works on the loaded datase
 - Enrich the final tracks' `audio_features` from the feature index.
 - Reorder the final selection with BPM smoothing, starting from Side A's last tempo.
 - Rebuild every `explainability_note` on the final order, so the transition suffix always refers to the previous track on the tape.
+
+## Logging
+
+- `app/logging_config.py` has `configure_logging(level)`. It attaches one stream handler to the `app` logger, with the format `%(asctime)s %(levelname)s %(name)s: %(message)s`, and sets `propagate=False`. It is idempotent: calling it again, or reloading the module, does not add a second handler.
+- uvicorn configures only its own loggers, so before this the INFO lines of the dataset, the vector index and Side B were not printed. The app calls it first in `lifespan`.
+- `LOG_LEVEL` (`CRITICAL`, `ERROR`, `WARNING`, `INFO` or `DEBUG`, any case, default `INFO`) sets the level. Any other value fails settings validation at startup.
+- Each `POST /recommend-side-b` logs one INFO line with counts only: `side b: intent=<INTENT> side_a=<n> matched=<m> ignored=<k> reason=<reason|none> fitted=<f>`. When candidates were resolved, the existing line `side b: candidates=<c> resolved=<r> fitted=<f> timed_out=<t>` comes first. Titles, artists, URLs and credentials are never logged.
 
 ## Local Storage
 
