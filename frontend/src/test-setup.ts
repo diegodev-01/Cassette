@@ -1,4 +1,5 @@
 import "@testing-library/jest-dom/vitest";
+import { configure } from "@testing-library/react";
 import "fake-indexeddb/auto";
 import { IDBFactory } from "fake-indexeddb";
 import { beforeEach } from "vitest";
@@ -19,3 +20,8 @@ if (typeof globalThis.PointerEvent === "undefined") {
   }
   globalThis.PointerEvent = PointerEventPolyfill as unknown as typeof PointerEvent;
 }
+
+// `findBy*` and `waitFor` wait 1 s by default. The App tests render the whole console in jsdom,
+// and with every test file running in parallel that is too tight (a save that takes 2 s alone can
+// take 4 s). This only changes how long a missing element is waited for, not what is asserted.
+configure({ asyncUtilTimeout: 5000 });

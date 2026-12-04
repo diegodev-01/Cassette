@@ -6,7 +6,7 @@ import * as searchApi from "./api/search";
 import * as sideBApi from "./api/sideB";
 import App from "./App";
 import { saveTape } from "./storage/tapes";
-import { openLibrary, selectTab } from "./test/console";
+import { openLibrary, selectStudioSection, selectTab } from "./test/console";
 import { makeMixtape, makeProfileMatch, makeSideBResponse, makeTrack } from "./test/fixtures";
 import type { Track } from "./types/track";
 
@@ -85,6 +85,7 @@ describe("App: New tape", () => {
     await user.click(screen.getByRole("radio", { name: /c-90/i }));
     await selectTab("Studio", user);
     await user.click(screen.getByRole("radio", { name: /neon/i }));
+    await selectStudioSection("Text", user);
     await user.type(screen.getByRole("textbox", { name: "J-Card title" }), "Road trip");
     await user.click(screen.getByRole("button", { name: "Save tape" }));
     await (await openLibrary(user)).findByText("(open)");
@@ -98,7 +99,9 @@ describe("App: New tape", () => {
     expect(screen.queryByRole("list", { name: /side a tracklist/i })).not.toBeInTheDocument();
     expect(screen.getByRole("radio", { name: /c-60/i })).toBeChecked();
     await selectTab("Studio", user);
+    await selectStudioSection("Shell", user);
     expect(screen.getByRole("radio", { name: /clear/i })).toBeChecked();
+    await selectStudioSection("Text", user);
     expect(screen.getByRole("textbox", { name: "J-Card title" })).toHaveValue("");
     expect(screen.queryByText("(open)")).not.toBeInTheDocument();
     expect(screen.getByText("Road trip", { selector: "p" })).toBeInTheDocument(); // still saved

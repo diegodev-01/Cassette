@@ -9,7 +9,7 @@ import { measureShare } from "./share/measure";
 import { currentBaseUrl, encodeShareUrl, type ShareableTape } from "./share/payload";
 import { initialTapeState } from "./state/tapeReducer";
 import { DEFAULT_TAPE_DESIGN } from "./domain/design";
-import { openShare, selectTab } from "./test/console";
+import { openShare, selectStudioSection, selectTab } from "./test/console";
 import { makeTrack } from "./test/fixtures";
 import { largestTapeUnder, tapeWith } from "./test/shareTapes";
 import type { Track } from "./types/track";
@@ -113,6 +113,7 @@ describe("App: share size meter", () => {
     const plain = meterLength();
 
     await selectTab("Studio", user);
+    await selectStudioSection("Text", user);
     await user.type(screen.getByRole("textbox", { name: "J-Card title" }), "Summer road trip");
     await waitFor(() => expect(meterLength()).toBeGreaterThan(plain));
     const titled = meterLength();
@@ -184,6 +185,7 @@ describe("App: share size meter", () => {
     expect(screen.getByText(/too big to share as a link/i)).toBeInTheDocument();
     expect(screen.getByRole("searchbox", { name: /search songs/i })).toBeEnabled();
     await selectTab("Studio", user);
+    await selectStudioSection("Text", user);
     expect(screen.getByRole("textbox", { name: "J-Card title" })).toBeEnabled();
 
     // Taking the contact out brings the tape back under the limit.

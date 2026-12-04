@@ -211,6 +211,90 @@ describe("Dialog focus", () => {
   });
 });
 
+describe("Dialog focus with radio groups", () => {
+  // A radio group is one Tab stop (the checked radio), so the trap must count it as one. The
+  // last radio in the DOM here is NOT the checked one, so it is never reached with Tab.
+  function Radios() {
+    const [open, setOpen] = useState(false);
+    const [value, setValue] = useState("a");
+    return (
+      <>
+        <button type="button" onClick={() => setOpen(true)}>
+          Open dialog
+        </button>
+        <Dialog open={open} onClose={() => setOpen(false)} title="Pick">
+          <button type="button">Before</button>
+          {["a", "b", "c"].map((id) => (
+            <label key={id}>
+              <input type="radio" name="letters" checked={value === id} onChange={() => setValue(id)} />
+              {id}
+            </label>
+          ))}
+        </Dialog>
+      </>
+    );
+  }
+
+  const open = async (user: ReturnType<typeof userEvent.setup>) => {
+    render(<Radios />);
+    await user.click(screen.getByRole("button", { name: "Open dialog" }));
+    return screen.findByRole("dialog", { name: "Pick" });
+  };
+
+  it("wraps Tab from the group's checked radio back to the first control", async () => {
+    const user = userEvent.setup();
+    const dialog = await open(user);
+    const inside = within(dialog);
+    inside.getByRole("button", { name: "Before" }).focus();
+    await user.tab();
+    expect(inside.getByRole("radio", { name: "a" })).toHaveFocus();
+    // "c" is the last element in the DOM, but "a" is the last Tab stop. Tab must wrap, not leave.
+    await user.tab();
+    expect(dialog.contains(document.activeElement)).toBe(true);
+    expect(document.activeElement).not.toBe(document.body);
+    expect(inside.getByRole("button", { name: /close/i })).toHaveFocus();
+  });
+
+  it("wraps Shift+Tab from the first control to the group's checked radio", async () => {
+    const user = userEvent.setup();
+    const dialog = await open(user);
+    const inside = within(dialog);
+    inside.getByRole("button", { name: /close/i }).focus();
+    await user.tab({ shift: true });
+    expect(inside.getByRole("radio", { name: "a" })).toHaveFocus();
+  });
+
+  it("never lets focus leave the dialog however many times Tab is pressed", async () => {
+    const user = userEvent.setup();
+    const dialog = await open(user);
+    for (let i = 0; i < 12; i += 1) {
+      await user.tab();
+      expect(dialog.contains(document.activeElement)).toBe(true);
+    }
+    for (let i = 0; i < 12; i += 1) {
+      await user.tab({ shift: true });
+      expect(dialog.contains(document.activeElement)).toBe(true);
+    }
+  });
+
+  it("treats a group with nothing checked as one stop, on its first radio", async () => {
+    const user = userEvent.setup();
+    render(
+      <Dialog open onClose={() => undefined} title="None">
+        <input type="radio" name="g" aria-label="one" />
+        <input type="radio" name="g" aria-label="two" />
+      </Dialog>,
+    );
+    const dialog = await screen.findByRole("dialog", { name: "None" });
+    const inside = within(dialog);
+    expect(inside.getByRole("radio", { name: "one" })).toHaveFocus();
+    // "two" is the last in the DOM but not a Tab stop: Tab from "one" must wrap, not leave.
+    await user.tab();
+    expect(dialog.contains(document.activeElement)).toBe(true);
+    expect(document.activeElement).not.toBe(document.body);
+  });
+});
+
 describe("Dialog closing", () => {
   it("closes on Escape", async () => {
     const user = userEvent.setup();

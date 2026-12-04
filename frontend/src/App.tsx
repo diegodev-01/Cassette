@@ -65,8 +65,11 @@ function Console({ playerDeps }: AppProps) {
   const [panel, setPanel] = useState<PanelId>("sideA");
   const [libraryOpen, setLibraryOpen] = useState(false);
   const [shareOpen, setShareOpen] = useState(false);
+  // On mobile the Studio is a full-height sheet. Elsewhere it is the third tab.
+  const [studioOpen, setStudioOpen] = useState(false);
   const libraryButtonRef = useRef<HTMLButtonElement>(null);
   const shareButtonRef = useRef<HTMLButtonElement>(null);
+  const studioButtonRef = useRef<HTMLButtonElement>(null);
   const workbenchRef = useRef<HTMLElement>(null);
 
   const library = useTapeLibrary({
@@ -87,6 +90,13 @@ function Console({ playerDeps }: AppProps) {
       toast?.notify("Saved tapes aren't available on this device.", { key: "storage" });
     }
   }, [library.storageUnavailable]);
+
+  // A resize to a wider screen turns the open Studio sheet into the Studio tab.
+  useEffect(() => {
+    if (mobile || !studioOpen) return;
+    setStudioOpen(false);
+    setPanel("studio");
+  }, [mobile, studioOpen]);
 
   const online = useOnlineStatus();
   const wasOnline = useRef(online);
@@ -177,6 +187,15 @@ function Console({ playerDeps }: AppProps) {
 
   const tapeTitle = design.j_card.title || "Untitled tape";
 
+  // The mobile bar has no Studio tab: it opens the sheet. A tab left selected by a wider screen
+  // falls back to Side A while the screen is narrow, and comes back when it widens.
+  const shownPanel: PanelId = mobile && panel === "studio" ? "sideA" : panel;
+
+  // The Studio draws many cassettes (swatches, template previews, the live preview). It is built
+  // the first time its tab is opened, and kept after that so its section and scroll are kept.
+  const [studioSeen, setStudioSeen] = useState(false);
+  if (shownPanel === "studio" && !studioSeen) setStudioSeen(true);
+
   return (
     <div className="flex min-h-[100dvh] flex-col text-ink max-md:h-[100dvh] max-md:overflow-hidden lg:h-[100dvh] lg:overflow-hidden">
       <a
@@ -229,7 +248,7 @@ function Console({ playerDeps }: AppProps) {
         >
           <Tabs
             label="Workbench panels"
-            value={panel}
+            value={shownPanel}
             onValueChange={(id) => setPanel(id as PanelId)}
             showTabList={!mobile}
             indicator
@@ -276,11 +295,17 @@ function Console({ playerDeps }: AppProps) {
                   />
                 ),
               },
-              {
-                id: "studio",
-                label: PANEL_LABELS.studio,
-                panel: <StudioPanel design={design} designDispatch={designDispatch} />,
-              },
+              ...(mobile
+                ? []
+                : [
+                    {
+                      id: "studio",
+                      label: PANEL_LABELS.studio,
+                      panel: studioSeen ? (
+                        <StudioPanel design={design} designDispatch={designDispatch} preview />
+                      ) : null,
+                    },
+                  ]),
             ]}
           />
         </section>
@@ -288,15 +313,33 @@ function Console({ playerDeps }: AppProps) {
 
       {mobile && (
         <BottomBar
-          activePanel={panel}
+          activePanel={shownPanel}
           onSelectPanel={setPanel}
           libraryOpen={libraryOpen}
           shareOpen={shareOpen}
+          studioOpen={studioOpen}
           onOpenLibrary={() => setLibraryOpen(true)}
           onOpenShare={() => setShareOpen(true)}
+          onOpenStudio={() => setStudioOpen(true)}
           libraryButtonRef={libraryButtonRef}
           shareButtonRef={shareButtonRef}
+          studioButtonRef={studioButtonRef}
         />
+      )}
+
+      {mobile && (
+        <Dialog
+          open={studioOpen}
+          onClose={() => setStudioOpen(false)}
+          title="Studio"
+          description="Changes show on the cassette as you make them."
+          variant="sheet"
+          fullHeight
+          dismissible
+          returnFocusRef={studioButtonRef}
+        >
+          <StudioPanel design={design} designDispatch={designDispatch} preview />
+        </Dialog>
       )}
 
       <Dialog

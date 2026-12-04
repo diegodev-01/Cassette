@@ -69,10 +69,35 @@ const FOCUSABLE = [
   "[tabindex]:not([tabindex='-1'])",
 ].join(",");
 
+/**
+ * A radio group is one Tab stop: its checked radio, or its first one when none is checked. The
+ * arrow keys move inside the group, so the other radios are not Tab stops. A trap that counted
+ * them would never see focus reach "the last element", and Tab would leave the dialog.
+ */
+function radioTabStops(candidates: readonly HTMLElement[]): Set<HTMLElement> {
+  const groups = new Map<HTMLFormElement | null, Map<string, HTMLInputElement>>();
+  for (const element of candidates) {
+    if (!(element instanceof HTMLInputElement) || element.type !== "radio" || element.name === "") continue;
+    const byName = groups.get(element.form) ?? new Map<string, HTMLInputElement>();
+    groups.set(element.form, byName);
+    const current = byName.get(element.name);
+    if (!current || (element.checked && !current.checked)) byName.set(element.name, element);
+  }
+  return new Set([...groups.values()].flatMap((byName) => [...byName.values()]));
+}
+
 export function focusableWithin(root: HTMLElement): HTMLElement[] {
-  return Array.from(root.querySelectorAll<HTMLElement>(FOCUSABLE)).filter(
+  const candidates = Array.from(root.querySelectorAll<HTMLElement>(FOCUSABLE)).filter(
     (element) =>
       element.getAttribute("tabindex") !== "-1" &&
       element.closest("[hidden], [inert], [aria-hidden='true']") === null,
+  );
+  const stops = radioTabStops(candidates);
+  return candidates.filter(
+    (element) =>
+      !(element instanceof HTMLInputElement) ||
+      element.type !== "radio" ||
+      element.name === "" ||
+      stops.has(element),
   );
 }

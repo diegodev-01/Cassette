@@ -1,10 +1,11 @@
 import { render } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
-import { SHELL_STYLES } from "../../domain/design";
+import { LABEL_TEMPLATES, SHELL_STYLES } from "../../domain/design";
 import { HUB_RADIUS } from "../../player/reels";
 import { makeDesign } from "../../test/fixtures";
 import { SHELL_THEMES } from "../../themes/shell";
-import { CassetteSvg, labelFontSize } from "./CassetteSvg";
+import { LABEL_TEMPLATE_THEMES } from "../../themes/template";
+import { CassetteSvg, labelFontSize, noteFontSize } from "./CassetteSvg";
 import { REEL_RADIUS } from "./geometry";
 
 const draw = (overrides: Parameters<typeof makeDesign>[0] = {}, props: { compact?: boolean; side?: "A" | "B" } = {}) =>
@@ -139,5 +140,111 @@ describe("labelFontSize", () => {
   it("fits the longest sticker (20 code points) in the label width", () => {
     const size = labelFontSize("W".repeat(20));
     expect(size * 0.7 * 20).toBeLessThanOrEqual(232 + 0.5);
+  });
+});
+
+describe("CassetteSvg label template", () => {
+  it.each(LABEL_TEMPLATES)("draws the %s template on its own paper", (label_template) => {
+    const svg = draw({ label_template });
+    const root = svg.querySelector("svg")!;
+    expect(root).toHaveAttribute("data-template", label_template);
+    expect(svg.querySelector("[data-part='label-paper']")).toHaveAttribute(
+      "fill",
+      LABEL_TEMPLATE_THEMES[label_template].paper.sticker,
+    );
+  });
+
+  it("draws the decoration of each template, and only that one", () => {
+    const has = (template: (typeof LABEL_TEMPLATES)[number], part: string) =>
+      draw({ label_template: template }).querySelector(`[data-decor='${part}']`) !== null;
+    expect(has("classic_lined", "lines")).toBe(true);
+    expect(has("minimal", "hairline")).toBe(true);
+    expect(has("retro_stripe", "stripes")).toBe(true);
+    expect(has("typewriter_card", "card")).toBe(true);
+    expect(has("classic_lined", "stripes")).toBe(false);
+    expect(has("retro_stripe", "lines")).toBe(false);
+  });
+
+  it("draws the three stripes in the template's colours", () => {
+    const rects = draw({ label_template: "retro_stripe" }).querySelectorAll("[data-decor='stripes'] rect");
+    expect(Array.from(rects).map((rect) => rect.getAttribute("fill"))).toEqual([
+      ...LABEL_TEMPLATE_THEMES.retro_stripe.stripes,
+    ]);
+  });
+
+  it("keeps the ruled lines out of the small Deck cassette, and the stripes in", () => {
+    expect(draw({ label_template: "classic_lined" }, { compact: true }).querySelector("[data-decor='lines']")).toBeNull();
+    expect(
+      draw({ label_template: "retro_stripe" }, { compact: true }).querySelectorAll("[data-decor='stripes'] rect"),
+    ).toHaveLength(3);
+  });
+
+  it("clips the decoration to the label, under the text", () => {
+    const svg = draw({ label_template: "retro_stripe" });
+    const decor = svg.querySelector("[data-decor='stripes']")!;
+    expect(decor.parentElement).toHaveAttribute("clip-path");
+    const order = Array.from(svg.querySelectorAll("[data-part='label'] > *")).map(
+      (node) => node.querySelector("[data-decor]") !== null || node.getAttribute("data-part"),
+    );
+    // paper, then decoration, then the text group
+    expect(order[0]).toBe("label-paper");
+    expect(order[1]).toBe(true);
+  });
+
+  it("never draws the spine on the cassette: it belongs to the case", () => {
+    const svg = draw({ spine: { text: "Spine words", typography: "printed", ink: "black" } });
+    expect(svg.textContent).not.toContain("Spine words");
+  });
+});
+
+describe("CassetteSvg side notes", () => {
+  const notes = { a: "Daytime", b: "After dark" };
+  const noteOf = (side?: "A" | "B") =>
+    draw({ side_notes: notes }, { side }).querySelector("text[data-label='side-note']");
+
+  it("prints the note of the side shown", () => {
+    expect(noteOf("A")).toHaveTextContent("Daytime");
+    expect(noteOf("A")).toHaveAttribute("data-side", "A");
+    expect(noteOf("B")).toHaveTextContent("After dark");
+    expect(noteOf("B")).toHaveAttribute("data-side", "B");
+  });
+
+  it("prints no note without a side, or when that side has none", () => {
+    expect(noteOf(undefined)).toBeNull();
+    expect(draw({ side_notes: { a: "", b: "Only B" } }, { side: "A" }).querySelector("text[data-label='side-note']")).toBeNull();
+  });
+
+  it("writes the note in the sticker's typography and ink", () => {
+    const note = draw(
+      { side_notes: notes, center_sticker: { text: "", typography: "typewriter", ink: "red" } },
+      { side: "A" },
+    ).querySelector("text[data-label='side-note']")!;
+    expect(note.getAttribute("style")).toContain("Special Elite");
+  });
+
+  it("renders a hostile note as text, never as markup or style", () => {
+    const hostile = '<img src=x onerror=alert(1)>"; fill: red';
+    const svg = draw({ side_notes: { a: hostile, b: "" } }, { side: "A" });
+    expect(svg.querySelector("img")).toBeNull();
+    const note = svg.querySelector("text[data-label='side-note']")!;
+    expect(note.textContent).toBe(hostile);
+    expect(note.getAttribute("style")).not.toContain("onerror");
+  });
+
+  it("sits on the line of the label, clear of the sticker row", () => {
+    const note = draw({ side_notes: notes }, { side: "A" }).querySelector("text[data-label='side-note']")!;
+    const sticker = draw({ center_sticker: { text: "x", typography: "marker", ink: "black" } }).querySelector(
+      "text[data-label='sticker']",
+    )!;
+    expect(Number(note.getAttribute("y"))).toBeGreaterThan(Number(sticker.getAttribute("y")));
+  });
+});
+
+describe("noteFontSize", () => {
+  it("is smaller than the sticker size, and fits the longest note (24) in the label width", () => {
+    expect(noteFontSize("Hi")).toBe(13);
+    expect(noteFontSize("Hi")).toBeLessThan(labelFontSize("Hi"));
+    expect(noteFontSize("W".repeat(24)) * 0.7 * 24).toBeLessThanOrEqual(232 + 0.5);
+    expect(noteFontSize("x".repeat(500))).toBe(8);
   });
 });

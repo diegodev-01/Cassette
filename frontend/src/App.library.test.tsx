@@ -7,7 +7,7 @@ import App from "./App";
 import { DEFAULT_TAPE_DESIGN } from "./domain/design";
 import { openMixtapeDB } from "./storage/db";
 import { deleteTape, listTapes, loadTape, saveTape } from "./storage/tapes";
-import { openLibrary, selectTab } from "./test/console";
+import { openLibrary, selectStudioSection, selectTab } from "./test/console";
 import { TAPE_UUID, makeMixtape, makeTrack } from "./test/fixtures";
 import type { Track } from "./types/track";
 
@@ -96,6 +96,7 @@ describe("App: saving tapes", () => {
     await addToSideA(user, [track("1", "Around the World"), track("2", "Digital Love")]);
     await user.click(screen.getByRole("radio", { name: /c-90/i }));
     await selectTab("Studio", user);
+    await selectStudioSection("Text", user);
     await user.type(screen.getByRole("textbox", { name: "J-Card title" }), "Road trip");
     await user.click(screen.getByRole("button", { name: "Save tape" }));
 
@@ -140,6 +141,7 @@ describe("App: saving tapes", () => {
     const [first] = (await listTapes()).tapes;
 
     await selectTab("Studio", user);
+    await selectStudioSection("Text", user);
     await user.type(screen.getByRole("textbox", { name: "J-Card title" }), "Renamed");
     await user.click(screen.getByRole("button", { name: "Save tape" }));
     await (await findSavedList(user)).findByText("Renamed", { selector: "p" });
@@ -181,8 +183,9 @@ describe("App: loading tapes", () => {
     expect(sideA().getByText("Song 1", { selector: "p" })).toBeInTheDocument();
     expect(sideA().getByText("Song 2", { selector: "p" })).toBeInTheDocument();
     await selectTab("Studio", user);
-    expect(screen.getByRole("textbox", { name: "J-Card title" })).toHaveValue("Night drive");
     expect(screen.getByRole("radio", { name: /neon/i })).toBeChecked();
+    await selectStudioSection("Text", user);
+    expect(screen.getByRole("textbox", { name: "J-Card title" })).toHaveValue("Night drive");
     await selectTab("Side A", user);
     expect(sideA().queryByText("Unavailable")).not.toBeInTheDocument();
     expect(resolveMock).toHaveBeenCalledTimes(1);

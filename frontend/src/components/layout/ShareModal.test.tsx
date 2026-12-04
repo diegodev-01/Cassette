@@ -85,6 +85,40 @@ describe("ShareModal", () => {
     expect(content.getByRole("img", { name: "QR code for this tape's share link" })).toBeInTheDocument();
   });
 
+  it("shows the label template and both side notes on the tape card", async () => {
+    const user = userEvent.setup();
+    render(
+      <Harness
+        shareable={tape({
+          design: {
+            ...DEFAULT_TAPE_DESIGN,
+            label_template: "retro_stripe",
+            center_sticker: { text: "Mix", typography: "printed", ink: "blue" },
+            side_notes: { a: "Daytime", b: "Night drive" },
+          },
+        })}
+      />,
+    );
+    await user.click(openButton());
+    const card = within(within(dialog()).getByRole("figure", { name: "Tape card" }));
+
+    // The small cassette is drawn on the chosen template, with the note of Side A on it.
+    const svg = dialog().querySelector("figure[aria-label='Tape card'] svg[data-template]")!;
+    expect(svg).toHaveAttribute("data-template", "retro_stripe");
+    expect(svg.querySelectorAll("[data-decor='stripes'] rect")).toHaveLength(3);
+    expect(svg.querySelector("text[data-label='side-note']")).toHaveTextContent("Daytime");
+    // Both notes are also text on the card, so nobody has to see the drawing to read them.
+    expect(card.getByText("A: Daytime")).toBeInTheDocument();
+    expect(card.getByText("B: Night drive")).toBeInTheDocument();
+  });
+
+  it("leaves the notes out of the card when there are none", async () => {
+    const user = userEvent.setup();
+    render(<Harness shareable={tape()} />);
+    await user.click(openButton());
+    expect(within(dialog()).queryByTestId("card-notes")).not.toBeInTheDocument();
+  });
+
   it("is a full-height sheet on mobile", async () => {
     const user = userEvent.setup();
     render(<Harness shareable={tape()} mobile />);

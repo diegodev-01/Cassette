@@ -3,10 +3,13 @@ import type { TapeDesign } from "../../domain/design";
 import type { PlayerEngine } from "../../player/engine";
 import type { SideId } from "../../player/types";
 import { HUB_RADIUS } from "../../player/reels";
-import { INKS, PAPERS } from "../../themes/ink";
+import { INKS } from "../../themes/ink";
 import { SHELL_THEMES } from "../../themes/shell";
+import { LABEL_TEMPLATE_THEMES } from "../../themes/template";
 import { TYPOGRAPHIES } from "../../themes/typography";
 import { TapeReels } from "../TapeReels";
+import { fitFontSize } from "./fit";
+import { LabelDecor, NOTE_BASELINE, STICKER_BASELINE } from "./LabelArt";
 import {
   GUIDES,
   HEAD_OPENING_PATH,
@@ -25,7 +28,10 @@ interface CassetteSvgProps {
   engine?: PlayerEngine;
   /** The small variant for the compact Deck: the same drawing without the fine detail. */
   compact?: boolean;
-  /** The side marked on the label (A or B). No marker without it. */
+  /**
+   * The side marked on the label (A or B), and the side whose note is printed on it. Without it
+   * there is no marker and no note.
+   */
   side?: SideId;
 }
 
@@ -37,25 +43,29 @@ const SCREWS = [
   { x: 305, y: 185, slot: 70 },
 ] as const;
 
-/** Width a character takes, in em, for the label fit. Wider than most faces, so text never overflows. */
-const CHAR_EM = 0.7;
 const LABEL_TEXT_WIDTH = 232;
 const LABEL_MAX_FONT = 24;
 const LABEL_MIN_FONT = 9;
+const NOTE_MAX_FONT = 13;
+const NOTE_MIN_FONT = 8;
 
 /** Font size, in viewBox units, that fits `text` on one line of the label. Code points, not UTF-16 units. */
 export function labelFontSize(text: string): number {
-  const length = Math.max(1, Array.from(text).length);
-  const fit = LABEL_TEXT_WIDTH / (length * CHAR_EM);
-  return Math.round(Math.min(LABEL_MAX_FONT, Math.max(LABEL_MIN_FONT, fit)) * 10) / 10;
+  return fitFontSize(text, LABEL_TEXT_WIDTH, LABEL_MAX_FONT, LABEL_MIN_FONT);
+}
+
+/** Font size of the side note, smaller than the sticker text. */
+export function noteFontSize(text: string): number {
+  return fitFontSize(text, LABEL_TEXT_WIDTH, NOTE_MAX_FONT, NOTE_MIN_FONT);
 }
 
 /**
  * The cassette, drawn as an SVG: the shell in the finish of the design, screws, the paper label
- * with the sticker text in its typography and ink, a recessed tape window, two reels with hubs and
- * spokes, brown tape packs and the tape run between the guides. The shell finishes use gradients
- * and opacity only. The sticker text is a text node, never markup, and is never put in a style
- * or an attribute other than the font and colour of the chosen palette.
+ * in the design's template with the sticker text in its typography and ink, the note of the side
+ * shown, a recessed tape window, two reels with hubs and spokes, brown tape packs and the tape run
+ * between the guides. The shell finishes use gradients and opacity only. The sticker text and the
+ * note are text nodes, never markup, and are never put in a style or an attribute other than the
+ * font and colour of the chosen palette. The spine is not drawn: it is on the case, not the tape.
  */
 export function CassetteSvg({ design, engine, compact = false, side }: CassetteSvgProps) {
   const theme = SHELL_THEMES[design.shell];
@@ -63,6 +73,9 @@ export function CassetteSvg({ design, engine, compact = false, side }: CassetteS
   const sticker = design.center_sticker;
   const typography = TYPOGRAPHIES[sticker.typography];
   const ink = INKS[sticker.ink];
+  const template = LABEL_TEMPLATE_THEMES[design.label_template];
+  // The note of the face on show. It is written in the sticker's typography and ink.
+  const note = side ? design.side_notes[side === "A" ? "a" : "b"] : "";
   // An id that is safe inside `url(#...)`, and unique per drawing.
   const uid = useId().replace(/[^a-zA-Z0-9]/g, "");
   const ref = (name: string) => `${uid}-${name}`;
@@ -75,6 +88,7 @@ export function CassetteSvg({ design, engine, compact = false, side }: CassetteS
       viewBox={`0 0 ${VIEW_WIDTH} ${VIEW_HEIGHT}`}
       className="block h-auto w-full"
       data-compact={compact ? "true" : undefined}
+      data-template={design.label_template}
       focusable="false"
     >
       <defs>
@@ -186,18 +200,13 @@ export function CassetteSvg({ design, engine, compact = false, side }: CassetteS
           width={LABEL.width}
           height={LABEL.height}
           rx={LABEL.radius}
-          fill={PAPERS.sticker}
+          fill={template.paper.sticker}
           stroke="#000"
           strokeOpacity={0.25}
         />
-        {!compact && (
-          <path
-            d="M36 84H284M36 92H284"
-            stroke="#1c1917"
-            strokeOpacity={0.18}
-            strokeWidth={1}
-          />
-        )}
+        <g clipPath={url("label")}>
+          <LabelDecor template={design.label_template} compact={compact} />
+        </g>
         {side && (
           <g data-part="side-marker">
             <circle cx={46} cy={36} r={11} fill="#1c1917" />
@@ -218,7 +227,7 @@ export function CassetteSvg({ design, engine, compact = false, side }: CassetteS
           <text
             data-label="sticker"
             x={LABEL.x + LABEL.width / 2}
-            y={64}
+            y={STICKER_BASELINE}
             textAnchor="middle"
             fontSize={fontSize}
             fill="currentColor"
@@ -226,6 +235,20 @@ export function CassetteSvg({ design, engine, compact = false, side }: CassetteS
           >
             {sticker.text}
           </text>
+          {note !== "" && (
+            <text
+              data-label="side-note"
+              data-side={side}
+              x={LABEL.x + LABEL.width / 2}
+              y={NOTE_BASELINE}
+              textAnchor="middle"
+              fontSize={noteFontSize(note)}
+              fill="currentColor"
+              style={{ fontFamily: typography.fontFamily, color: ink.hex, unicodeBidi: "isolate" }}
+            >
+              {note}
+            </text>
+          )}
         </g>
       </g>
 

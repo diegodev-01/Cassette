@@ -16,6 +16,19 @@ export async function selectTab(name: TabName, user?: UserEvent): Promise<void> 
   else fireEvent.click(tab);
 }
 
+export type StudioSection = "Shell" | "Label" | "Text";
+
+/**
+ * Opens a section of the Studio (the Studio tab, or the mobile Studio sheet, must be open). The
+ * Studio starts on Shell. A section that is not open has its controls out of the page's
+ * accessibility tree, so a test opens the one it needs first.
+ */
+export async function selectStudioSection(name: StudioSection, user?: UserEvent): Promise<void> {
+  const tab = screen.getByRole("tab", { name });
+  if (user) await user.click(tab);
+  else fireEvent.click(tab);
+}
+
 /** A dialog that is closing stays in the DOM, marked `inert`, until its transition ends. */
 async function settled(name: string): Promise<void> {
   const dialog = screen.queryByRole("dialog", { name });

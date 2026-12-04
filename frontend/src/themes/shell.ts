@@ -29,6 +29,8 @@ export interface ShellFinish {
 export interface ShellTheme {
   /** Display name shown in the UI. */
   label: string;
+  /** What the finish is, in a few words. The swatch shows it under the name. */
+  description: string;
   finish: ShellFinish;
 }
 
@@ -36,6 +38,7 @@ export const SHELL_THEMES: Record<ShellStyle, ShellTheme> = {
   // Clear smoky acrylic: translucent, with the internals visible through it.
   clear_90s: {
     label: "Clear plastic 90s",
+    description: "Clear smoky acrylic",
     finish: {
       stops: ["#c6d2d8", "#7e8d95", "#a9b9c1"],
       opacity: 0.46,
@@ -51,6 +54,7 @@ export const SHELL_THEMES: Record<ShellStyle, ShellTheme> = {
   },
   matte_black: {
     label: "Matte black",
+    description: "Matte black plastic",
     finish: {
       stops: ["#2b2c30", "#1a1b1e", "#101113"],
       opacity: 1,
@@ -67,6 +71,7 @@ export const SHELL_THEMES: Record<ShellStyle, ShellTheme> = {
   // Cream, vintage.
   bone_white: {
     label: "Bone white",
+    description: "Cream vintage",
     finish: {
       stops: ["#f3ead4", "#e6dcc2", "#d2c6a6"],
       opacity: 1,
@@ -83,6 +88,7 @@ export const SHELL_THEMES: Record<ShellStyle, ShellTheme> = {
   // Translucent neon.
   neon: {
     label: "Neon Edition",
+    description: "Translucent neon",
     finish: {
       stops: ["#ff5af4", "#c014d6", "#ff7af7"],
       opacity: 0.78,
@@ -99,6 +105,7 @@ export const SHELL_THEMES: Record<ShellStyle, ShellTheme> = {
   // Metallic.
   gold: {
     label: "Gold Edition",
+    description: "Metallic",
     finish: {
       stops: ["#fff1a6", "#e9b52a", "#a9780a"],
       opacity: 1,

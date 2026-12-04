@@ -10,6 +10,7 @@ import {
   mockViewport,
   openLibrary,
   openShare,
+  selectStudioSection,
   selectTab,
   toastRegion,
 } from "./test/console";
@@ -81,6 +82,7 @@ describe("Console layout: desktop", () => {
     expect(header.queryByText(/unsaved changes/i)).not.toBeInTheDocument();
 
     await selectTab("Studio", user);
+    await selectStudioSection("Text", user);
     await user.type(screen.getByRole("textbox", { name: "J-Card title" }), "Road trip");
     expect(header.getByText("Road trip")).toBeInTheDocument();
     expect(header.getByText(/unsaved changes/i)).toBeInTheDocument();
@@ -163,7 +165,7 @@ describe("Console layout: Workbench tabs", () => {
     expect(tab("Side B")).toHaveFocus();
     expect(screen.getByRole("button", { name: "Generate Side B" })).toBeInTheDocument();
     await user.keyboard("{ArrowRight}");
-    expect(screen.getByRole("textbox", { name: "J-Card title" })).toBeInTheDocument();
+    expect(screen.getByRole("region", { name: "Studio" })).toBeInTheDocument();
 
     await user.keyboard("{Home}");
     expect(screen.getByRole("searchbox", { name: /search songs/i })).toHaveValue("bowie");
@@ -354,9 +356,8 @@ describe("Console layout: mobile", () => {
     expect(screen.getByRole("tabpanel", { name: "Side B" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Generate Side B" })).toBeInTheDocument();
 
-    await user.click(bar().getByRole("button", { name: "Studio" }));
-    expect(bar().getByRole("button", { name: "Studio" })).toHaveAttribute("aria-current", "page");
-    expect(screen.getByRole("textbox", { name: "J-Card title" })).toBeInTheDocument();
+    // Studio is not a panel on mobile: it opens a sheet, so it is never the current page.
+    expect(bar().getByRole("button", { name: "Studio" })).not.toHaveAttribute("aria-current");
   });
 
   it("does not mark Library or Share as the current panel", async () => {

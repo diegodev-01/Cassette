@@ -15,10 +15,13 @@ interface BottomBarProps {
   onSelectPanel: (panel: PanelId) => void;
   libraryOpen: boolean;
   shareOpen: boolean;
+  studioOpen: boolean;
   onOpenLibrary: () => void;
   onOpenShare: () => void;
+  onOpenStudio: () => void;
   libraryButtonRef: RefObject<HTMLButtonElement | null>;
   shareButtonRef: RefObject<HTMLButtonElement | null>;
+  studioButtonRef: RefObject<HTMLButtonElement | null>;
 }
 
 interface ItemProps {
@@ -51,8 +54,8 @@ function Item({ label, icon, onClick, current, opens, buttonRef }: ItemProps) {
 }
 
 /**
- * The mobile navigation: Side A, Side B and Studio switch the panel above, Library opens a
- * bottom sheet and Share opens the Share sheet. It sits in the page flow below the panel (the
+ * The mobile navigation: Side A and Side B switch the panel above. Studio, Library and Share open
+ * full-height or bottom sheets: the Studio keeps its own live preview at the top of its sheet. It sits in the page flow below the panel (the
  * shell is as tall as the screen), and keeps clear of the home indicator.
  */
 export function BottomBar({
@@ -60,10 +63,13 @@ export function BottomBar({
   onSelectPanel,
   libraryOpen,
   shareOpen,
+  studioOpen,
   onOpenLibrary,
   onOpenShare,
+  onOpenStudio,
   libraryButtonRef,
   shareButtonRef,
+  studioButtonRef,
 }: BottomBarProps) {
   return (
     <nav
@@ -86,8 +92,9 @@ export function BottomBar({
         <Item
           label={PANEL_LABELS.studio}
           icon={<StudioIcon />}
-          current={activePanel === "studio"}
-          onClick={() => onSelectPanel("studio")}
+          opens={{ open: studioOpen }}
+          buttonRef={studioButtonRef}
+          onClick={onOpenStudio}
         />
         <Item
           label="Library"

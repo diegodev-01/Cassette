@@ -6,7 +6,7 @@ import * as resolveApi from "./api/resolve";
 import * as searchApi from "./api/search";
 import App from "./App";
 import { INVALID_SHARE_MESSAGE } from "./components/SharedTapeCard";
-import { openLibrary, selectTab } from "./test/console";
+import { openLibrary, selectStudioSection, selectTab } from "./test/console";
 import { makeDesign, makeMixtape, makeTrack } from "./test/fixtures";
 import { encodeShareUrl, type ShareableTape } from "./share/payload";
 import { saveTape } from "./storage/tapes";
@@ -144,6 +144,7 @@ describe("App: opening a share link", () => {
     ).toBeInTheDocument();
     await selectTab("Studio", user);
     expect(screen.getByRole("radio", { name: /neon/i })).toBeChecked();
+    await selectStudioSection("Text", user);
     expect(screen.getByRole("textbox", { name: "J-Card title" })).toHaveValue("Road trip");
     // Not saved: no open tape, and nothing in the list.
     const library = await openLibrary(user);
