@@ -132,11 +132,27 @@ enum LabelTypography {
     MARKER
     TYPEWRITER
     PENCIL
+    PRINTED
 }
 
 note right of LabelTypography
   Se serializa en minúsculas:
-  marker | typewriter | pencil.
+  marker | typewriter | pencil | printed.
+  printed usa la pila de fuentes del sistema
+  (sin archivo de fuente).
+end note
+
+enum LabelTemplate {
+    CLASSIC_LINED
+    MINIMAL
+    RETRO_STRIPE
+    TYPEWRITER_CARD
+}
+
+note right of LabelTemplate
+  Se serializa en minúsculas:
+  classic_lined | minimal | retro_stripe | typewriter_card.
+  Valor por defecto: classic_lined.
 end note
 
 enum InkColor {
@@ -164,8 +180,18 @@ class StickerLabel {
     +string text
 }
 
+class SpineLabel {
+    +string text
+}
+
+class SideNotes {
+    +string a
+    +string b
+}
+
 LabelStyle <|-- JCardLabel
 LabelStyle <|-- StickerLabel
+LabelStyle <|-- SpineLabel
 
 note right of JCardLabel
   title: máx. 30 puntos de código.
@@ -175,28 +201,53 @@ note right of StickerLabel
   text: máx. 20 puntos de código, una sola línea.
 end note
 
+note right of SpineLabel
+  text: máx. 24 puntos de código, una sola línea.
+  Es el lomo del estuche (J-Card); no se dibuja en el
+  cassette. Tipografía por defecto: printed.
+end note
+
+note right of SideNotes
+  a, b: máx. 24 puntos de código cada una, una sola
+  línea. "" significa sin nota. Se imprimen en la cara
+  del cassette de ese lado (la B se ve en la cara
+  trasera al girar y cuando el deck está en B).
+end note
+
 class TapeDesign {
     +int schema_version
     +ShellStyle shell
+    +LabelTemplate label_template
     +JCardLabel j_card
     +StickerLabel center_sticker
+    +SpineLabel spine
+    +SideNotes side_notes
     +string dedication
 }
 
 note right of TapeDesign
-  schema_version = 1. Es la config visual del payload
+  schema_version = 2. Es la config visual del payload
   compartido (no existe un concepto "theme" aparte).
+  parseTapeDesign acepta v1 y lo migra a v2 con valores
+  por defecto (classic_lined, spine vacío con tipografía
+  printed, notas vacías); rechaza otras versiones.
+  serializeTapeDesign siempre escribe v2. El sobre del
+  payload sigue en v = 1 y los IDs de almacenamiento
+  (Mixtape.schema_version, versión de IndexedDB) no cambian.
   dedication: máx. 80 puntos de código y 4 líneas;
-  "" significa sin dedicatoria. Los datos v1 guardados con
+  "" significa sin dedicatoria. Los datos guardados con
   límites anteriores (40/24/140) se recortan al parsear.
-  Post-MVP (backlog), fuera del esquema v1 y sin campos
+  Post-MVP (backlog), fuera del esquema y sin campos
   en esta clase: no_track_skipping (boolean) y
   tape_wear_level (float).
 end note
 
 TapeDesign "1" *-- "1" JCardLabel
 TapeDesign "1" *-- "1" StickerLabel
+TapeDesign "1" *-- "1" SpineLabel
+TapeDesign "1" *-- "1" SideNotes
 TapeDesign --> ShellStyle
+TapeDesign --> LabelTemplate
 LabelStyle --> LabelTypography
 LabelStyle --> InkColor
 

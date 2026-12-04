@@ -1,8 +1,8 @@
-# Requirements — MVP Mixtape Resurrection
+# Requirements — MVP Cassette
 
 ## 1. Purpose and Scope
 
-Define the functional and non-functional requirements for the Minimum Viable Product (**MVP**) of **Mixtape Resurrection**, enabling users to create digital tapes with a hand-curated **Side A**, an optional Machine Learning-generated **Side B**, customizable cassette aesthetics, tactile PWA playback, and sharing via QR, compressed URL, or Web NFC.
+Define the functional and non-functional requirements for the Minimum Viable Product (**MVP**) of **Cassette**, enabling users to create digital tapes with a hand-curated **Side A**, an optional Machine Learning-generated **Side B**, customizable cassette aesthetics, tactile PWA playback, and sharing via QR, compressed URL, or Web NFC.
 
 ## 2. Functional Requirements
 
@@ -33,8 +33,9 @@ Define the functional and non-functional requirements for the Minimum Viable Pro
 
 ### FR-04: Physical Cassette Customization
 
-- Users must be able to choose the shell style (e.g., *Clear plastic 90s*, *Matte black*, *Bone white*, *Neon Edition*, *Gold Edition*).
-- Users must be able to edit labels (*J-Card* and center sticker) using Sharpie marker, typewriter, or pencil typography styles, as well as write a back-case dedication.
+- Users must be able to choose the shell style (e.g., *Clear plastic 90s*, *Matte black*, *Bone white*, *Neon Edition*, *Gold Edition*) and a label template (*Classic lined*, *Minimal*, *Retro stripe*, *Typewriter card*).
+- Users must be able to edit labels (*J-Card*, center sticker and spine) using marker, typewriter, pencil, or printed typography styles, write a short note for each side (A and B), and write a back-case dedication.
+- The customization is edited in a Studio with a live preview on the cassette: changes show as they are made, with no apply step.
 
 ### FR-05: Retro-Tactile Player and Sharing
 
@@ -60,5 +61,5 @@ Define the functional and non-functional requirements for the Minimum Viable Pro
 ## 4. MVP Acceptance Criteria
 
 - A user creates a **Side A** within the selected tape format's minute limit and reorders its tracks.
-- Clicking *"Generate Magic Side B"* with a selected intent returns a track list with `source_badge`, smoothed transitions, and an explainability note.
-- The user customizes the shell, labels, and dedication, generates the link/QR/NFC share payload, and the recipient loads and plays Side A and Side B (when present) in the retro player.
+- Clicking *"Generate Side B"* with a selected intent returns a track list with `source_badge`, smoothed transitions, and an explainability note.
+- The user customizes the shell, label template, labels, side notes, and dedication, generates the link/QR/NFC share payload, and the recipient loads and plays Side A and Side B (when present) in the retro player.

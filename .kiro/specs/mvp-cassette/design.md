@@ -1,4 +1,6 @@
-# Technical Design — MVP Mixtape Resurrection
+# Technical Design — MVP Cassette
+
+**Branding.** The product is called **Cassette**. It was "Mixtape Resurrection" before, and that name is kept only where it is an internal identifier, because renaming those would orphan data already on users' devices: the IndexedDB database `mixtape-resurrection`, the `localStorage` keys `mixtape:sideBLanguages` and `mixtape:hiss`, and the `Mixtape` type and record. The UI, the page title, the manifest and the API title (`Cassette API`) use the new name.
 
 ## Objective
 
@@ -9,7 +11,7 @@ Define the technical architecture for creating digital tapes with a hand-curated
 1. **PWA Frontend:**
    - Song search (Deezer/iTunes and aggregator), per-side capacity bar by tape format (C-60 = 30 min/side; C-90 = 45 min/side), and *Drag & Drop* reordering on Side A.
    - Optional Side B: intent selector (*Same Vibe*, *Deep Cut Discovery*, *Plot Twist*), per-track explainability display, regeneration, single-track replacement, and playing a Side B track straight from the list (see "Side B Regeneration" and "Player and Sharing"). A tape may contain only Side A.
-   - Shell, label (*J-Card* and center sticker), and back-case dedication customizer.
+   - The **Studio**: a customizer for the shell, the label template, the labels (*J-Card*, center sticker, spine), a short note for each side, and the back-case dedication, with a live preview (see "Console and UI" and "Tape Design Model").
    - Player built with Web Audio API (mechanical clicks, optional *hiss*, visual equalizer), A/B flip and spinning reel animations, and QR / LZ-String / Web NFC support.
 2. **FastAPI Backend:**
    - `GET /search`, `POST /tracks/resolve`, `POST /recommend-side-b`, and `POST /recommend-side-b/replace`.
@@ -41,35 +43,58 @@ Define the technical architecture for creating digital tapes with a hand-curated
 
 ## Tape Design Model
 
-Covers FR-04 (Phase 3). The frontend owns this model. Phase 3 adds no backend changes and no persistence.
+Covers FR-04. The frontend owns this model. It adds no backend change.
 
 **Term.** "Design" is the versioned `TapeDesign` object. The "visual config" (also written "theme or design" in other sections) in the share payload is this object. There is no separate "theme" concept.
 
-**Fields.** Enum values are lowercase snake_case.
+**Versions.** The current version is **2**. Version 1 (shell, J-Card, center sticker and dedication only) is still read and is never written. See "Version 1 migration" below.
+
+**Fields (version 2).** Enum values are lowercase snake_case.
 
 | Field | Type | Rule |
 | --- | --- | --- |
-| `schema_version` | `1` | Literal. Any other value is rejected on parse. |
+| `schema_version` | `2` | Literal. `1` is read and migrated. Any other value is rejected on parse. |
 | `shell` | enum | `clear_90s \| matte_black \| bone_white \| neon \| gold`. Default `clear_90s`. |
+| `label_template` | enum | `classic_lined \| minimal \| retro_stripe \| typewriter_card`. Default `classic_lined`. |
 | `j_card` | `{title, typography, ink}` | `title` is at most 30 code points. |
 | `center_sticker` | `{text, typography, ink}` | `text` is at most 20 code points and a single line. |
+| `spine` | `{text, typography, ink}` | `text` is at most 24 code points and a single line. Printed on the case. Default typography `printed`. |
+| `side_notes` | `{a, b}` | Each at most 24 code points and a single line. `""` means no note. Printed on the cassette face of that side. |
 | `dedication` | string | At most 80 code points and at most 4 lines. `""` means none. |
-| `typography` | enum | `marker \| typewriter \| pencil`. |
+| `typography` | enum | `marker \| typewriter \| pencil \| printed`. |
 | `ink` | enum | Fixed palette: `black \| blue \| red \| green`. |
 
-**Sanitization.** Applied in this order: NFC normalization, strip control and bidi-override characters, collapse runs of spaces and tabs, trim, then cap by code points (not UTF-16 units, so an emoji counts as 1). Newlines are allowed only in `dedication`: CRLF becomes LF, and at most 4 lines are kept. Sanitization runs on serialize and on parse. While the user types, the editors enforce only the length and line caps, so typing a space or a trailing newline still works.
+**Where each field is drawn.** The cassette (SVG) draws the shell, the template (paper and printed decoration), the center sticker, and the note of the side that is showing: the A note on the A face, the B note on the B face, which is the back face during a flip and the front once the deck is on B. The Case preview (J-Card) draws the template, the J-Card title and the spine, and the back-case preview draws the dedication. The spine is not drawn on the cassette: it belongs to the case. The note is written in the sticker's typography and ink, and has no style of its own.
 
-**Parsing.** `parseTapeDesign(unknown) -> TapeDesign | null` never throws. It returns `null` for an unknown `schema_version`, an invalid enum value, or a wrong type. Missing optional text becomes `""`. Text that parses is sanitized.
+**Label templates.** Each template is a paper colour per surface (sticker, J-Card, spine) and a printed decoration. The decoration never sits under text: the cassette keeps it above or below the sticker row and the note row.
 
-**Older data is capped, not rejected.** The limits were 40 / 24 / 140 code points before they were tightened to 30 / 20 / 80 so that more tapes fit in a share link. The change keeps `schema_version` 1: a saved or shared v1 design with longer text still parses, and sanitization on parse cuts each field to the new limit (the start of the text is kept, and the dedication also keeps at most 4 lines). Nothing is migrated on disk. A saved tape shows the shorter text from then on, and a tape opened from an old link carries the cut text if it is saved or shared again. A unit test covers a v1 design with 40 / 24 / 140 code points of text.
+| Template | Look |
+| --- | --- |
+| `classic_lined` | Cream paper with ruled lines (the version 1 look). |
+| `minimal` | Plain white with a hairline border. |
+| `retro_stripe` | Warm paper with three printed stripes (red, amber, teal) along the bottom. |
+| `typewriter_card` | Aged index card with a red heading rule and a dashed line. |
 
-**Rendering.** User text renders only as React text nodes. Never use `innerHTML`, and never put user text in `style`, `className`, or URLs.
+**Typography.** `printed` is a clean, condensed sans from the **system font stack** (`"Arial Narrow", "Helvetica Neue", Helvetica, Arial, "Liberation Sans Narrow", "Liberation Sans", sans-serif`). It adds no font file and works offline. The face differs a little between platforms, which suits a printed label. The UI labels the marker typography "Marker", not "Sharpie".
 
-**Fonts.** Self-hosted through `@fontsource` packages (Permanent Marker for `marker`, Special Elite for `typewriter`, Caveat for `pencil`) and precached by the Service Worker, so they work offline. The UI labels the marker typography "Marker", not "Sharpie".
+**Sanitization.** Applied in this order: NFC normalization, strip control and bidi-override characters, collapse runs of spaces and tabs, trim, then cap by code points (not UTF-16 units, so an emoji counts as 1). Newlines are allowed only in `dedication`: CRLF becomes LF, and at most 4 lines are kept. Every other text (title, sticker, spine, notes) is one line. Sanitization runs on serialize and on parse. While the user types, the editors enforce only the length and line caps, so typing a space or a trailing newline still works.
 
-**Accessibility.** Every ink-on-paper pair meets WCAG 4.5:1, enforced by a unit test. Selectors are native radios in a `fieldset` with a `legend`. Text fields have labels, and their counters are linked with `aria-describedby`.
+**Parsing.** `parseTapeDesign(unknown) -> TapeDesign | null` never throws and always returns version 2. It returns `null` for an unknown `schema_version`, an invalid enum value (including an unknown template), or a wrong type. A version 2 design must carry `label_template`, `spine` and `side_notes`, with the same rules as the version 1 fields. Missing optional text becomes `""`. Text that parses is sanitized. Unknown extra fields are dropped. `serializeTapeDesign` always writes version 2.
 
-**Scope.** Design state lives in a separate `designReducer`. Phase 4 combines it with the tape state at serialize time. Phase 3 has no persistence. `.vcf` contact data is optional and owned by Phase 4. `no_track_skipping` and `tape_wear_level` are post-MVP and are not part of schema v1.
+**Version 1 migration.** A version 1 design (saved tape, shared link) is read as version 2 with defaults: `label_template: "classic_lined"`, `spine: {text: "", typography: "printed", ink: "black"}` and `side_notes: {a: "", b: ""}`. Version 2 fields found inside a version 1 object are ignored. The result is a fresh object, so a migrated design never shares state with the defaults. The migration happens in `parseTapeDesign`, so it covers every reader: `parseMixtape` (saved tapes, on read), `decodeSharePayload` (links) and the designReducer `load` action. The stored record is not rewritten when it is only read, and is written as version 2 the next time the tape is saved.
+
+- **Storage versions do not change.** `Mixtape.schema_version` stays 1 and the IndexedDB version stays 1. The design is a field inside the tape record, and IndexedDB versions only gate changes to stores and indexes, so no upgrade step is needed. This is the same approach `side_b_languages` and `origin` used.
+- **The share payload envelope stays `v: 1`.** Its shape (`{v, format, a, b?, d, c?}`) did not change. The design inside it carries its own version, so a link made by this version has `d.schema_version: 2` and a link made earlier has `1`. Decoding accepts both. An older client that meets a version 2 link rejects it ("This tape can't be opened."), because it does not know the version.
+
+**Older data is capped, not rejected.** The limits were 40 / 24 / 140 code points (J-Card title, sticker, dedication) before they were tightened to 30 / 20 / 80 so that more tapes fit in a share link. A saved or shared design with longer text still parses, and sanitization on parse cuts each field to the current limit (the start of the text is kept, and the dedication also keeps at most 4 lines). A saved tape shows the shorter text from then on, and a tape opened from an old link carries the cut text if it is saved or shared again. A unit test covers a version 1 design with 40 / 24 / 140 code points of text.
+
+**Rendering.** User text renders only as React text nodes, or as SVG `<text>` nodes. Never use `innerHTML`, and never put user text in `style`, `className`, or URLs.
+
+**Fonts.** Self-hosted through `@fontsource` packages and precached by the Service Worker, so they work offline (see "Hardware design system"). `printed` uses the system stack and needs no file.
+
+**Accessibility.** Every ink-on-paper pair meets WCAG 4.5:1, enforced by unit tests: the four inks on every paper of every template (4 templates x 4 inks x 3 papers = 48 pairs, `src/themes/template.test.ts`) and on the original papers (`src/themes/ink.test.ts`). The shell and template pickers are native radios in a `fieldset` with a `legend`, and each radio is named and described through `aria-labelledby` and `aria-describedby`. Text fields have labels, a visible counter linked with `aria-describedby`, and a polite message that is spoken only while the limit is reached.
+
+**Scope.** Design state lives in a separate `designReducer`, with an action for every field: `setShell`, `setLabelTemplate`, `setLabelTypography`, `setLabelInk` and `setLabelText` (for `j_card`, `center_sticker` and `spine`), `setSideNote` and `setDedication`, plus `load`. `no_track_skipping` and `tape_wear_level` are post-MVP and are not part of the schema.
 
 ## API Contracts
 
@@ -491,7 +516,7 @@ The database is `mixtape-resurrection`, version 1, opened through `idb`. A later
 
 `parseMixtape(value)` turns an untrusted record into a `Mixtape` or `null`. It never throws. Both `saveTape` and `loadTape`/`listTapes` run it, so a record that would not load again is never written.
 
-- It returns `null` for a value that is not an object, a `schema_version` other than 1, an `id` that is not a UUID, a `format` outside the list, a date that does not parse, a side that is not an array or has more than 100 entries, an entry that is not an object or has an invalid `track_id` (the regex `^(sc|sp|dz|it|jm|au|ds)_[A-Za-z0-9]{1,64}$`), a Side B entry whose note is not a string, and a `design` that fails `parseTapeDesign`.
+- It returns `null` for a value that is not an object, a `schema_version` other than 1, an `id` that is not a UUID, a `format` outside the list, a date that does not parse, a side that is not an array or has more than 100 entries, an entry that is not an object or has an invalid `track_id` (the regex `^(sc|sp|dz|it|jm|au|ds)_[A-Za-z0-9]{1,64}$`), a Side B entry whose note is not a string, and a `design` that fails `parseTapeDesign`. A stored version 1 design is migrated to version 2 on read (see "Tape Design Model"), so an older tape still loads.
 - A missing `side_b` means no Side B.
 - `side_b_languages` is read by `parseLanguageSelection`: only an array of distinct supported codes (at most 12) is kept, in display order. A missing, empty or invalid value (an unknown or repeated code, not an array) reads as "Any language" and never makes the tape unreadable. A Side B entry's `language` is kept only when it is a supported code. `schema_version` and the IndexedDB version stay at 1, so a tape saved before the field existed loads as "Any language" with no migration.
 - A Side B entry's `origin` is read by `parseOrigin`: `live` is kept, the legacy `discovery` (a tape saved before live-first Side B, when `origin` was `catalog` or `discovery`) becomes `live`, and a missing, unknown or malformed value reads as `catalog`, so tapes saved before `origin` existed still load. Because of that, `schema_version` and the IndexedDB version stay at 1 and no migration is needed. The share payload carries `track_id` values only, so `origin` is not shared: a shared tape opens with every Side B entry as `catalog`.
@@ -563,32 +588,56 @@ Covers FR-05 (Phase 4). The frontend owns the player and the share payload. The 
 
 ### Sharing
 
-- **`SharePayloadV1`.** The shape is `{v:1, format, a: track_id[], b?: track_id[], d: TapeDesign, c?: contact}`.
+- **`SharePayloadV1`.** The shape is `{v:1, format, a: track_id[], b?: track_id[], d: TapeDesign, c?: contact}`. The envelope version `v` is still 1. `d` is a version 2 design when it is written, and a version 1 design in a link made earlier is still decoded and migrated (see "Tape Design Model").
   - `encodeShareUrl` builds the payload (`b` is omitted when Side B is empty, and `d` goes through `serializeTapeDesign`), compresses it with LZ-String `compressToEncodedURIComponent`, and returns `${baseUrl}#s=${encoded}`.
   - The hard cap is 1000 characters of the whole URL. Above it, generation is refused with `{ok: false, reason: "too_large", length}` and nothing is truncated. The UI says what to remove: the contact info, tracks, or label and dedication text. An invalid contact is refused with `reason: "invalid_contact"` and the failing field.
-  - The Share panel is not the only place that says so. A size meter shows the same length early, while the tape is being edited (see "Share size meter").
+  - The Share modal is not the only place that says so. A size meter shows the same length early, while the tape is being edited (see "Share size meter").
   - `decodeSharePayload(hash)` returns `SharePayloadV1 | null` and never throws. It rejects an `s` value longer than 2000 characters before decompressing, and a decompressed text longer than 20000 characters before `JSON.parse`. It validates `v`, `format`, the ID regex `^(sc|sp|dz|it|jm|au|ds)_[A-Za-z0-9]{1,64}$`, at most 100 IDs per side, `parseTapeDesign`, and the contact. A track ID may appear once on the whole tape: a repeat inside a side or on both sides is rejected. The result is built field by field from own properties, so `__proto__` and `constructor` keys in the input have no effect. A failure shows "This tape can't be opened."
   - Side B explainability notes are not shared.
   - The recipient flow reads `#s=` at start and on `hashchange`, then removes the fragment with `history.replaceState` and never logs it. A valid payload shows a "Shared tape" card (J-Card title, format, counts) with "Open" and "Dismiss". "Open" asks for confirmation when there are unsaved changes, resolves the tracks through `POST /tracks/resolve` (cached metadata fills in tracks the backend does not return, and the rest become unavailable placeholders), and loads the format, design and tracks as a new tape with no `tapeId`. It is not saved until the user presses "Save tape".
 - **Contact.** Contact data is optional: `{fn ≤ 60, email? ≤ 100, tel? ≤ 30}` in code points. Each field goes through `sanitizeText`. A contact needs a name, and an email or phone must have a plausible shape (basic checks, not full RFC validation). A value over its limit is rejected, never cut. The recipient sees it as text only, and "Download contact (.vcf)" builds a vCard 4.0 Blob with RFC 6350 escaping of `\`, `,`, `;` and newlines and line folding at 75 octets (never inside a UTF-8 sequence). The sharer UI warns: "Anyone who scans this code or opens the link can read this contact info."
-- **Measured size.** All four tapes below are C-90 with 25 + 25 tracks, IDs of 9–10 random digits (`dz_3135556123` style, drawn digit by digit, so they compress about as badly as real ones), every design text at its maximum (30 + 20 + 80 code points, the dedication in 4 lines), and a maximum contact (60 + 100 + 30). The base URL is `https://mixtape.example/` (24 characters). "Before" is the same tape with the earlier limits (40 + 24 + 140).
+- **Measured size.** All tapes below are C-90 with 25 + 25 tracks, IDs of 9–10 random digits (`dz_3135556123` style, drawn digit by digit, so they compress about as badly as real ones), every design text at its maximum, the dedication in 4 lines, and, when there is one, a maximum contact (60 + 100 + 30). The base URL is `https://mixtape.example/` (24 characters). The test `payload.size.test.ts` prints these numbers.
 
-  | Variant | Before | URL length | Fits in 1000 |
+  | Variant | Design v1 (30 + 20 + 80) | Design v2 (30 + 20 + 24 + 24 + 24 + 80) | Fits in 1000 |
   | --- | --- | --- | --- |
-  | Multi-byte (CJK) text, maximum contact | 2153 | 1822 | no |
-  | ASCII text, maximum contact | 1402 | 1289 | no |
-  | Multi-byte text, no contact | 1636 | 1323 | no |
-  | ASCII text, no contact | 1112 | 985 | yes |
+  | Multi-byte (CJK) text, maximum contact | 1822 | 2253 | no |
+  | ASCII text, maximum contact | 1289 | 1495 | no |
+  | Multi-byte text, no contact | 1323 | 1736 | no |
+  | ASCII text, no contact | 985 | **1208** | **no** (fit under version 1) |
 
-  With the default design and no contact, up to 75 tracks split across both sides fit in 1000 characters. Tightening the text limits brings only one of the four worst cases under the cap: ASCII text with no contact. The other three variants (all multi-byte text, and any tape with a maximum contact) are still refused, and the cap stays at 1000 (a product decision). The size meter covers those cases: it warns while the tape is being edited and says what to remove, so the refusal does not come as a surprise in the Share panel. The test `payload.size.test.ts` prints these numbers and asserts which variants fit.
+  **What changed with version 2.** The ASCII, no-contact worst case no longer fits: no variant of the worst-case tape does now. The growth has two parts. The new keys and fields cost about **110 characters** even when every new text is empty (985 becomes 1095), and each character typed in the spine and the notes costs about 2.5 characters of URL. With every text empty, the same 50-track tape is 862 characters, so at 50 tracks the cap leaves about 138 characters for all text together.
+
+  **Tracks that fit in 1000 characters (ASCII, no contact).**
+
+  | Tape | Version 1 | Version 2 |
+  | --- | --- | --- |
+  | Default design (no text) | 75 | 63 |
+  | Every v2 text at its maximum | not applicable | 27 |
+  | A typical customized tape (title 14, sticker 8, spine 12, notes 10 + 10, dedication 40, a template and styles set) | not measured | 44 |
+
+  **Limits considered, and why none is applied.** Each row is the 50-track ASCII tape with no contact, and the tracks that fit.
+
+  | Limits (J-Card / sticker / spine / each note / dedication) | URL length at 50 tracks | Tracks that fit |
+  | --- | --- | --- |
+  | 30 / 20 / 24 / 24 / 80 (current) | 1208 | 27 |
+  | 30 / 20 / 16 / 16 / 80 | 1172 | 31 |
+  | 30 / 20 / 16 / 12 / 80 | 1158 | 32 |
+  | 30 / 20 / 12 / 12 / 60 | 1123 | 36 |
+  | 24 / 16 / 16 / 12 / 40 | 1086 | 41 |
+  | 30 / 20 / 0 / 0 / 80 (version 1 text, no new text) | 1095 | 39 |
+
+  No limit set brings the 50-track worst case under 1000, because the structure alone is 862. The limits stay as specified (24 for the spine and each note), and the cap stays at 1000 (a product decision). The size meter says what to remove while the tape is edited, so a refusal does not come as a surprise. Options that need a product decision, in the order of how little they cost:
+  1. **Leave default design fields out of the wire form.** Omitting `label_template`, `spine` and `side_notes` when they equal their defaults brings a default-design tape from 63 back to 77 tracks and a tape that uses none of the version 2 fields from 49 to 62. A tape that uses them gains nothing (the typical customized tape stays at 44). It changes the wire format, so it needs a decoder change that treats a missing field as its default, which version 2 parsing does not do today.
+  2. **Shorter wire keys.** Compression already absorbs most of the repetition, so the gain is small and it hurts readability.
+  3. **Raise the cap.** The QR code and a link can carry far more. The NFC limit (868 bytes) is the tighter one, and it is already measured separately.
 - **Share size meter.**
-  - `measureShare(mixtape, contact?, baseUrl) -> {length, limit: 1000, ok, nfcBytes, nfcOk}` (`src/share/measure.ts`) reuses `encodeShareUrl`, so it gives the same length as the Share panel. A contact that is not valid is left out of the measure, because the Share panel asks for a fix first. `nfcBytes` is the URL size in UTF-8 bytes and `nfcOk` is `nfcBytes <= 868`.
-  - The meter (`ShareSizeMeter`) sits under the Side A capacity bar, and reads "Shareable link: 742 / 1000". The contact form state lives in `App` (`useContactForm`), so the meter counts the contact typed in the Share panel. The tape is measured 250 ms after the last change (debounce), not on every keystroke.
+  - `measureShare(mixtape, contact?, baseUrl) -> {length, limit: 1000, ok, nfcBytes, nfcOk}` (`src/share/measure.ts`) reuses `encodeShareUrl`, so it gives the same length as the Share modal. A contact that is not valid is left out of the measure, because the Share modal asks for a fix first. `nfcBytes` is the URL size in UTF-8 bytes and `nfcOk` is `nfcBytes <= 868`.
+  - The meter (`ShareSizeMeter`) sits in the Deck column, under the player and, outside mobile, under the capacity bar (see "Console and UI"), and reads "Shareable link: 742 / 1000". The contact form state lives in `App` (`useContactForm`), so the meter counts the contact typed in the Share modal. The tape is measured 250 ms after the last change (debounce), not on every keystroke.
   - Thresholds: normal below 850 characters (85% of the cap), warning from 850 up to 1000 (the text adds "(nearly full)"), and over above 1000. Over shows "Too big to share — remove the contact info, shorten the labels, or remove tracks". Each state also has an icon, so colour is not the only cue.
   - When the tape is over, it names the biggest contributor with at most three extra measurements: the tape without the contact, and the tape with empty label and dedication text. If removing the contact is enough, it says so. If clearing the label and dedication text is enough, it says so. If both are enough, it names the one that saves more. If only both together are enough, it says that. If neither helps, it says the track list is the biggest part.
   - With Web NFC supported, the meter also shows "NFC tag: fits" or "NFC tag: too big" (868 UTF-8 bytes). A link between 869 and 1000 characters fits in a link and a QR code, but not on an NTAG216 tag.
   - Accessibility: the meter is not a live region. A separate `role="status"` `aria-live="polite"` region speaks only when the state changes (normal, warning, over), never on a change that keeps the state, and not for the first state shown.
-  - It is feedback only. It never blocks editing or adding tracks, and the Share panel keeps its refusal.
+  - It is feedback only. It never blocks editing or adding tracks, and the Share modal keeps its refusal.
 - **QR.**
   - The share URL is rendered as an SVG (`qrcode.react`, error correction level M, 4-module quiet zone, no automatic level boost) only when encoding succeeded. When the payload is too large nothing is drawn, and the reason is shown instead.
   - The SVG has the accessible name "QR code for this tape's share link", and "Download QR (SVG)" saves it as a standalone file.
@@ -600,8 +649,109 @@ Covers FR-05 (Phase 4). The frontend owns the player and the share payload. The 
   - While writing, the UI shows "Hold your phone near the tag…" and a Cancel button that aborts through the `AbortController` signal. Success shows "Tape written to the tag." `NotAllowedError`, `NotSupportedError`, `AbortError` and `NetworkError` (usually a tag that is too small, or a failed write) map to friendly messages. Any other error shows a generic message, and the raw error text is never shown.
   - Web NFC writes tags. It does not do phone-to-phone transfer.
 
+## Console and UI
+
+Covers the Cassette redesign of the frontend (Phase 5). It changes how the app looks and is laid out. It adds no backend change, and it changes no data contract except the design version (see "Tape Design Model").
+
+### Console layout
+
+The app is one console that is as tall as the screen. The layout depends on the width, read once through `useLayoutMode` (the same breakpoints as Tailwind's `md` and `lg`): **mobile** below 768px, **tablet** from 768px to 1023px, **desktop** from 1024px. A control is rendered in one place only, so it is never in the page twice. Without `matchMedia` (jsdom) the mode is desktop.
+
+| | Desktop (1024px and up) | Tablet (768 to 1023px) | Mobile (below 768px) |
+| --- | --- | --- | --- |
+| Page | Exactly the screen height, **no page scroll**. | Stacked, the page may scroll. | Exactly the screen height, no page scroll. |
+| Header | Wordmark, tape title with an unsaved marker, and New, Save, Library and Share. | Same. | Wordmark, New and Save only. |
+| Deck | Left column: the player with the full cassette and the equalizer, the capacity bar and the share size meter. It scrolls inside itself if it is taller than the screen. | Above the Workbench, with a compact cassette and no equalizer. | Compact, as on tablet. The capacity bar is in the Side A panel. |
+| Workbench | Right column. Tabs: **Side A**, **Side B**, **Studio**. The panel scrolls inside itself. | Under the Deck, at least 28rem tall, same tabs. | One panel at a time, switched from the bottom bar (no tab list). |
+| Library | A drawer from the right (28rem wide at most). | Same. | A bottom sheet. |
+| Share | A modal. | Same. | A full-height sheet. |
+| Studio | The third tab. | Same. | A full-height sheet opened from the bottom bar. |
+| Bottom bar | None. | None. | Five buttons: Side A and Side B switch the panel (`aria-current="page"`), Studio, Library and Share open a sheet (`aria-haspopup="dialog"`, `aria-expanded`). Each is at least 44 x 44 px, and the bar clears the home indicator. |
+
+- A "Skip to workbench" link is the first control, and moves focus to the Workbench.
+- A received tape (a share link) is a "Shared tape" card above the console, at most 45% of the screen tall and scrollable. It is not a modal, so it does not block editing.
+- On desktop the Deck shows the capacity of the side the Workbench is on. On mobile the Side A tab shows its own capacity bar, and the Side B tab always does.
+- The Studio mounts the first time its tab is opened and stays mounted after that, so its open section and what was typed are kept. On mobile it lives in a sheet, and the sheet closes into the Studio tab if the screen widens. A Studio tab left selected on a wider screen shows Side A while the screen is narrow, and comes back when it widens.
+
+### Library drawer and Share modal
+
+- The **Library** (saved tapes) is a `Dialog` (drawer, or bottom sheet on mobile). Loading a tape closes it. Focus returns to the Library button.
+- The **Share modal** is a `Dialog` named "Share", with the description "Send this tape as a link, a QR code or an NFC tag." Its body is the `SharePanel` component, in this order:
+  1. The **tape card**: a small cassette in the current shell and label template with the note of Side A on it, the J-Card title, the format, the track counts, both side notes (as text, "A: ..." and "B: ...") and the start of the dedication. It appears only when the tape has a Side A track.
+  2. **Contact info (optional)** with its warning ("Anyone who scans this code or opens the link can read this contact info.").
+  3. **Link**: the URL, "Copy link", and its length against 1000. A tape that is too big shows the reason and what to remove, and the actions stay disabled.
+  4. **QR code** as an SVG, with "Download QR (SVG)".
+  5. **Send**: where the browser has the Web Share API, a **Share...** button opens the system share sheet with a title, a short message and the link. Closing the sheet is not an error, and a failure says "Couldn't open the share sheet. Copy the link instead." Below it are links that open Email, WhatsApp, Telegram and X in a new tab (`rel="noopener noreferrer"`).
+  6. **Write to NFC tag**, only where Web NFC is supported.
+- **Privacy note.** Right above the quick links: "Sharing through these apps sends the link, including your tape and any contact info, to that service." The quick links point to it with `aria-describedby`. The system share sheet does not need it, because the user picks the target there.
+
+### Primitives
+
+All of these live in `src/components/ui/` and are the only way a dialog, a set of tabs or a notice is built.
+
+**`Dialog`** (variants `modal`, `sheet`, `drawer`; `sheet` can be full height):
+- It renders into a `document.body` portal with `role="dialog"`, `aria-modal="true"`, a name from its title and an optional description.
+- **Focus.** On open, focus moves to `initialFocus`, or to the first focusable element of the body, or to the close button. **Tab and Shift+Tab are trapped** inside it. A group of radio buttons counts as **one** Tab stop (its checked radio, or its first when none is checked), as in a browser: the trap compares focus with the first and last Tab stops, so counting every radio would let Tab leave through a group whose last radio is not the checked one. **Escape** closes the top dialog only.
+- **`inert`.** While it is open, every other child of `document.body` is `inert` (an element that was already inert is left alone and restored), and body scroll is locked. An element marked `data-inert-exempt`, the toast region, stays live.
+- **Return focus.** On close, focus goes back to the element that had it on open, or to `returnFocusRef` when that element was not focused (Safari and Firefox on macOS do not focus a button on click).
+- A click on the backdrop closes it when `dismissible`. Dialogs can nest: only the top one is interactive.
+- Motion: see "Animations".
+
+**`Tabs`** follow the WAI-ARIA tabs pattern with automatic activation. The arrow keys, Home and End move focus and select; only the selected tab is in the Tab order (`tabindex` 0 and -1). Each panel is labelled by its tab, and an inactive panel is `hidden` but **stays mounted**, so what was typed in it is kept. The tab list can be hidden when another control switches the panels (the mobile bottom bar), and an optional indicator slides under the selected tab. The Workbench and the Studio sections both use it.
+
+**Toast region.** One `role="status"` polite live region owned by `ToastProvider`, in the page from the first render so the first message is read, rendered into `document.body` and exempt from `inert` so a notice raised inside a dialog is still read. A toast has no controls and lets pointer events through. A toast with the same `key` replaces the earlier one, at most 3 show at once (the oldest is dropped), and each lasts 6 seconds. It sits above the mobile bottom bar. Errors that need attention are not toasts: they keep `role="alert"` where they are. Components that can run alone, such as the player, show their own inline notice when there is no provider.
+
+### Studio
+
+The Studio is a live editor. Every control writes to the design as it is used, and the cassette in the Deck, the preview in the Studio and the J-Card follow at once, so there is **no Apply button**.
+
+- **Preview.** A strip at the top that stays in view while the controls scroll: the cassette, the J-Card (with the spine and the template), and a **Preview side** switch ("A side" and "B side", native radios). The switch redraws only the preview: the preview is not given the player, so playback, the side on the deck and the Flip button cannot change. Focusing the Side A or Side B note brings that side into view. On mobile the strip is the compact preview at the top of the sheet.
+- **Sections** (WAI-ARIA tabs, "Studio sections"): **Shell**, **Label**, **Text**.
+  - **Shell.** One large swatch per finish: Clear plastic 90s (clear smoky acrylic), Matte black, Bone white (cream vintage), Neon Edition (translucent neon) and Gold Edition (metallic). Each swatch is the real cassette drawing in that finish with a blank label, not a colour box.
+  - **Label.** The template picker (four mini previews of the real label, drawn with the same code as the cassette), then typography and ink for the J-Card, the center sticker and the spine, each its own pair of radio groups.
+  - **Text.** J-Card title, sticker text, spine text, Side A note, Side B note and the dedication. Each has a label, a counter ("12 / 24 characters"), and a polite message "Limit of N characters reached", spoken only while the limit is reached.
+- **Keyboard and focus.** Every control is a native input with a label. The swatches and pickers are native radios: one Tab stop per group, the arrow keys move and select (and wrap), and Space selects. The focus ring is visible on the swatch card. A checked swatch has a thicker amber border and a glow, and its name is text, so colour is not the only cue.
+- **Cost.** The swatch and template drawings are memoized (they never change), and the Studio is built on first open, so typing in a field does not redraw them.
+
+### Hardware design system
+
+The look is a cassette deck: a matte black chassis, a brushed aluminium faceplate, raised keys and inset wells, a warm amber LED, a red REC tone and a cyan-green phosphor display.
+
+- **Tokens.** Every colour is a plain `#rrggbb` in `@theme static` in `src/index.css`: chassis, metal (faceplate and its engraving ink), surfaces (panel, raised key, inset well, chip), two line weights, four text tiers (`ink`, `ink-soft`, `ink-muted`, `ink-faint` for disabled text only), the accent LED, REC red, danger, the VFD phosphor and its glass, the focus ring and paper. Corner radii are `--radius-panel` and `--radius-control`.
+- **Token contrast test.** `src/lib/tokens.contrast.test.ts` reads `index.css` from disk and checks every text-on-surface pair at 4.5:1 and every control border, LED and the focus ring at 3:1. A new token pair is added there.
+- **Textures.** Pure CSS, painted once as static backgrounds: a faint noise tile (a tiny SVG data URI whose filter the browser rasterizes once), a fine vertical brushed-metal grain, and the bevel and inset shadows. They are faint, and text never sits on a texture without a solid or near-solid backing. No runtime filter is applied to anything that animates.
+- **Fonts.** All self-hosted from `@fontsource` packages as latin (and latin-ext where the package has it) woff2, weight 400 only, with `unicode-range`, and precached by the Service Worker.
+
+  | Face | Used for | License | Files (woff2) |
+  | --- | --- | --- | --- |
+  | Special Elite | Headings, `typewriter` | Apache-2.0 | latin 53.3 kB, latin-ext 25.2 kB |
+  | Permanent Marker | `marker` | Apache-2.0 | latin 29.6 kB |
+  | Caveat | `pencil` | OFL-1.1 | latin 48.8 kB, latin-ext 18.6 kB |
+  | **VT323** | The deck's VFD readout | **OFL-1.1** | latin 17.9 kB |
+  | System stack | `printed` | n/a | none |
+
+  `printed` adds no font. A small OFL face was not needed: the system condensed sans reads well on a label, works offline, and costs nothing to load.
+- **Deck display.** The VFD shows the side, the track number, the elapsed and remaining time, the tape format and the status in VT323 (ASCII only: digits, A to Z, ":" and "-"). The glass is `aria-hidden`. The same information is in an **`sr-only` sentence** (`deckSummary`, for example "Deck display: side A, track 2, C-60, playing, 01:12 elapsed, 02:48 remaining.") that is **not** a live region, so the clock ticking every second is never announced. Live announcements stay with the toast region and the player notices.
+- **Controls.** Keys (`ui-button`), tabs, choices (`ui-choice`), fields (`ui-field`) and paper (`ui-paper`) are shared classes in `index.css`, and every interactive control is at least 44px in one direction (the bottom bar items and the sub-tabs are 44px tall, the swatches and radio labels `min-h-11`).
+
+### Animations
+
+Only `transform` and `opacity` animate. Nothing animated carries a filter, a blur or a layout property.
+
+| Motion | What it does | Length |
+| --- | --- | --- |
+| **Reel inertia** | The reels speed up when the tape starts, coast to a halt when it stops, and run 6 times faster on fast-forward and rewind. While the tape plays at normal speed the angle follows the playhead (90 degrees per second), so inertia shapes only the transitions. | Start 400 ms, stop 600 ms, catch-up time constant 250 ms |
+| **Flip** | The cassette turns over in 3D (`perspective`, a hidden back face) and the face swaps at the midpoint, with the click. Quick flips queue at most one more turn. The deck switches side at once: the audio never waits for the drawing. | 650 ms, midpoint 325 ms |
+| **Button** | A key moves down 2px on press and a latched key stays down. | 70 ms (60 to 90 ms) |
+| **Modal, sheet, drawer** | The backdrop fades. The modal rises and scales up slightly, a sheet slides up from the bottom, and a drawer slides in from the right. | 200 ms |
+| **Tab** | The bar under the selected Workbench tab slides. | 200 ms |
+| **Toast** | Slides up and fades in. | One short keyframe |
+
+- **Reduced motion** (`prefers-reduced-motion: reduce`): the reels do not spin, and a progress bar runs between them. The flip is **instant**: the face swaps at once and no timer runs. Key travel drops to 1px with no transition. Dialogs and the tab indicator have no transition, and the toast has no animation.
+- **Performance rules.** The reel angle is written through refs in one `requestAnimationFrame` loop that runs only while the tape plays or scrubs and the tab is visible, never through React state. `will-change` is set only while a flip runs. Shadows and textures are static. The Studio's drawings are memoized and built on first open, and a decorative drawing is `aria-hidden`. Tests pin the motion rules (`src/styles/motion.test.ts`): durations, transform-only, no filter on the cassette, and the reduced-motion overrides.
+
 ## Open risks
 
-- The 1000-character share cap still refuses three of the four worst-case tapes after the design limits were tightened (see "Measured size" in "Sharing"). A tape with long multi-byte labels, a dedication or a contact has room for far fewer tracks than a bare tape. The size meter warns early, but raising the cap or shortening the payload (for example, omitting the default design fields) is a product decision.
+- The 1000-character share cap refuses all four worst-case tapes under design version 2 (see "Measured size" in "Sharing"), where one fit under version 1. A tape with long labels, notes, a dedication or a contact has room for far fewer tracks than a bare tape: 27 with every text at its maximum, 44 for a typical customized tape, and 63 for the default design. The size meter warns early, but raising the cap or shortening the payload (for example, omitting the default design fields) is a product decision.
 - Sharing, the QR code and Web NFC have only been tested with jsdom and a mocked `NDEFReader`. They need checks on real devices (phone camera, Safari and Chrome on Android, a real NFC tag).
 - The SoundCloud adapter has not been checked against the live API. If SoundCloud stream URLs need authenticated access, SoundCloud stays unusable, because the MVP has no backend audio proxy (see "Player and Sharing"). It stays disabled unless credentials are set.
