@@ -1,5 +1,5 @@
 @startuml sequence-diagram
-title Secuencia: Generación de Side B y Agregación Multi-Fuente
+title Secuencia: Generación de Side B (en vivo primero), Reemplazo de una pista y Agregación Multi-Fuente
 
 autonumber
 actor Usuario
@@ -7,21 +7,47 @@ participant "Frontend\n(React/PWA)" as FE
 participant "Backend API\n(FastAPI)" as API
 participant "Motor ML\n(Vector/KNN)" as ML
 database "Dataset Local\n(S3 CSV/Parquet)" as DS
+participant "Caché en memoria\n(TTL 300 s / LRU)" as CACHE
 participant "Fuentes Externas\n(SoundCloud, Deezer,\niTunes, Audius, Jamendo)" as EXT
 
-Usuario -> FE: Pulsa "Generar Lado B Mágico"\n(elige Side A + Intención)
-FE -> API: POST /recommend-side-b\n{side_a_tracks, intent, max_side_sec}
+Usuario -> FE: Pulsa "Generate Side B" o "Regenerate Side B"\n(elige Side A + Intención)
+FE -> API: POST /recommend-side-b\n{side_a_tracks, intent, max_side_sec,\nexclude_track_ids?}
+note right of FE: Regenerate envía exclude_track_ids:\nel Lado B actual + el historial de la sesión (máx. 300)
 
 API -> ML: Extraer perfil Side A\n(tags, género, tempo, energy, valence)
 ML -> DS: Consultar features del Lado A\ny vectores de candidatas
 DS --> ML: Vectores y metadatos locales
 note right of ML: Features de cada pista del Lado A (gana el primer nivel que acierta):\n1) exact: audio_features propias o fila del dataset\n2) artist: media de las filas del mismo artista\n3) genre: etiquetas de género y mood (heurísticas compartidas)\n4) default: centroide del dataset\nPesos 1.0 / 0.75 / 0.5 / 0.25; default no aporta si hay otro nivel.\nSin llamadas de red
-ML -> ML: Calcular distancia L2 / KNN\n(sobre-pedir N = min(60, ceil(max_side_sec/210)*3)\ncandidatas, en orden de puntuación)
-note right of ML: Género (Same Vibe y Deep Cut): perfil de géneros del Lado A (peso por nivel) y\nbuckets same → related → other; un bucket inferior solo si los superiores no llenan el límite.\nDentro de cada bucket manda la puntuación de la intención. Plot Twist ignora el género
-ML --> API: Candidatas Side B (orden de selección: bucket y puntuación)
+ML -> ML: Calcular distancia L2 / KNN\n(sobre-pedir N = min(60, ceil(max_side_sec/210)*3)\ncandidatas del dataset, en orden de puntuación)
+note right of ML: Género (Same Vibe y Deep Cut): perfil de géneros del Lado A (peso por nivel) y\nbuckets same → related → other; cuotas proporcionales por género.\nDeep Cut excluye toda fila con un artista del Lado A en sus créditos.\nPlot Twist ignora el género
+ML --> API: Perfil del Lado A y candidatas del dataset\n(solo se usan como fallback)
 
-par Candidatas del dataset y descubrimiento en paralelo (mismo plazo global de 8 s)
-    group Resolución de candidatas (concurrencia acotada a 5, plazo global 8 s)
+group Fuente principal: pistas en vivo (hasta el 70 % del plazo global de 8 s; máx. SIDE_B_LIVE_REQUEST_CAP = 20 peticiones reales, 4 a la vez; no bloquea ni falla la respuesta)
+    loop Cada consulta del pool (artistas del Lado A y relacionados, top tracks, charts de Deezer, trending de Audius, canciones de un relacionado en iTunes)
+        API -> CACHE: ¿Hay respuesta vigente para esta consulta?
+        alt Acierto de caché (o consulta ya en vuelo)
+            CACHE --> API: Respuesta guardada\n(no cuenta para el tope de peticiones)
+        else Fallo de caché
+            API -> EXT: Deezer: artistas, relacionados, top tracks, charts de género\nAudius: trending por género (con bpm)\niTunes: canciones del artista (solo si figura en los créditos)
+            EXT --> API: Pistas reproducibles con rank / Timeout / Error
+            API -> CACHE: Guardar solo respuestas correctas
+        end
+    end
+    note over API, EXT: Mismo timeout 1.5–2s por petición; 401/403/429/timeout/error → se omite en silencio\nSame Vibe: top del artista + 1–2 relacionados al azar + charts/trending de los géneros del Lado A\nDeep Cut: solo relacionados y cortes poco populares (sin artistas del Lado A, ni en featuring)\nPlot Twist: charts y trending de 1–2 géneros con valence contrastante (distancia mayor, empate al azar)
+    alt Hay pistas útiles
+        API -> ML: Estimar mood con la cascada del Lado A\n(géneros heredados del contexto; el bpm de Audius es el tempo medido)
+        ML --> API: Pool filtrado (sin duplicados del Lado A ni excluidas;\nPlot Twist: valence estimada ≥ 0.3 de distancia)
+        API -> API: Puntuar según la intención, muestrear al azar con pesos\nexp(-(puntuación - mejor) / LIVE_TEMPERATURE) y el RNG inyectado,\ncuotas proporcionales por género y tope por artista (2; 1 en Deep Cut)
+        API -> API: Ajustar a max_side_sec en el orden muestreado\n(usa Track.duration_sec; omite la que no cabe y sigue)
+    else Falla, vence el 70 % del plazo, 429 o todo se filtra
+        API -> API: Sin pistas en vivo (fallback_reason: live_timeout,\nlive_rate_limited, live_error)
+    end
+end
+
+alt Las pistas en vivo cubren al menos SIDE_B_LIVE_MIN_FILL (85 %) de max_side_sec
+    API -> API: Sin fallback (fallback_reason = none)
+else Menos del 85 %, en vivo desactivado, vencido o con error
+    group Fallback al catálogo: resolución de candidatas del dataset (concurrencia acotada a 5, plazo global 8 s)
         loop Para cada candidata (máx. 5 a la vez)
             par Fuentes externas
                 API -> EXT: Buscar "{artista} {título}" (limit=5)
@@ -40,31 +66,39 @@ par Candidatas del dataset y descubrimiento en paralelo (mismo plazo global de 8
         alt Vence el plazo global de 8 s
             API -> API: Cancelar lo pendiente\ny usar lo ya resuelto
         end
-    end
-else Descubrimiento de pistas nuevas (SIDE_B_DISCOVERY_ENABLED)
-    group Descubrimiento (máx. 12 peticiones, 4 a la vez; no bloquea ni falla la respuesta)
-        API -> EXT: Deezer: buscar artistas del Lado A, artistas relacionados,\ntop tracks y chart de género (según la intención)
-        EXT --> API: Pistas reproducibles con rank / Timeout / Error
-        note over API, EXT: Mismo timeout 1.5–2s por petición; cualquier error o timeout → se omite en silencio\nSame Vibe: top del artista + 1–2 relacionados al azar · Deep Cut: solo relacionados (sin artistas del Lado A)\nPlot Twist: chart de un género con valence contrastante
-        alt Hay pistas útiles
-            API -> ML: Estimar mood con la cascada del Lado A\n(géneros heredados del contexto de la pista)
-            ML --> API: Pool filtrado (sin duplicados del Lado A)
-        else Falla, vence el plazo global o todo se filtra
-            API -> API: Pool vacío: seguir solo con el dataset
-        end
+        API -> API: Ajustar al tiempo restante de max_side_sec con las mismas exclusiones\ny topes por artista (fallback_reason: too_few_live, live_timeout,\nlive_rate_limited, live_error o live_disabled)
     end
 end
 
-API -> API: Elegir D pistas de descubrimiento al azar con el RNG inyectado\n(D entre 1 y max(1, floor(N·max_share)); N = pistas que aportaría solo el dataset;\nDeep Cut pondera por rank de Deezer)
-API -> API: Ajustar a max_side_sec: primero las pistas de descubrimiento (en el orden elegido),\nluego las candidatas del dataset en orden de puntuación\n(usa Track.duration_sec; omite la que no cabe y sigue;\ndescarta duplicados del Lado A o del Lado B)
 API -> DS: Enriquecer audio_features de las pistas finales
 DS --> API: energy, valence, tempo
-API -> ML: Ordenar con suavizado de BPM\n(desde el último tempo del Lado A)
+API -> ML: Ordenar con suavizado de BPM (pistas en vivo y del catálogo juntas)\n(desde el último tempo del Lado A)
 ML --> API: Orden final
 API -> API: Reconstruir explainability_note por pista\nsobre el orden final (sufijo de transición\nrefiere a la pista previa de la cinta)
 
-API --> FE: Respuesta 200 OK\n{side_b_tracks[{track, explainability_note, origin}], reason,\nprofile_match{exact, estimated, ignored, estimated_by}}
-note right of API: origin = catalog | discovery (las de descubrimiento llevan nota "Fresh pick: ...")\nreason solo se informa cuando la lista está vacía\n(insufficient_audio_features, dataset_unavailable,\nno_candidates, no_playable_matches)\ninsufficient_audio_features es raro: solo si ninguna pista del Lado A es utilizable\nprofile_match siempre se informa:\nexact + estimated + ignored = len(side_a_tracks)\nestimated_by{artist, genre, default} suma estimated
-FE -> FE: Guardar en IndexedDB y renderizar\ntracklist con insignias de origen\ny la marca "Fresh pick" en las pistas de descubrimiento
-FE --> Usuario: Muestra Lado B listo para reproducir
+API --> FE: Respuesta 200 OK\n{side_b_tracks[{track, explainability_note, origin}], reason,\nprofile_match{exact, estimated, ignored, estimated_by},\nsource_mix{live, catalog}, fallback_reason}
+note right of API: origin = live | catalog (las del catálogo terminan su nota con "(from our mood catalog)")\nsource_mix: live + catalog = len(side_b_tracks)\nfallback_reason = none | too_few_live | live_timeout | live_rate_limited |\nlive_error | live_disabled\nreason solo se informa cuando la lista está vacía\n(insufficient_audio_features, dataset_unavailable,\nno_candidates, no_playable_matches)\ninsufficient_audio_features es raro: solo si ninguna pista del Lado A es utilizable\nprofile_match siempre se informa:\nexact + estimated + ignored = len(side_a_tracks)\nestimated_by{artist, genre, default} suma estimated
+FE -> FE: Sellar playback.resolvedAt con la hora de llegada, guardar en IndexedDB\ny renderizar la tracklist con la marca "Catalog pick" en las del catálogo,\nbotón Play por fila y nota de fallback si hay pistas del catálogo
+FE --> Usuario: Muestra Lado B listo para reproducir\n(Play en una fila voltea la cinta al Lado B)
+
+== Reemplazar una pista del Lado B ==
+
+Usuario -> FE: Pulsa "Replace" en una fila\n(no disponible para la pista que suena)
+FE -> API: POST /recommend-side-b/replace\n{side_a_tracks, intent, max_side_sec, side_b_tracks,\nreplace_index, exclude_track_ids?}
+API -> API: presupuesto = max_side_sec − duración de las demás pistas del Lado B\n(replace_index fuera de rango o presupuesto ≤ 0 → 422)
+API -> CACHE: Mismo flujo en vivo para un solo hueco\n(tope de peticiones a la mitad = 10; misma caché compartida)
+CACHE --> API: Pool en vivo (aciertos de caché y peticiones reales)
+API -> API: Muestrear con el peso multiplicado por exp(-distancia de BPM a los vecinos / 15)\n(mitad y doble tempo cuentan igual); la primera pista permitida que cabe en el presupuesto gana
+alt Sin pista en vivo que sirva
+    API -> EXT: Fallback: resolver hasta 10 candidatas del dataset\n(ponderadas igual) y tomar la primera que cabe
+    EXT --> API: Track reproducible / nada
+end
+alt Hay reemplazo
+    API --> FE: 200 OK\n{entry{track, explainability_note, origin}, reason: null,\nprofile_match, fallback_reason}
+    FE -> FE: Cambiar la fila en su sitio, añadir la pista sustituida\nal historial de exclusión y sellar resolvedAt
+else Nada cabe
+    API --> FE: 200 OK\n{entry: null, reason: "no_replacement",\nprofile_match, fallback_reason}
+    FE -> FE: Mostrar en la fila "No other track fits here right now."
+end
+note right of API: Excluye siempre: el Lado B actual (incluida la pista sustituida),\nel Lado A y exclude_track_ids. La nota se construye para la posición\n(sufijo de transición respecto a la pista anterior)
 @enduml

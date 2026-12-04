@@ -8,20 +8,20 @@ Define the technical architecture for creating digital tapes with a hand-curated
 
 1. **PWA Frontend:**
    - Song search (Deezer/iTunes and aggregator), per-side capacity bar by tape format (C-60 = 30 min/side; C-90 = 45 min/side), and *Drag & Drop* reordering on Side A.
-   - Optional Side B: intent selector (*Same Vibe*, *Deep Cut Discovery*, *Plot Twist*) and per-track explainability display. A tape may contain only Side A.
+   - Optional Side B: intent selector (*Same Vibe*, *Deep Cut Discovery*, *Plot Twist*), per-track explainability display, regeneration, single-track replacement, and playing a Side B track straight from the list (see "Side B Regeneration" and "Player and Sharing"). A tape may contain only Side A.
    - Shell, label (*J-Card* and center sticker), and back-case dedication customizer.
    - Player built with Web Audio API (mechanical clicks, optional *hiss*, visual equalizer), A/B flip and spinning reel animations, and QR / LZ-String / Web NFC support.
 2. **FastAPI Backend:**
-   - `GET /search`, `POST /tracks/resolve`, and `POST /recommend-side-b`.
+   - `GET /search`, `POST /tracks/resolve`, `POST /recommend-side-b`, and `POST /recommend-side-b/replace`.
    - Parallel aggregator with a 1.5s–2s *timeout*, silent failure hiding, and mapping to the `Track` model. It queries SoundCloud, Deezer, iTunes, Jamendo, and Audius. Spotify is post-MVP, and the local dataset is not a search source (its rows have no playable URL). It keeps only playable tracks: it discards `external_only` tracks and tracks without a valid stream/preview URL.
 3. **ML Engine and Persistence:**
-   - Side A profile extraction (exact dataset features, or estimates from artist and genre when a track is not in the dataset), in-process FAISS vector search, and BPM transition ordering (see "Side B Engine").
+   - Side A profile extraction (exact dataset features, or estimates from artist and genre when a track is not in the dataset), in-process FAISS vector search, live-first Side B sourcing from external catalogs with the dataset as fallback, and BPM transition ordering (see "Side B Engine").
    - The MVP stores tapes in IndexedDB and shares them through LZ-String payloads, plus `POST /tracks/resolve`. Remote tape CRUD backed by PostgreSQL / Supabase is optional and post-MVP.
 
 ## Key Data Flow
 
 1. The user builds **Side A** within the minute limit of the selected tape format.
-2. Optionally, when **Side B** is requested, FastAPI extracts acoustic features and tags from Side A, computes similarity/KNN against the local dataset, orders tracks by BPM, and resolves each candidate through the external sources in parallel until a playable version with `source_badge` is obtained (see "Side B Engine").
+2. Optionally, when **Side B** is requested, FastAPI extracts acoustic features and tags from Side A and builds a mood profile. It then asks external catalogs (Deezer, Audius, iTunes) for playable tracks around Side A, estimates their mood with the same profile cascade, samples them at random with a bias toward good scores, and fits them to the side. The local dataset tops up what live tracks cannot fill: similarity/KNN candidates are resolved through the external sources until a playable version with `source_badge` is obtained. Tracks are ordered by BPM (see "Side B Engine").
 3. The tape is saved to IndexedDB (remote storage on the backend is post-MVP), and a share link/QR (with optional LZ-String payload) or Web NFC exchange is generated. The LZ-String payload holds compact track references (`track_id` values) plus the visual config (design (`TapeDesign`, see design.md "Tape Design Model")), not full track data. When the tape has `.vcf` contact data, it travels in the QR payload (FR-05).
 4. On load, the recipient's client resolves the `track_id` values from local IndexedDB first. If that fails, it calls `POST /tracks/resolve`. Side B is loaded and playable only when the tape has one. When a shared tape is loaded or played, the client always resolves fresh `playback` URLs through `POST /tracks/resolve` while online. IndexedDB caches metadata only, and the MVP caches no audio (see "Player and Sharing").
 
@@ -84,14 +84,17 @@ Covers FR-04 (Phase 3). The frontend owns this model. Phase 3 adds no backend ch
   - The client calls it for IDs from a shared payload that cannot be resolved from local IndexedDB, and for fresh `playback` URLs (see "Player and Sharing").
 - `POST /tracks/resolve` re-fetches fresh `playback` URLs from the sources. Preview URLs from some sources (Deezer, for example) are signed and short-lived, so shared payloads must never rely on stored URLs. The client resolves fresh `playback` URLs when a tape loads while online, and again at Play when a URL is older than 10 minutes (see "Player and Sharing"). IndexedDB caches metadata only, and the MVP caches no audio (see "Player and Sharing").
 - `POST /recommend-side-b` generates Side B.
-  - Request: `{side_a_tracks: Track[] (1–100), intent: "SAME_VIBE" | "DEEP_CUT_DISCOVERY" | "PLOT_TWIST", max_side_sec: int 60–2700}`. `max_side_sec` is the full Side B capacity.
-  - Response 200: `{side_b_tracks: [{track: Track, explainability_note: string, origin: "catalog" | "discovery"}], reason: string | null, profile_match: {exact: int, estimated: int, ignored: int, estimated_by: {artist: int, genre: int, default: int}}}`.
-  - `origin` is always present. `catalog` is a dataset candidate. `discovery` is a fresh pick found through an external catalog lookup (see "Side B Engine > Discovery picks"). The client reads a missing or unknown `origin` as `catalog`.
+  - Request: `{side_a_tracks: Track[] (1–100), intent: "SAME_VIBE" | "DEEP_CUT_DISCOVERY" | "PLOT_TWIST", max_side_sec: int 60–2700, exclude_track_ids?: string[] (0–300)}`. `max_side_sec` is the full Side B capacity.
+  - `exclude_track_ids` lists tracks that must not appear in the result ("Regenerate Side B" sends the current Side B and the session history, see "Side B Regeneration"). Each ID matches the `POST /tracks/resolve` pattern, and anything else, or more than 300, returns 422. It defaults to `[]`. The exclusion applies to live tracks and to dataset tracks alike.
+  - Response 200: `{side_b_tracks: [{track: Track, explainability_note: string, origin: "live" | "catalog"}], reason: string | null, profile_match: {exact: int, estimated: int, ignored: int, estimated_by: {artist: int, genre: int, default: int}}, source_mix: {live: int, catalog: int}, fallback_reason: string}`.
+  - `origin` is always present. `live` is a track found through an external catalog lookup for this request, and `catalog` is a dataset candidate resolved to a playable track (see "Side B Engine > Live-first sourcing"). The client reads a missing or unknown `origin` as `catalog`, and the legacy value `discovery` as `live`.
+  - `source_mix` is always present, and `live + catalog == len(side_b_tracks)` (the model rejects anything else). It counts entries by `origin`, so an empty result is `{live: 0, catalog: 0}`. The client derives it from the entries when it is missing or does not add up.
+  - `fallback_reason` is always present and says why the dataset filled in, or `none`: `none`, `too_few_live`, `live_timeout`, `live_rate_limited`, `live_error` or `live_disabled` (see the table in "Live-first sourcing"). It is a hint for the UI and never an error. With an empty `reason` such as `dataset_unavailable`, nothing was attempted, so it is `none` (or `live_disabled` when live is off). The client reads an unknown value as `none`.
   - `reason` is set only when `side_b_tracks` is empty. Values:
     - `insufficient_audio_features`: no Side A track can be used at all, so no profile can be built. Side B works for any usable Side A, with estimated features when a track is not in the dataset (see "Side B Engine"), so this is rare: it needs a Side A that is empty or made only of tracks with no artist, no title, no tags and no features. The value stays in the enum for compatibility.
-    - `dataset_unavailable`: there is no dataset index to search.
-    - `no_candidates`: the engine returned no dataset candidates for this intent (for example, Plot Twist when no row meets the 0.3 valence contrast). No source is queried.
-    - `no_playable_matches`: candidates existed, but none resolved to a playable track that fits the side, and no discovery pick fit either.
+    - `dataset_unavailable`: there is no dataset index to search. Live sourcing needs it too (the cascade estimates mood from it), so nothing is attempted.
+    - `no_candidates`: no live track fit and the engine returned no dataset candidates for this intent (for example, Plot Twist when no row meets the 0.3 valence contrast).
+    - `no_playable_matches`: no live track fit, and dataset candidates existed but none resolved to a playable track that fits the side.
   - `profile_match` is always present, for every `reason` and for a non-empty result. It says where the Side A mood profile came from:
     - `exact`: tracks whose features came from the request (`audio_features`) or from the dataset lookup by normalized (artist, title).
     - `estimated`: tracks whose features were estimated. `estimated_by` splits them by the tier that supplied the features: `artist` (mean of the dataset rows by that artist), `genre` (built from the track's genre and mood tags), `default` (the dataset centroid).
@@ -100,12 +103,22 @@ Covers FR-04 (Phase 3). The frontend owns this model. Phase 3 adds no backend ch
     - With `dataset_unavailable` there is nothing to estimate from, so `exact` counts only the tracks that sent their own `audio_features` and every other track is `ignored`.
     - The previous shape, `{matched, ignored}`, is gone. The client still reads it (`matched` as `exact`) and reads a missing or malformed `profile_match` as everything exact.
   - Invalid input returns 422. Any valid request returns 200, even when every source fails.
+- `POST /recommend-side-b/replace` swaps one track of an existing Side B.
+  - Request: `{side_a_tracks: Track[] (1–100), intent, max_side_sec: int 60–2700, side_b_tracks: Track[] (1–60), replace_index: int >= 0, exclude_track_ids?: string[] (0–300)}`. `side_b_tracks` is the current Side B in tape order, and the track at `replace_index` is the one to replace.
+  - Budget rule: the replacement must fit in `max_side_sec` minus the durations of the other `side_b_tracks` (the replaced one is not counted). Nothing longer is returned.
+  - 422 when: `replace_index` is not smaller than `len(side_b_tracks)`; the budget is zero or negative (no time is left in `max_side_sec`); or any field fails the same validation as `/recommend-side-b` (an invalid or more than 300 `exclude_track_ids`, `side_b_tracks` empty or over 60, `side_a_tracks` empty or over 100, `max_side_sec` out of range, an unknown `intent`).
+  - Response 200: `{entry: {track, explainability_note, origin} | null, reason: "no_replacement" | null, profile_match, fallback_reason}`. `reason` is set exactly when `entry` is null (the model rejects anything else). `no_replacement` is a normal result: nothing else fits, so the client keeps the track. `profile_match` and `fallback_reason` have the meaning they have in `/recommend-side-b`. There is no `source_mix`, since there is one entry.
+  - Never returned: any track of the current `side_b_tracks` (the replaced one included), any Side A track, and any `exclude_track_ids`, by `track_id` or `dedup_key`. The per-artist cap (2, or 1 for Deep Cut) counts the other Side B tracks. Genre quotas do not apply to a single slot.
+  - It runs the same live-first pipeline for one slot. The live pool is built, scored and sampled with the intent's rules, up to 20 picks sampled, and the first that is allowed and fits the budget wins. When live finds nothing, up to 20 dataset candidates are weighed the same way, the first 10 are resolved to playable tracks, and the first one that is allowed and fits wins.
+  - Neighbour-tempo preference: the sampling weight of each pick (live or dataset) is multiplied by `exp(-gap / 15)`, where `gap` is the mean BPM distance to the neighbours on the tape, half and double tempo counting as equal (`tempo_gap`). The neighbours are the previous and the next track, or the Side A's last tempo for the first slot. A gap of 8 BPM keeps about 59% of the weight and 30 BPM about 14%, so the preference is soft. Tempos of the neighbours come from the Side A cascade.
+  - The note is built for the slot: its transition suffix refers to the previous track of the list (none for the first slot).
+  - The request cap is half the full one (`max(1, SIDE_B_LIVE_REQUEST_CAP // 2)`, 10 by default), and the cache is the shared one. A failure in the live path falls back to the dataset the same way, with a WARNING (`side b replace: live failed, using the catalog only live_error=<Class>`). One INFO line per request logs `side b replace: intent=<I> index=<n> budget=<s> <origin|none> fallback=<reason> cache_hits=<n> live_requests=<n>`.
 
 ## Dataset
 
 - Canonical columns: `track_id` (dataset row id), `artist`, `title`, `tags`, `energy`, `valence`, `tempo`, `danceability`, with optional `duration_sec` and `popularity` (0–100). The loader keeps the internal field name `dataset_id` and accepts both `track_id` and `dataset_id` as the column name.
 - The default is a local `DATASET_PATH` (CSV/JSON). S3 loading is optional (task 2.1b).
-- The dataset is used for `audio_features` enrichment and for Side B candidate discovery. It is not a search source.
+- The dataset is used for `audio_features` enrichment, as the base that estimates the mood of Side A tracks and of live Side B tracks, and as the Side B catalog fallback (see "Side B Engine > Live-first sourcing"). It is not a search source.
 - Vector index: FAISS, in-process.
 - The MVP dataset does not use Spotify-derived data for training.
 - `scripts/build_dataset.py` builds the local dataset from public Deezer and Audius metadata. It writes to `backend/local/dataset.csv`, which is gitignored and for local testing only, not for redistribution.
@@ -129,7 +142,7 @@ Covers FR-04 (Phase 3). The frontend owns this model. Phase 3 adds no backend ch
 
 ## Side B Engine
 
-The engine is a pure module (`app/recommender/`) that works on the loaded dataset rows. It does not call external sources. Resolving candidates to playable tracks and the `POST /recommend-side-b` endpoint belong to task 2.3.
+The engine is a pure module (`app/recommender/`) that works on the loaded dataset rows. It does not call external sources. It builds the Side A profile and ranks the dataset candidates, which are the catalog fallback of "Resolution and fitting". Live-first sourcing, the primary Side B source, is assembled around it (see "Live-first sourcing"), and `POST /recommend-side-b` and `POST /recommend-side-b/replace` are the endpoints (see "API Contracts").
 
 **Vector.** `[energy, valence, tempo_norm, danceability]`, with `tempo_norm = clip((tempo - 60) / 140, 0, 1)`. A missing `danceability` is imputed with the dataset mean, or 0.5 when no row has it. Distance is L2 over float32 vectors (`faiss.IndexFlatL2`). Ties break by `dataset_id`, so results are deterministic.
 
@@ -172,12 +185,12 @@ The cascade uses only the `Track` fields (`artist`, `title`, `tags`, `audio_feat
 **Intents** (`Intent` values: `SAME_VIBE`, `DEEP_CUT_DISCOVERY`, `PLOT_TWIST`):
 
 - *Same Vibe:* rank by L2 distance to the profile. With genres on Side A, fill by genre quota (see "Genres and buckets").
-- *Deep Cut Discovery:* search with `k >= limit * 10` (capped at the index size). Exclude artists that appear on Side A (case-insensitive, normalized). Score = distance + `0.15 * obscurity_penalty`. The penalty uses `popularity / 100` when the row has a popularity, and the artist's row frequency otherwise (the artist's row count in the dataset divided by the maximum artist row count). Rank by score ascending. The penalty only nudges the ranking, so a high-popularity row can still be selected. With genres on Side A, the search pool and the quota fill described in "Genres and buckets" apply, with the exclusion, the penalty and the one-per-artist cap kept inside them.
+- *Deep Cut Discovery:* search with `k >= limit * 10` (capped at the index size). Exclude every row that has an artist credited on Side A, in any position of its credit (strict multi-credit rule, case-insensitive and normalized: "Dua Lipa & Elton John" is excluded by a Side A with either artist, see "Live-first sourcing"). Score = distance + `0.15 * obscurity_penalty`. The penalty uses `popularity / 100` when the row has a popularity, and the artist's row frequency otherwise (the artist's row count in the dataset divided by the maximum artist row count). Rank by score ascending. The penalty only nudges the ranking, so a high-popularity row can still be selected. With genres on Side A, the search pool and the quota fill described in "Genres and buckets" apply, with the exclusion, the penalty and the one-per-artist cap kept inside them.
 - *Plot Twist:* target = profile with `valence' = 1 - valence`. When `|valence' - valence| < 0.3`, move `valence'` to `valence ± 0.3`, clamped to [0, 1], in the direction away from the profile. Energy, tempo, and danceability stay. Rank by distance to the target. Only candidates whose valence differs from the profile valence by at least 0.3 are eligible (compared with a 1e-9 float tolerance). The filter is never relaxed, so Plot Twist may return fewer than `limit` entries, or none. When the profile valence is exactly 0.5, the flip has no contrast and the target pushes up to 0.8, never down.
 
 **BPM smoothing.** After selecting the top `limit` candidates, reorder them greedily by nearest tempo, starting from the tempo of the last Side A track that contributes to the profile, estimated or not. Half and double tempo count as equivalent: `min(|a-b|, |2a-b|, |a-2b|)`. Ties break by score, then `dataset_id`. Smoothing never changes which candidates were selected.
 
-**Explainability.** Deterministic English templates per intent, with rounded values and lowercase genre names, and no source names or URLs. Notes state only what the engine guarantees: a genre named as shared or related is always one of the candidate's own canonical genres. Deep Cut says it is from an artist not on Side A, plus " (popularity N)" only when the row has a popularity, and never claims the artist is lesser-known. Plot Twist says it flips the mood from valence A to B, which the contrast filter makes true. When the tempo delta from the previous track is 8 BPM or less (half/double included), the note ends with " Smooth transition from X to Y BPM."
+**Explainability.** Deterministic English templates per intent, with rounded values and lowercase genre names, and no source names or URLs. These are the templates of dataset tracks, which end with ` (from our mood catalog)` in a response. Live tracks have their own templates (see "Live-first sourcing > Notes"). Notes state only what the engine guarantees: a genre named as shared or related is always one of the candidate's own canonical genres. Deep Cut says it is from an artist not on Side A, plus " (popularity N)" only when the row has a popularity, and never claims the artist is lesser-known. Plot Twist says it flips the mood from valence A to B, which the contrast filter makes true. When the tempo delta from the previous track is 8 BPM or less (half/double included), the note ends with " Smooth transition from X to Y BPM."
 
 | Intent | Bucket | Template |
 | --- | --- | --- |
@@ -201,7 +214,7 @@ In `same`, the genre is the heaviest one the candidate shares with Side A. In `r
 
 ### Resolution and fitting
 
-`POST /recommend-side-b` turns the engine's dataset candidates into playable tracks that fit the side.
+`POST /recommend-side-b` turns the engine's dataset candidates into playable tracks that fit the side. This is the catalog fallback: it runs when live tracks cover less than `SIDE_B_LIVE_MIN_FILL` of the side, or live is off or failed, and it fits into the seconds that live left, under the same exclusions and per-artist caps.
 
 - **Over-fetch.** Request `N = min(60, ceil(max_side_sec / 210) * 3)` candidates from the engine, in selection order (with Side A genres: the quota merge, then `related`, then `other`; see "Genres and buckets").
 - **Resolution.**
@@ -214,87 +227,154 @@ In `same`, the genre is the heaviest one the candidate shares with Side A. In `r
   - Go through the resolved candidates in engine order (the selection order above).
   - Use the resolved `Track.duration_sec`.
   - Skip any track that doesn't fit and keep going. A track that fills the remaining capacity exactly is allowed.
-  - Drop tracks whose `dedup_key` or `track_id` matches Side A or a track already in Side B.
+  - Drop tracks whose `dedup_key` or `track_id` matches Side A, a track already in Side B, or `exclude_track_ids`.
 - Enrich the final tracks' `audio_features` from the feature index.
 - Reorder the final selection with BPM smoothing, starting from Side A's last tempo.
-- Rebuild every `explainability_note` on the final order, so the transition suffix always refers to the previous track on the tape.
+- Rebuild every `explainability_note` on the final order, so the transition suffix always refers to the previous track on the tape. Live and dataset tracks are smoothed and annotated together, and a dataset note ends with ` (from our mood catalog)`.
 
-### Discovery picks
+### Live-first sourcing
 
-**Purpose.** The dataset is a closed list, so the same Side A always gets the same candidates. Discovery asks an external catalog for fresh tracks around the Side A and blends a few random ones into Side B. Repeated generations then vary, and some picks come from outside the dataset. The dataset stays the main candidate source. The engine itself is unchanged and still calls no external source: discovery lives in the assembly step (`app/recommender/discovery.py`, `discovery_pool.py`, `resolve.py`).
+**Purpose.** The dataset is a closed list of rows, so the same Side A would always get the same Side B. Side B is therefore live-first: tracks found through external catalog lookups around the Side A are the primary source, and the local dataset fills in only what they cannot. The dataset keeps three roles: `audio_features` enrichment, the base the Side A cascade estimates mood from (for live tracks too), and the catalog fallback. The engine itself is unchanged and calls no external source. Live sourcing lives in the assembly step (`app/recommender/discovery.py`, `live_pool.py`, `live_select.py`, `live_cache.py`, `resolve.py`, `replace.py`).
 
-**Provider.** `DiscoveryProvider` is the seam, and `DeezerDiscovery` is its only implementation. It uses Deezer's public API with no credentials, through the shared HTTP client and the per-source timeout (1.5–2s): artist search (`find_artist` accepts only an artist whose normalized name equals the requested one), related artists (10), an artist's top tracks (10) and a genre chart (50, by Deezer genre id). Tracks are normalized with the Deezer adapter's parser, so they are ordinary `Track` objects (`dz_` IDs, `via Deezer`), and only playable ones are kept. Deezer's popularity `rank` (higher is more popular) is not part of `Track` and travels next to it. Any error, timeout, error payload or malformed answer gives an empty result, and nothing is raised.
+**Provider.** `DiscoveryProvider` is the seam and `LiveDiscovery` is its only implementation. All three sources are keyless and go through the shared HTTP client under the per-source timeout (1.5–2 s). Tracks are normalized with each source's own adapter parser, so they are ordinary `Track` objects (`dz_`, `au_`, `it_` IDs, with their `source_badge`), and only playable ones are kept. Popularity does not belong to `Track`, so it travels next to it as `rank`: the Deezer `rank` or the Audius play count (higher is more popular, comparable only within one source). iTunes has none. Any error, timeout, error payload or malformed answer gives an empty result, and nothing is raised.
 
-**Pool per intent.** The Side A artists are the distinct first credited artists. Up to `SIDE_B_DISCOVERY_ARTIST_SAMPLE` of them are sampled at random. For each sampled artist that Deezer finds, 1 or 2 related artists are picked at random.
+| Source | Lookups used |
+| --- | --- |
+| Deezer | `GET /search/artist` (an artist counts only when its normalized name equals the requested one), `/artist/{id}/related` (10), `/artist/{id}/top` (10), `/chart/{genre_id}/tracks` (50, or 100 for Deep Cut). |
+| Audius | `GET /v1/tracks/trending?genre=&time=` (25), with the track's `play_count` and its `bpm` when the artist set one. The `time` window (`week`, `month` or `allTime`) is picked at random. Audius artist search is not used: a name search returns fan accounts that share the name. |
+| iTunes | `GET /search?term=<artist>&entity=song&attribute=artistTerm` (15). The term also matches collaborations and namesakes, so a result is kept only when the artist is credited on the track (the credit check, `credit_keys`). |
 
-- *Same Vibe:* the top tracks of each found Side A artist, plus the top tracks of its picked related artists.
-- *Deep Cut Discovery:* only the top tracks of the picked related artists. Side A artists are excluded, both as related artists and as the artist of a track (normalized artist key, for the full credit and for its first artist).
-- *Plot Twist:* the chart of one contrasting genre (see below). A chart track is kept only when its estimated valence passes the same 0.3 contrast filter as dataset candidates.
+**Pool per intent.** The Side A artists are the distinct first credited artists. Up to `SIDE_B_LIVE_ARTIST_SAMPLE` of them are sampled at random. For each sampled artist that Deezer finds, 1 or 2 related artists are picked at random. The Side A's top two genres feed the genre sources.
 
-Tracks that duplicate Side A (by `track_id` or `dedup_key`) are dropped from every pool.
+- *Same Vibe:*
+  - Deezer: the top tracks of each found Side A artist (3 kept at random per artist, a small share), the top tracks of each artist's 1–2 related artists, and the chart of each of the Side A's top two genres.
+  - Audius: the trending list of the Side A's top genre.
+  - iTunes: the songs of one related artist, for source variety.
+- *Deep Cut Discovery:*
+  - Deezer: the top tracks of related artists only, and genre deep cuts, which are the lower half by `rank` of the chart (100 tracks) of each of the Side A's top two genres.
+  - Audius: the trending list of the top genre.
+  - iTunes: the songs of one related artist.
+  - Side A artists are excluded as related artists and as the artist of a track (see the credit rule below).
+- *Plot Twist:* the chart (Deezer) and the trending list (Audius, when the genre has one) of the 1–2 contrasting genres. See "Plot Twist genre choice".
 
-**Contrasting genre (Plot Twist).** A genre is eligible when it has a Deezer chart, and both its prior valence (`GENRE_PRIORS`) and the valence the cascade would estimate for it are at least 0.3 from the profile valence. The second test keeps the choice from a genre whose estimate is squeezed toward the middle and would be filtered out entirely. The winner has the largest prior distance. Genres within 0.05 of it tie, and the RNG picks among them (sorted by name). With no eligible genre the pool is empty.
+Tracks that duplicate Side A (by `track_id` or `dedup_key`), are unplayable or repeat an earlier pool track are dropped from every pool.
 
-**Randomness.** Every random choice goes through the `random.Random` that `build_side_b` passes down: artist sampling, related-artist sampling, the contrasting-genre tie, `D`, and the draw of the picks. The global `random` module is never used, and a test patches it to prove it. Production creates a fresh `random.Random(secrets.randbits(64))` per request. Tests inject a seeded one.
+**Strict multi-credit exclusion (Deep Cut).** A track's `artist` often lists several credits ("Drake feat. Rihanna"). In Deep Cut, a track is excluded when any artist credited on it is on Side A, or when its full credit string equals a Side A credit. `credit_keys` splits on `,`, `&`, ` x `, `feat.`, `ft.` and `featuring`, and the Side A keys are the union over its tracks (`side_a_credit_keys`). The same rule applies on the live path (the related-artist lists and every pool track) and on the catalog path (the engine checks each dataset row against the Side A keys, precomputed per row in `VectorIndex`). It never changes a track's `dedup_key`.
 
-**How many picks (`D`).** Let `target` be the number of tracks the dataset candidates alone would put on the side (what the fitting step selects without discovery), and `max_share` the setting `SIDE_B_DISCOVERY_MAX_SHARE`. When the pool is empty or `max_share` is 0, `D = 0`. Otherwise `D` is a uniform random integer in `1..max(1, floor(target * max_share))`. So a non-empty pool always adds at least one pick, even for a small `target`, and with `max_share = 0.3` a `target` of 7 gives `1..2` and 10 gives `1..3`. The share is measured against the dataset-based count, not against the final side.
+**Request planning.** One Side B request makes at most `SIDE_B_LIVE_REQUEST_CAP` real requests (default 20), and at most 4 run at once (`DISCOVERY_CONCURRENCY`, separate from the 5 of candidate resolution). The pool reserves requests in this order, and never plans more than the provider has left: genre sources (charts, trending), finding the sampled artists, related-artist lists, own top tracks (Same Vibe), the top tracks of the picked related artists (everyone gets a first before anyone gets a second), then the one iTunes lookup. The provider enforces the cap, a failed request counts, and a cache hit does not (see "Cache").
 
-**Drawing the picks.** Same Vibe and Plot Twist draw uniformly from the pool, without replacement. Deep Cut draws with a weight that favours low-`rank` tracks: `weight = 1 - 0.75 * percentile`, where `percentile` (0 to 1) is the track's position by `rank` among the known ranks of the pool, the lowest `rank` at 0, tied ranks sharing the mean position. The lowest `rank` weighs 1 and the highest 0.25, so every track keeps a chance and the scale of `rank` does not matter. A track with no `rank` counts as the middle (0.5), and a lone known `rank` as 0. A draw is skipped when it duplicates Side A or an earlier pick (by `track_id` or `dedup_key`), or when its artist already has the per-artist cap (2, or 1 for Deep Cut). The result can therefore be shorter than `D`.
+**Cascade features.** A live track has no dataset row, so each pick gets a stand-in row built with the Side A cascade (`exact`, `artist`, `genre`, `default`). The cascade needs genres, which a catalog track does not carry, so the track inherits them from where it was found and receives them as its tags:
 
-**Estimated features and genres.** A discovered track has no dataset row, so each pick gets a stand-in row built with the Side A cascade (`exact`, `artist`, `genre`, `default`). The tempo counts as estimated unless the tier is `exact`. The cascade needs genres, which a catalog track does not carry, so it inherits them from where it was found and receives them as its tags:
+- A chart or trending track takes the chart or trending genre.
+- A track from a related artist takes that artist's own dataset genres when the dataset has the artist, else the genres of the Side A artist it came from, else the top genre of the Side A profile.
+- A track from a Side A artist's own top list takes that artist's genres (the union of the genres the cascade gave their Side A tracks, else their dataset genres).
 
-- A pick from a Side A artist's own top tracks inherits that artist's genres. These are the union of the genres the Side A cascade gave to the artist's Side A tracks, else the artist's dataset genres.
-- A pick from a related artist inherits the related artist's own dataset genres when the dataset has that artist, else the genres of the Side A artist it came from.
-- A Plot Twist pick inherits the chart genre.
+Audius `bpm` is a measurement. When a track has one, it replaces the estimated tempo after the same genre-range half/double correction and 60–200 fold the dataset builder uses, and the tempo no longer counts as estimated. On the `genre` tier it also feeds the genre mood estimate (energy and valence depend on tempo), so those values and the Plot Twist filter vary from track to track. On the `exact` and `artist` tiers the energy, valence and danceability stay the dataset values, and only the tempo takes the measurement. Without a `bpm`, the tempo comes from the cascade and counts as estimated unless the tier is `exact`. Only the stand-in row carries these values. The `Track` in the response is not changed: its `audio_features` still come from the dataset enrichment only, so the "Mood data" pill stays true to catalog data.
 
-Only the stand-in row carries these genres and features. The `Track` in the response is not changed: its `audio_features` still come from the dataset enrichment only, so the client's "Mood data" pill stays true to catalog data.
+**Plot Twist genre choice.** A genre is eligible when it has a Deezer chart or an Audius trending list. There is no minimum distance at this level: a profile near the middle has no genre 0.3 away. The winner is the genre whose prior valence (`GENRE_PRIORS`) is farthest from the profile valence. Genres within 0.05 of the best distance tie, and the RNG picks among them (sorted by name, so a seed fixes the choice). The number of genres is 1 or 2 (random), and the second is chosen the same way without the first. The contrast that matters is per track: a live track is kept only when its estimated valence differs from the profile valence by at least 0.3 (the same filter as dataset candidates, with a 1e-9 tolerance). The filter is never relaxed, so Plot Twist may return fewer tracks than the side holds.
 
-**Blending and fitting order.**
+**Scoring.** Live picks are scored like dataset rows of the same intent (lower is better), on the stand-in row's vector:
 
-1. The dataset candidates are resolved as described above, while the pool is built at the same time.
-2. `target` is computed: the fitting step is run on the resolved candidates alone.
-3. `D` is drawn and the picks are selected from the pool.
-4. The side is fitted again with the discovery picks reserved first, in the order drawn. Then the dataset candidates go in their own order into the remaining time. The fitting rules are the same for both: no Side A track, no repeated track (`track_id` or `dedup_key`), a track that does not fit is skipped, an exact fit is allowed. A dataset candidate is also skipped when its artist already has a discovery pick and holds the per-artist cap, so a discovery pick never pushes an artist over the cap.
-5. The discovery tracks get the same dataset `audio_features` enrichment as the others. Then the BPM smoothing runs over all the picks together, and the notes are built on the final order.
+- Same Vibe: L2 distance to the Side A profile vector.
+- Deep Cut: that distance plus `OBSCURITY_WEIGHT` (0.15) times the pick's popularity percentile in the pool, so less popular tracks score better. The percentile is per source (0 least popular, 1 most), tied values share the mean position, a missing popularity counts as 0.5 and a lone known one as 0. Picks below the median of their source are flagged `lesser_heard` for the note.
+- Plot Twist: distance to the target, the profile with the valence flipped (see "Intents").
 
-With discovery off, an empty pool, or `D = 0`, step 4 is skipped and the output is exactly what Side B returned before discovery, except for `origin: "catalog"` on each entry.
+**Selection.** Selection is random but favours good scores, in three steps.
 
-A failure after the pool is built (picking, fitting or building a discovery note) falls back to the catalog-only output, the same as discovery off, with one WARNING that logs only the error class (`discovery_error=<Class>`). `SIDE_B_DISCOVERY_MAX_SHARE` 0 makes no lookups at all and logs `discovery=disabled`.
+1. *Weights.* Each pick gets weight `exp(-(score - best) / LIVE_TEMPERATURE)`, with `LIVE_TEMPERATURE = 0.15`. A pick 0.15 farther than the best is `e` times less likely to be drawn first, and one 0.45 farther is about 20 times less likely. A lower value would make the output nearly deterministic, a higher one nearly uniform.
+2. *Draw.* The picks are put in a random order by weighted sampling without replacement (an exponential race: each pick gets `-ln(1 - u) / weight` and the picks are taken in increasing order). The uniform numbers `u` are assigned in `track_id` order, so a seed fixes the result whatever the pool order.
+3. *Proportional quotas.* Same Vibe and Deep Cut with a Side A genre profile fill by the proportional genre quotas of "Genres and buckets" (largest remainder, minimum share, redistribution), using each pick's inherited genres, with the draw as the order inside each genre. Plot Twist ignores genre and takes the draw in order.
 
-**Latency, deadline and request cap.** Discovery runs next to candidate resolution and under the same overall deadline (`SIDE_B_RESOLVE_DEADLINE_SEC`, 8s by default). A pool that is late is cancelled and the response goes on without it, and a pool that fails is empty. Discovery never blocks or fails the response, and a failed lookup is skipped silently. Each lookup is bounded by the per-source timeout. At most 4 lookups run at once (`DISCOVERY_CONCURRENCY`, separate from the 5 of candidate resolution), and one Side B request makes at most 12 catalog requests (`MAX_DISCOVERY_REQUESTS`). The pool plans the requests and the provider enforces the cap, and a failed request counts. A sampled artist costs 3 requests in Same Vibe (find, related, top tracks) and 2 in Deep Cut (find, related), so the number of sampled artists is `min(sample, Side A artists, 12 // cost)`. The requests left go to the top tracks of the related artists, one per artist before any gets a second. With the default sample of 3, Same Vibe has 3 requests left for related artists, and with a sample of 4 or 5 it has none, so Same Vibe then offers only the Side A artists' own tracks. Plot Twist costs 1 request. Measured live (Same Vibe, one Side A track, 4 runs each): 2.68–2.79s with discovery and 2.60–2.76s without, because the lookups overlap the candidate resolution. Discovery and resolution share the Deezer host, so a burst of requests can hit Deezer's quota. Those answers are skipped like any other failure.
+**Per-artist caps.** At most 2 tracks per artist on a side (1 for Deep Cut), on both paths. The caps apply while sampling and again while fitting, and the catalog path counts the live tracks already placed.
+
+**Fitting.** The sampled picks go into the side in order, using `Track.duration_sec`. A pick that does not fit is skipped and the scan goes on. An exact fit is allowed. Side A tracks, `exclude_track_ids`, repeated tracks (by `track_id` or `dedup_key`) and artists at their cap are skipped. The number of live picks sampled is `N = min(60, ceil(max_side_sec / 210) * 3)`, the same over-fetch as the catalog.
+
+**Catalog fallback.** The dataset candidates (see "Resolution and fitting") are used when live tracks cover less than `SIDE_B_LIVE_MIN_FILL` (default 0.85) of `max_side_sec`, and for the whole side when live is off, late, rate limited, empty or raises. They are resolved in the time that is left of the overall deadline (at least 0.5 s) and fitted into the remaining seconds of the same fitter, so the exclusions and caps are shared. `fallback_reason` records why:
+
+| `fallback_reason` | Meaning |
+| --- | --- |
+| `none` | Live tracks filled the side, or nothing was attempted because there is no profile to score with. |
+| `too_few_live` | Live gave some tracks, or none without any failure, but less than `SIDE_B_LIVE_MIN_FILL`. |
+| `live_timeout` | No live track, and lookups timed out or the live deadline passed. |
+| `live_rate_limited` | No live track, and a source answered 429 (iTunes also 403) or Deezer's quota error. Checked before the others. |
+| `live_error` | The live path raised, or no live track and only failed lookups. |
+| `live_disabled` | `SIDE_B_LIVE_ENABLED` is off, or there is no provider. |
+
+**Exception guard.** Live never fails Side B. Any exception in the live path (building the pool, selecting, fitting, or building a live note) falls back to the dataset-only side, with `fallback_reason: live_error` and one WARNING that logs only the error class (`side b: live failed, using the catalog only live_error=<Class>`). A note failure after fitting discards the live picks and rebuilds the side from the catalog. If the catalog path also fails with nothing live to fall back from, the exception is not swallowed.
+
+**Deadline.** The whole request runs under `SIDE_B_RESOLVE_DEADLINE_SEC` (default 8 s). The live path may use `LIVE_DEADLINE_SHARE` of it (0.7, 5.6 s by default). A pool that is late is cancelled and counted as a timeout, and the catalog gets the time that is left, never less than 0.5 s. If live finishes early, the catalog gets all the time it saved.
+
+**Cache.** One `LiveCache` serves the whole process (it lives on `app.state`) and every request shares it.
+
+- Each lookup is cached by its arguments (source, kind, artist or genre, limit, window). Only successful answers are stored: a failure is never cached and is retried by the next request. An empty but successful answer is a result like any other.
+- It is a TTL cache (an entry expires `SIDE_B_LIVE_CACHE_TTL_SEC` after it was stored) and an LRU cache (past `SIDE_B_LIVE_CACHE_MAX_ENTRIES` the least recently used entry goes).
+- It shares in-flight fetches: concurrent misses for the same key share one request, and a waiter that is cancelled by a deadline does not cancel it for the others.
+- A cache hit, or a lookup that joins one in flight, makes no HTTP request and does not count toward `SIDE_B_LIVE_REQUEST_CAP`. The INFO line reports `cache_hits` and `live_requests` separately.
+- Cached tracks keep their `playback` URLs, and some are signed and short-lived: a Deezer preview link lasts about 900 s. The cache never extends the life of a link, it only delays when the backend asks for a new one. The client treats a resolved link as fresh for 10 minutes (600 s) and re-resolves once on a playback error (see "Player and Sharing"). A 300 s TTL means a link served from the cache is at most 300 s old, so even the worst case (a link cached just before it was served, then played 10 minutes later) is 900 s, right at the link's life. The one re-resolve on error covers the last stretch. A 600 s TTL (the maximum) would push that worst case to 1200 s, past the link's life, which is why the default is 300 s.
+
+**Origins.** Each Side B entry carries `origin`: `live` for a track found through an external catalog lookup for this request, and `catalog` for a dataset candidate resolved to a playable track. The client shows a small "Catalog pick" pill on `catalog` entries (see "Side B Regeneration").
+
+**Notes.** Notes name no source and no URL, and state only what the engine guarantees. The artist a live note names is the Side A artist the pick comes from, never the pick's own. `{genre}` is the pick's main genre (the chart genre, else the heaviest in the Side A profile among its inferred genres) and its words are left out when there is none. `{mood}` says where the mood came from by cascade tier: `exact` "mood from known features", `artist` "mood estimated from the artist", `genre` "mood estimated from genre", `default` "mood estimated". The transition suffix works as in the other notes, and ends with ` (estimated)` when either tempo is an estimate.
+
+| Intent | Case | Live template |
+| --- | --- | --- |
+| Same Vibe | a related artist | `Same Vibe: metal from an artist related to Slipknot — mood estimated from genre.` |
+| Same Vibe | the Side A artist's own track | `Same Vibe: more from Slipknot — mood estimated from the artist.` |
+| Same Vibe | a chart or trending track | `Same Vibe: metal like your Side A — mood estimated from genre.` |
+| Deep Cut | a related artist | `Deep Cut: a lesser-heard metal track from an artist related to Slipknot.` |
+| Deep Cut | any other | `Deep Cut: a lesser-heard metal track from an artist not on your Side A.` |
+| Plot Twist | genre differs | `Plot Twist: jumps from metal to latin — keeps the energy but flips the mood (estimated).` |
+| Plot Twist | same genre | `Plot Twist: stays in metal but flips the mood (estimated).` |
+| Plot Twist | no genre | `Plot Twist: keeps the energy but flips the mood (estimated).` |
+
+"lesser-heard " appears only when the pick's popularity is below the median of its source in the pool. The Plot Twist "(estimated)" is left out when the tier is `exact`. A dataset track keeps the notes of "Explainability" and ends with ` (from our mood catalog)`, after the transition suffix, for example `Same Vibe: metal like your Side A — energy 0.90 and valence 0.30 match (0.88 / 0.28) at 140 BPM. (from our mood catalog)`.
+
+**Log fields.** The Side B INFO line (see "Logging") ends with `live=<enabled|disabled> pool=<n> live_fitted=<n> catalog_fitted=<n> fallback=<reason> cache_hits=<n> live_requests=<n>`. `pool` is the size of the filtered pool, `live_fitted` and `catalog_fitted` count the tracks of each origin on the side, and `fitted` counts all of them. `same`, `related`, `other` and `quota` count the dataset tracks only. A lookup that fails logs one INFO line with the cause only (`discovery: lookup skipped (<ErrorClass>)`, `(timeout)`, `(HTTP <status>)`, `(error payload)` or `(malformed answer)`). Only counts are logged: no URLs, queries, titles, artists or credentials.
 
 **Settings** (`app/config.py`, `backend/.env.example`):
 
 | Variable | Default | Bounds | Meaning |
 | --- | --- | --- | --- |
-| `SIDE_B_DISCOVERY_ENABLED` | `true` | `true` or `false` | Turns discovery on. When off, no lookup is made. |
-| `SIDE_B_DISCOVERY_MAX_SHARE` | `0.3` | 0 to 0.5 | Largest share of the dataset-based count that discovery may add. At 0 no pick is added, though the lookups still run. |
-| `SIDE_B_DISCOVERY_ARTIST_SAMPLE` | `3` | 1 to 5 | How many Side A artists are sampled for lookups. |
+| `SIDE_B_LIVE_ENABLED` | `true` | `true` or `false` | Turns live sourcing on. When off, Side B is dataset-only and `fallback_reason` is `live_disabled`. |
+| `SIDE_B_LIVE_ARTIST_SAMPLE` | `3` | 1 to 5 | How many Side A artists are sampled for lookups. |
+| `SIDE_B_LIVE_REQUEST_CAP` | `20` | 8 to 40 | Most real catalog requests one Side B request makes (cache hits excluded). The replace endpoint uses half. |
+| `SIDE_B_LIVE_MIN_FILL` | `0.85` | 0.5 to 1.0 | The dataset fills in when live tracks cover less than this share of `max_side_sec`. |
+| `SIDE_B_LIVE_CACHE_TTL_SEC` | `300` | 60 to 600 | Lifetime of a cached lookup. |
+| `SIDE_B_LIVE_CACHE_MAX_ENTRIES` | `512` | 16 to 10000 | Cached lookups kept before the least recently used goes. |
 
-`SIDE_B_RESOLVE_DEADLINE_SEC` (2–15s, default 8) and `SOURCE_TIMEOUT_SEC` (1.5–2s, default 1.75) also bound discovery.
+`SIDE_B_RESOLVE_DEADLINE_SEC` (2–15 s, default 8) and `SOURCE_TIMEOUT_SEC` (1.5–2 s, default 1.75) also bound live sourcing. The code constants are `LIVE_TEMPERATURE` (0.15), `LIVE_DEADLINE_SHARE` (0.7) and `OBSCURITY_WEIGHT` (0.15).
 
-**Log fields.** The Side B INFO line (see "Logging") ends with `discovery=<enabled|disabled> pool=<n> picked=<D> fitted_discovery=<n> discovery_timed_out=<true|false>`. `pool` is the size of the filtered pool, `picked` is how many picks were drawn, and `fitted_discovery` is how many made it onto the side. `fitted` counts every track on the side, discovery included, while `same`, `related`, `other` and `quota` still count the dataset tracks only. Lookups that fail log one INFO line with the error class only (`discovery: lookup skipped (<ErrorClass>)`). Only counts are logged: no URLs, queries, titles, artists or credentials.
+**Randomness and test determinism.** Every random choice goes through the `random.Random` that `build_side_b` and `build_replacement` take as `rng`: artist sampling, related-artist sampling, the Audius window, the contrasting-genre tie and count, the weighted draw, and the replace endpoint's catalog order. The global `random` module is never used, and tests patch it to prove it. Production leaves `rng` unset and gets a fresh `random.Random(secrets.randbits(64))` per request, so two requests differ. Tests inject a seeded one, a fake `DiscoveryProvider` (it is a protocol) and a fake clock for the cache, so a seed fixes the result with no network and no sleeping.
 
-**Notes.** A discovery note always starts with `Fresh pick: `, and names no source and no URL. The artist it names is the Side A artist the pick comes from, never the pick's own artist. `{genre}` is the main genre of the inferred genres, and the parenthesized part is left out when there is none. The transition suffix works as in the other notes, and ends with ` (estimated)` when either tempo is an estimate.
+### Side B Regeneration
 
-| Intent | Case | Template |
-| --- | --- | --- |
-| Same Vibe | the Side A artist's own track | `Fresh pick: more from Slipknot, found outside our mood catalog.` |
-| Same Vibe | a related artist | `Fresh pick: from an artist related to Slipknot (metal), found outside our mood catalog.` |
-| Deep Cut | `rank` below the median of the pool | `Fresh pick: a lesser-heard track from an artist related to Slipknot, found outside our mood catalog.` |
-| Deep Cut | any other | `Fresh pick: a track from an artist related to Slipknot, found outside our mood catalog.` |
-| Plot Twist | tier `exact` | `Fresh pick: a latin chart track to flip the mood, found outside our mood catalog.` |
-| Plot Twist | tier `genre` | `Fresh pick: a latin chart track to flip the mood (mood estimated from genre), found outside our mood catalog.` |
-| Plot Twist | tier `artist` or `default` | `Fresh pick: a latin chart track to flip the mood (mood estimated), found outside our mood catalog.` |
+Covers the Side B panel (`SideBPanel`, `SideBList`). The backend contract is in "API Contracts".
 
-**Client.** An entry with `origin: "discovery"` shows a small "Fresh pick" pill next to its source badge (visible text "Fresh pick", accessible text "Fresh pick, found outside the mood catalog", a dashed border so it does not rely on colour). It is independent of the "Mood data" pill, which still depends on `audio_features` alone.
+**Regenerate Side B.** With a Side B on screen, the panel shows "Regenerate Side B" next to "Generate Side B". It sends `exclude_track_ids`: the tracks on Side B now, then the session exclusion history, without repeats and capped at 300 (the backend maximum). The current tracks come first, so the cap only drops the oldest history.
+
+- *History.* The `track_id`s of tracks that were on a Side B and were replaced, regenerated or cleared away, newest first, kept in memory only (never saved or shared). A successful generate, regenerate or replace adds the tracks it removed, and "Clear Side B" adds the ones on screen. An empty or failed answer changes nothing and keeps the Side B the user has.
+- *Reset.* The history belongs to one Side A and one intent. It is emptied when the usable Side A tracks (placeholders do not count) or the intent change, and it ends with the page.
+- *On the deck.* The new Side B replaces the old one. If the deck is on Side B, playback stops, the cursor goes back to track 0, and a notice says "Side B was regenerated." Where Side B was left is forgotten, so the next flip starts it from track 0. Side A is never touched.
+- "Generate Side B" sends no exclusions, and otherwise behaves the same.
+
+**Replace one track.** Each Side B row has a "Replace" button.
+
+- It sends the usable Side A, the intent, the format's capacity, the current Side B tracks, the row's index and the session history. The backend excludes the current Side B itself.
+- Only one request runs at a time: while a row is replacing, or while a Side B is generating, the other Replace buttons are disabled (`aria-disabled`, with a screen-reader reason), and so are Generate and Regenerate. The row shows "Replacing…" and `aria-busy`.
+- On success the entry is swapped in place (`replaceSideBEntry`), the replaced `track_id` goes to the history, and the row's mood-profile line is kept. A `catalog` replacement shows the catalog line for its own `fallback_reason`, and a `live` one keeps the earlier explanation.
+- The reducer ignores the swap unless the entry at that index is still the same track and the new track is not already on Side B. The panel also drops the answer when Side B changed while the request ran, or when the row started to play.
+- Messages appear on the row, as neutral text: `no_replacement` shows "No other track fits here right now.", and a failed request shows "Couldn't replace this track right now. Try again in a moment."
+- A request in flight is aborted when Side A or the format changes.
+- The track that is playing cannot be replaced: its button is disabled with the visible reason "Playing — pause to replace".
+
+**Banners and badges.** Under a generated Side B, a neutral line explains the catalog picks when there are any: `too_few_live` reads "Live search found only a few tracks, so we topped up from our mood catalog.", and `live_timeout`, `live_rate_limited` and `live_error` read "Live search was slow or busy, so these come from our mood catalog." `none` and `live_disabled` show nothing, and an all-live Side B needs no excuse. A `catalog` entry shows a "Catalog pick" pill (a dashed border, so colour is not the only cue; accessible text "Catalog pick, from our mood catalog"). `live` entries have no pill. It is independent of the "Mood data" pill, which depends on `audio_features` alone.
 
 ## Logging
 
 - `app/logging_config.py` has `configure_logging(level)`. It attaches one stream handler to the `app` logger, with the format `%(asctime)s %(levelname)s %(name)s: %(message)s`, and sets `propagate=False`. It is idempotent: calling it again, or reloading the module, does not add a second handler.
 - uvicorn configures only its own loggers, so before this the INFO lines of the dataset, the vector index and Side B were not printed. The app calls it first in `lifespan`.
 - `LOG_LEVEL` (`CRITICAL`, `ERROR`, `WARNING`, `INFO` or `DEBUG`, any case, default `INFO`) sets the level. Any other value fails settings validation at startup.
-- Each `POST /recommend-side-b` logs one INFO line with counts only: `side b: intent=<INTENT> side_a=<n> exact=<e> estimated=<s> (artist=<a> genre=<g> default=<d>) ignored=<k> reason=<reason|none> fitted=<f> genres=<g> same=<s> related=<r> other=<o> quota=<q> discovery=<enabled|disabled> pool=<n> picked=<d> fitted_discovery=<n> discovery_timed_out=<t>`. `genres` is the top 3 Side A genres with their weights rounded to 2 decimals (`metal:0.67,rock:0.33`), or `none`. `same`, `related` and `other` count the fitted tracks by bucket, and stay 0 for Plot Twist or when Side A has no genres. `quota` is the fitted `same` picks per assigned Side A genre, most picks first, ties by name (`quota=metal:4,pop:4`), or `none`. When candidates were resolved, the existing line `side b: candidates=<c> resolved=<r> fitted=<f> timed_out=<t>` comes first. Genre names are logged. Titles, artists, URLs and credentials are never logged.
+- Each `POST /recommend-side-b` logs one INFO line with counts only: `side b: intent=<INTENT> side_a=<n> exact=<e> estimated=<s> (artist=<a> genre=<g> default=<d>) ignored=<k> reason=<reason|none> fitted=<f> genres=<g> same=<s> related=<r> other=<o> quota=<q> live=<enabled|disabled> pool=<n> live_fitted=<n> catalog_fitted=<n> fallback=<reason> cache_hits=<n> live_requests=<n>`. `genres` is the top 3 Side A genres with their weights rounded to 2 decimals (`metal:0.67,rock:0.33`), or `none`. `same`, `related` and `other` count the fitted dataset tracks by bucket, and stay 0 for Plot Twist, for live-only sides or when Side A has no genres. `quota` is the fitted `same` dataset picks per assigned Side A genre, most picks first, ties by name (`quota=metal:4,pop:4`), or `none`. The live fields are described in "Side B Engine > Live-first sourcing". When dataset candidates were resolved, the existing line `side b: candidates=<c> resolved=<r> fitted=<f> timed_out=<t>` comes first. Each `POST /recommend-side-b/replace` logs one INFO line (see "API Contracts"), and a failure in the live path logs one WARNING with the error class only. Genre names are logged. Titles, artists, URLs and credentials are never logged.
 
 ## Local Storage
 
@@ -308,7 +388,7 @@ Covers the saved tapes of FR-05 (Phase 4). Tapes live in the browser's IndexedDB
 | `id` | string | UUID from `crypto.randomUUID()`. |
 | `format` | `"C-60"` or `"C-90"` | |
 | `side_a` | `{track_id}[]` | At most 100 entries. |
-| `side_b` | `{track_id, explainability_note, origin}[]` | At most 100 entries. An empty list means no Side B. `origin` is `catalog` or `discovery`. |
+| `side_b` | `{track_id, explainability_note, origin}[]` | At most 100 entries. An empty list means no Side B. `origin` is `live` or `catalog`. |
 | `design` | `TapeDesign` | See "Tape Design Model". |
 | `created_at`, `updated_at` | ISO 8601 strings | `created_at` stays the same on later saves of the same tape. |
 
@@ -330,7 +410,7 @@ The database is `mixtape-resurrection`, version 1, opened through `idb`. A later
 
 - It returns `null` for a value that is not an object, a `schema_version` other than 1, an `id` that is not a UUID, a `format` outside the list, a date that does not parse, a side that is not an array or has more than 100 entries, an entry that is not an object or has an invalid `track_id` (the regex `^(sc|sp|dz|it|jm|au|ds)_[A-Za-z0-9]{1,64}$`), a Side B entry whose note is not a string, and a `design` that fails `parseTapeDesign`.
 - A missing `side_b` means no Side B.
-- A Side B entry with a missing or unknown `origin` reads as `catalog`, so tapes saved before `origin` existed still load. Because of that, `schema_version` and the IndexedDB version stay at 1 and no migration is needed. The share payload carries `track_id` values only, so `origin` is not shared: a shared tape opens with every Side B entry as `catalog`.
+- A Side B entry's `origin` is read by `parseOrigin`: `live` is kept, the legacy `discovery` (a tape saved before live-first Side B, when `origin` was `catalog` or `discovery`) becomes `live`, and a missing, unknown or malformed value reads as `catalog`, so tapes saved before `origin` existed still load. Because of that, `schema_version` and the IndexedDB version stay at 1 and no migration is needed. The share payload carries `track_id` values only, so `origin` is not shared: a shared tape opens with every Side B entry as `catalog`.
 - A `track_id` repeated inside one side keeps its first occurrence.
 - Notes are sanitized and capped at 500 code points.
 - Only the known keys are copied, so a `playback` key in a stored record is dropped.
@@ -373,7 +453,7 @@ Covers FR-05 (Phase 4). The frontend owns the player and the share payload. The 
   - There is no backend audio proxy.
 - **Preview tracks.** Tracks whose playable length is a short preview (for example 30s from Deezer or iTunes) are labelled "30s preview". Reels and counters use the playable length.
 - **URL freshness.**
-  - Run one batch resolve on tape load. Each resolved track's `playback` carries `resolvedAt`, a timestamp kept in memory only and never persisted or shared. Every per-track resolve sets it too.
+  - Run one batch resolve on tape load. Each resolved track's `playback` carries `resolvedAt`, a timestamp kept in memory only and never persisted or shared. Every per-track resolve sets it too, and so does every Side B response (see "Side B row playback").
   - On Play, when the track's URL was resolved less than 10 minutes ago (`PLAYBACK_URL_MAX_AGE_MS`), call `audio.play()` immediately, inside the click. Otherwise resolve first, then play. Auto-advance follows the same rule.
   - Reason: Safari accepts `audio.play()` only inside the user gesture, so a request before it can make the browser refuse playback. Deezer's signed preview tokens last about 15 minutes, so a URL younger than 10 minutes is safe to use.
   - A playback or load error on a track always re-resolves it once and seeks back to the saved position. If it still fails, skip it with a notice.
@@ -388,6 +468,13 @@ Covers FR-05 (Phase 4). The frontend owns the player and the share payload. The 
   - Otherwise it pauses, switches side, and resumes the other side at its saved position.
   - Rewind and fast-forward are hold-to-scrub within a track.
   - Previous and next across tracks are allowed, since No Track Skipping is post-MVP.
+- **Side B row playback.** Each Side B row has its own "Play" button (replaced by "Pause" while that row plays), so a recommended track can be heard without flipping first.
+  - *Flip and jump.* `playAt("B", index)` plays that track from its start. When the tape is on Side A, it first flips: it saves the Side A place (track, time), stops, clicks the flip sound, and switches to Side B, so the next flip back resumes Side A where it was left. When Side B is already on the deck, a paused current track resumes where it stopped, a running one is left alone, and any other row starts from 0. A track that cannot play is ignored.
+  - *Synchronous play.* `playAt` follows the "URL freshness" rule: it is called from the click handler, creates or resumes the `AudioContext` there, and the audio element starts inside that call when the row's URL was resolved less than 10 minutes ago. Otherwise the URL is resolved first, then played. Auto-advance continues down the Side B queue.
+  - *`resolvedAt` on Side B responses.* The client stamps `playback.resolvedAt` with the time a `POST /recommend-side-b` or `/recommend-side-b/replace` response arrives, for every entry, so a row can start inside the click with no request first. This is safe because the backend resolved those links for this very request, or took them from its live cache, which keeps a lookup at most 300 s by default (600 s at most) against Deezer's roughly 900 s previews (see "Side B Engine > Live-first sourcing > Cache"). A stale link fails to load, and the player then re-resolves it once and seeks back before it skips the track. That re-resolve is the safety net.
+  - *Indicators.* The playing row shows "Playing" and `aria-current`. A row shows "Unavailable" when its track is not playable or the player skipped it for failing to load or play (`unavailableIds`, kept in memory only, and cleared when the track loads later). The Play button of such a row, and of every row while the browser is offline, is `aria-disabled` with a screen-reader reason, and does nothing.
+  - *The main player follows Side B.* The app owns one player engine shared by the main player and the Side B list. When Side B changes, the engine follows the track on the deck by `track_id`. After a regenerate, the new Side B replaces the queue, and where Side B was left is forgotten (see "Side B Regeneration"). After a replace, the engine follows the track on the deck by `track_id` (a replace never touches the playing track), and the saved place of the side that is off the deck follows its track too, going back to the start when that track is the one replaced.
+  - *Replacing the playing track is blocked.* Its Replace button is disabled with a visible reason (see "Side B Regeneration").
 
 ### Sharing
 

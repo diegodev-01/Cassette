@@ -104,10 +104,11 @@ class SideBEntry {
 }
 
 note right of SideBEntry
-  origin es "catalog" o "discovery".
-  catalog: candidato del dataset.
-  discovery: pick fresco encontrado en un
-  catálogo externo (Deezer).
+  origin es "live" o "catalog".
+  live: pista encontrada en un catálogo externo
+  (Deezer, Audius, iTunes) para esta petición.
+  catalog: candidato del dataset resuelto a una
+  pista reproducible (fallback).
 end note
 
 enum ShellStyle {
