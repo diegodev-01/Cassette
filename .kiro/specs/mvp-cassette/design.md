@@ -85,12 +85,13 @@ Covers FR-04 (Phase 3). The frontend owns this model. Phase 3 adds no backend ch
 - `POST /tracks/resolve` re-fetches fresh `playback` URLs from the sources. Preview URLs from some sources (Deezer, for example) are signed and short-lived, so shared payloads must never rely on stored URLs. The client resolves fresh `playback` URLs when a tape loads while online, and again at Play when a URL is older than 10 minutes (see "Player and Sharing"). IndexedDB caches metadata only, and the MVP caches no audio (see "Player and Sharing").
 - `POST /recommend-side-b` generates Side B.
   - Request: `{side_a_tracks: Track[] (1–100), intent: "SAME_VIBE" | "DEEP_CUT_DISCOVERY" | "PLOT_TWIST", max_side_sec: int 60–2700}`. `max_side_sec` is the full Side B capacity.
-  - Response 200: `{side_b_tracks: [{track: Track, explainability_note: string}], reason: string | null, profile_match: {exact: int, estimated: int, ignored: int, estimated_by: {artist: int, genre: int, default: int}}}`.
+  - Response 200: `{side_b_tracks: [{track: Track, explainability_note: string, origin: "catalog" | "discovery"}], reason: string | null, profile_match: {exact: int, estimated: int, ignored: int, estimated_by: {artist: int, genre: int, default: int}}}`.
+  - `origin` is always present. `catalog` is a dataset candidate. `discovery` is a fresh pick found through an external catalog lookup (see "Side B Engine > Discovery picks"). The client reads a missing or unknown `origin` as `catalog`.
   - `reason` is set only when `side_b_tracks` is empty. Values:
     - `insufficient_audio_features`: no Side A track can be used at all, so no profile can be built. Side B works for any usable Side A, with estimated features when a track is not in the dataset (see "Side B Engine"), so this is rare: it needs a Side A that is empty or made only of tracks with no artist, no title, no tags and no features. The value stays in the enum for compatibility.
     - `dataset_unavailable`: there is no dataset index to search.
     - `no_candidates`: the engine returned no dataset candidates for this intent (for example, Plot Twist when no row meets the 0.3 valence contrast). No source is queried.
-    - `no_playable_matches`: candidates existed, but none resolved to a playable track that fits the side.
+    - `no_playable_matches`: candidates existed, but none resolved to a playable track that fits the side, and no discovery pick fit either.
   - `profile_match` is always present, for every `reason` and for a non-empty result. It says where the Side A mood profile came from:
     - `exact`: tracks whose features came from the request (`audio_features`) or from the dataset lookup by normalized (artist, title).
     - `estimated`: tracks whose features were estimated. `estimated_by` splits them by the tier that supplied the features: `artist` (mean of the dataset rows by that artist), `genre` (built from the track's genre and mood tags), `default` (the dataset centroid).
@@ -218,12 +219,80 @@ In `same`, the genre is the heaviest one the candidate shares with Side A. In `r
 - Reorder the final selection with BPM smoothing, starting from Side A's last tempo.
 - Rebuild every `explainability_note` on the final order, so the transition suffix always refers to the previous track on the tape.
 
+### Discovery picks
+
+**Purpose.** The dataset is a closed list, so the same Side A always gets the same candidates. Discovery asks an external catalog for fresh tracks around the Side A and blends a few random ones into Side B. Repeated generations then vary, and some picks come from outside the dataset. The dataset stays the main candidate source. The engine itself is unchanged and still calls no external source: discovery lives in the assembly step (`app/recommender/discovery.py`, `discovery_pool.py`, `resolve.py`).
+
+**Provider.** `DiscoveryProvider` is the seam, and `DeezerDiscovery` is its only implementation. It uses Deezer's public API with no credentials, through the shared HTTP client and the per-source timeout (1.5–2s): artist search (`find_artist` accepts only an artist whose normalized name equals the requested one), related artists (10), an artist's top tracks (10) and a genre chart (50, by Deezer genre id). Tracks are normalized with the Deezer adapter's parser, so they are ordinary `Track` objects (`dz_` IDs, `via Deezer`), and only playable ones are kept. Deezer's popularity `rank` (higher is more popular) is not part of `Track` and travels next to it. Any error, timeout, error payload or malformed answer gives an empty result, and nothing is raised.
+
+**Pool per intent.** The Side A artists are the distinct first credited artists. Up to `SIDE_B_DISCOVERY_ARTIST_SAMPLE` of them are sampled at random. For each sampled artist that Deezer finds, 1 or 2 related artists are picked at random.
+
+- *Same Vibe:* the top tracks of each found Side A artist, plus the top tracks of its picked related artists.
+- *Deep Cut Discovery:* only the top tracks of the picked related artists. Side A artists are excluded, both as related artists and as the artist of a track (normalized artist key, for the full credit and for its first artist).
+- *Plot Twist:* the chart of one contrasting genre (see below). A chart track is kept only when its estimated valence passes the same 0.3 contrast filter as dataset candidates.
+
+Tracks that duplicate Side A (by `track_id` or `dedup_key`) are dropped from every pool.
+
+**Contrasting genre (Plot Twist).** A genre is eligible when it has a Deezer chart, and both its prior valence (`GENRE_PRIORS`) and the valence the cascade would estimate for it are at least 0.3 from the profile valence. The second test keeps the choice from a genre whose estimate is squeezed toward the middle and would be filtered out entirely. The winner has the largest prior distance. Genres within 0.05 of it tie, and the RNG picks among them (sorted by name). With no eligible genre the pool is empty.
+
+**Randomness.** Every random choice goes through the `random.Random` that `build_side_b` passes down: artist sampling, related-artist sampling, the contrasting-genre tie, `D`, and the draw of the picks. The global `random` module is never used, and a test patches it to prove it. Production creates a fresh `random.Random(secrets.randbits(64))` per request. Tests inject a seeded one.
+
+**How many picks (`D`).** Let `target` be the number of tracks the dataset candidates alone would put on the side (what the fitting step selects without discovery), and `max_share` the setting `SIDE_B_DISCOVERY_MAX_SHARE`. When the pool is empty or `max_share` is 0, `D = 0`. Otherwise `D` is a uniform random integer in `1..max(1, floor(target * max_share))`. So a non-empty pool always adds at least one pick, even for a small `target`, and with `max_share = 0.3` a `target` of 7 gives `1..2` and 10 gives `1..3`. The share is measured against the dataset-based count, not against the final side.
+
+**Drawing the picks.** Same Vibe and Plot Twist draw uniformly from the pool, without replacement. Deep Cut draws with a weight that favours low-`rank` tracks: `weight = 1 - 0.75 * percentile`, where `percentile` (0 to 1) is the track's position by `rank` among the known ranks of the pool, the lowest `rank` at 0, tied ranks sharing the mean position. The lowest `rank` weighs 1 and the highest 0.25, so every track keeps a chance and the scale of `rank` does not matter. A track with no `rank` counts as the middle (0.5), and a lone known `rank` as 0. A draw is skipped when it duplicates Side A or an earlier pick (by `track_id` or `dedup_key`), or when its artist already has the per-artist cap (2, or 1 for Deep Cut). The result can therefore be shorter than `D`.
+
+**Estimated features and genres.** A discovered track has no dataset row, so each pick gets a stand-in row built with the Side A cascade (`exact`, `artist`, `genre`, `default`). The tempo counts as estimated unless the tier is `exact`. The cascade needs genres, which a catalog track does not carry, so it inherits them from where it was found and receives them as its tags:
+
+- A pick from a Side A artist's own top tracks inherits that artist's genres. These are the union of the genres the Side A cascade gave to the artist's Side A tracks, else the artist's dataset genres.
+- A pick from a related artist inherits the related artist's own dataset genres when the dataset has that artist, else the genres of the Side A artist it came from.
+- A Plot Twist pick inherits the chart genre.
+
+Only the stand-in row carries these genres and features. The `Track` in the response is not changed: its `audio_features` still come from the dataset enrichment only, so the client's "Mood data" pill stays true to catalog data.
+
+**Blending and fitting order.**
+
+1. The dataset candidates are resolved as described above, while the pool is built at the same time.
+2. `target` is computed: the fitting step is run on the resolved candidates alone.
+3. `D` is drawn and the picks are selected from the pool.
+4. The side is fitted again with the discovery picks reserved first, in the order drawn. Then the dataset candidates go in their own order into the remaining time. The fitting rules are the same for both: no Side A track, no repeated track (`track_id` or `dedup_key`), a track that does not fit is skipped, an exact fit is allowed. A dataset candidate is also skipped when its artist already has a discovery pick and holds the per-artist cap, so a discovery pick never pushes an artist over the cap.
+5. The discovery tracks get the same dataset `audio_features` enrichment as the others. Then the BPM smoothing runs over all the picks together, and the notes are built on the final order.
+
+With discovery off, an empty pool, or `D = 0`, step 4 is skipped and the output is exactly what Side B returned before discovery, except for `origin: "catalog"` on each entry.
+
+**Latency, deadline and request cap.** Discovery runs next to candidate resolution and under the same overall deadline (`SIDE_B_RESOLVE_DEADLINE_SEC`, 8s by default). A pool that is late is cancelled and the response goes on without it, and a pool that fails is empty. Discovery never blocks or fails the response, and a failed lookup is skipped silently. Each lookup is bounded by the per-source timeout. At most 4 lookups run at once (`DISCOVERY_CONCURRENCY`, separate from the 5 of candidate resolution), and one Side B request makes at most 12 catalog requests (`MAX_DISCOVERY_REQUESTS`). The pool plans the requests and the provider enforces the cap, and a failed request counts. A sampled artist costs 3 requests in Same Vibe (find, related, top tracks) and 2 in Deep Cut (find, related), so the number of sampled artists is `min(sample, Side A artists, 12 // cost)`. The requests left go to the top tracks of the related artists, one per artist before any gets a second. With the default sample of 3, Same Vibe has 3 requests left for related artists, and with a sample of 4 or 5 it has none, so Same Vibe then offers only the Side A artists' own tracks. Plot Twist costs 1 request. Measured live (Same Vibe, one Side A track, 4 runs each): 2.68–2.79s with discovery and 2.60–2.76s without, because the lookups overlap the candidate resolution. Discovery and resolution share the Deezer host, so a burst of requests can hit Deezer's quota. Those answers are skipped like any other failure.
+
+**Settings** (`app/config.py`, `backend/.env.example`):
+
+| Variable | Default | Bounds | Meaning |
+| --- | --- | --- | --- |
+| `SIDE_B_DISCOVERY_ENABLED` | `true` | `true` or `false` | Turns discovery on. When off, no lookup is made. |
+| `SIDE_B_DISCOVERY_MAX_SHARE` | `0.3` | 0 to 0.5 | Largest share of the dataset-based count that discovery may add. At 0 no pick is added, though the lookups still run. |
+| `SIDE_B_DISCOVERY_ARTIST_SAMPLE` | `3` | 1 to 5 | How many Side A artists are sampled for lookups. |
+
+`SIDE_B_RESOLVE_DEADLINE_SEC` (2–15s, default 8) and `SOURCE_TIMEOUT_SEC` (1.5–2s, default 1.75) also bound discovery.
+
+**Log fields.** The Side B INFO line (see "Logging") ends with `discovery=<enabled|disabled> pool=<n> picked=<D> fitted_discovery=<n> discovery_timed_out=<true|false>`. `pool` is the size of the filtered pool, `picked` is how many picks were drawn, and `fitted_discovery` is how many made it onto the side. `fitted` counts every track on the side, discovery included, while `same`, `related`, `other` and `quota` still count the dataset tracks only. Lookups that fail log one INFO line with the error class only (`discovery: lookup skipped (<ErrorClass>)`). Only counts are logged: no URLs, queries, titles, artists or credentials.
+
+**Notes.** A discovery note always starts with `Fresh pick: `, and names no source and no URL. The artist it names is the Side A artist the pick comes from, never the pick's own artist. `{genre}` is the main genre of the inferred genres, and the parenthesized part is left out when there is none. The transition suffix works as in the other notes, and ends with ` (estimated)` when either tempo is an estimate.
+
+| Intent | Case | Template |
+| --- | --- | --- |
+| Same Vibe | the Side A artist's own track | `Fresh pick: more from Slipknot, found outside our mood catalog.` |
+| Same Vibe | a related artist | `Fresh pick: from an artist related to Slipknot (metal), found outside our mood catalog.` |
+| Deep Cut | `rank` below the median of the pool | `Fresh pick: a lesser-heard track from an artist related to Slipknot, found outside our mood catalog.` |
+| Deep Cut | any other | `Fresh pick: a track from an artist related to Slipknot, found outside our mood catalog.` |
+| Plot Twist | tier `exact` | `Fresh pick: a latin chart track to flip the mood, found outside our mood catalog.` |
+| Plot Twist | tier `genre` | `Fresh pick: a latin chart track to flip the mood (mood estimated from genre), found outside our mood catalog.` |
+| Plot Twist | tier `artist` or `default` | `Fresh pick: a latin chart track to flip the mood (mood estimated), found outside our mood catalog.` |
+
+**Client.** An entry with `origin: "discovery"` shows a small "Fresh pick" pill next to its source badge (visible text "Fresh pick", accessible text "Fresh pick, found outside the mood catalog", a dashed border so it does not rely on colour). It is independent of the "Mood data" pill, which still depends on `audio_features` alone.
+
 ## Logging
 
 - `app/logging_config.py` has `configure_logging(level)`. It attaches one stream handler to the `app` logger, with the format `%(asctime)s %(levelname)s %(name)s: %(message)s`, and sets `propagate=False`. It is idempotent: calling it again, or reloading the module, does not add a second handler.
 - uvicorn configures only its own loggers, so before this the INFO lines of the dataset, the vector index and Side B were not printed. The app calls it first in `lifespan`.
 - `LOG_LEVEL` (`CRITICAL`, `ERROR`, `WARNING`, `INFO` or `DEBUG`, any case, default `INFO`) sets the level. Any other value fails settings validation at startup.
-- Each `POST /recommend-side-b` logs one INFO line with counts only: `side b: intent=<INTENT> side_a=<n> exact=<e> estimated=<s> (artist=<a> genre=<g> default=<d>) ignored=<k> reason=<reason|none> fitted=<f> genres=<g> same=<s> related=<r> other=<o> quota=<q>`. `genres` is the top 3 Side A genres with their weights rounded to 2 decimals (`metal:0.67,rock:0.33`), or `none`. `same`, `related` and `other` count the fitted tracks by bucket, and stay 0 for Plot Twist or when Side A has no genres. `quota` is the fitted `same` picks per assigned Side A genre, most picks first, ties by name (`quota=metal:4,pop:4`), or `none`. When candidates were resolved, the existing line `side b: candidates=<c> resolved=<r> fitted=<f> timed_out=<t>` comes first. Genre names are logged. Titles, artists, URLs and credentials are never logged.
+- Each `POST /recommend-side-b` logs one INFO line with counts only: `side b: intent=<INTENT> side_a=<n> exact=<e> estimated=<s> (artist=<a> genre=<g> default=<d>) ignored=<k> reason=<reason|none> fitted=<f> genres=<g> same=<s> related=<r> other=<o> quota=<q> discovery=<enabled|disabled> pool=<n> picked=<d> fitted_discovery=<n> discovery_timed_out=<t>`. `genres` is the top 3 Side A genres with their weights rounded to 2 decimals (`metal:0.67,rock:0.33`), or `none`. `same`, `related` and `other` count the fitted tracks by bucket, and stay 0 for Plot Twist or when Side A has no genres. `quota` is the fitted `same` picks per assigned Side A genre, most picks first, ties by name (`quota=metal:4,pop:4`), or `none`. When candidates were resolved, the existing line `side b: candidates=<c> resolved=<r> fitted=<f> timed_out=<t>` comes first. Genre names are logged. Titles, artists, URLs and credentials are never logged.
 
 ## Local Storage
 
@@ -237,7 +306,7 @@ Covers the saved tapes of FR-05 (Phase 4). Tapes live in the browser's IndexedDB
 | `id` | string | UUID from `crypto.randomUUID()`. |
 | `format` | `"C-60"` or `"C-90"` | |
 | `side_a` | `{track_id}[]` | At most 100 entries. |
-| `side_b` | `{track_id, explainability_note}[]` | At most 100 entries. An empty list means no Side B. |
+| `side_b` | `{track_id, explainability_note, origin}[]` | At most 100 entries. An empty list means no Side B. `origin` is `catalog` or `discovery`. |
 | `design` | `TapeDesign` | See "Tape Design Model". |
 | `created_at`, `updated_at` | ISO 8601 strings | `created_at` stays the same on later saves of the same tape. |
 
@@ -259,6 +328,7 @@ The database is `mixtape-resurrection`, version 1, opened through `idb`. A later
 
 - It returns `null` for a value that is not an object, a `schema_version` other than 1, an `id` that is not a UUID, a `format` outside the list, a date that does not parse, a side that is not an array or has more than 100 entries, an entry that is not an object or has an invalid `track_id` (the regex `^(sc|sp|dz|it|jm|au|ds)_[A-Za-z0-9]{1,64}$`), a Side B entry whose note is not a string, and a `design` that fails `parseTapeDesign`.
 - A missing `side_b` means no Side B.
+- A Side B entry with a missing or unknown `origin` reads as `catalog`, so tapes saved before `origin` existed still load. Because of that, `schema_version` and the IndexedDB version stay at 1 and no migration is needed. The share payload carries `track_id` values only, so `origin` is not shared: a shared tape opens with every Side B entry as `catalog`.
 - A `track_id` repeated inside one side keeps its first occurrence.
 - Notes are sanitized and capped at 500 code points.
 - Only the known keys are copied, so a `playback` key in a stored record is dropped.

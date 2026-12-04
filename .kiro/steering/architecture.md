@@ -14,6 +14,7 @@ inclusion: always
 - Run queries in parallel with a short *timeout* of **1.5s to 2s** per source.
 - Search source priority: SoundCloud (primary), Deezer and iTunes Search API, Jamendo and Audius. Spotify is post-MVP (optional/quota; API restrictions for new apps and developer-terms limits on ML use). The MVP dataset does not use Spotify-derived data for training. The `Source` enum and `SOURCE_PRIORITY` in code keep `Spotify` and `Dataset`.
 - The local dataset (CSV/JSON; S3/Parquet optional) is not a search source, because its rows have no playable URL. It has two roles: enriching `audio_features` on search results, and discovering Side B candidates. Each Side B candidate must then be resolved to a playable track through the external sources.
+- Side B may add a few discovery picks found through external catalog lookups (Deezer's public API), marked `origin: "discovery"` on the Side B entry. They follow the same per-source timeout and silent-skip rules and are playable tracks with a `source_badge`. The dataset remains the main candidate source.
 - On errors (`401`, `403`, `429`) or *timeouts*, skip the source silently without showing errors to the user or blocking the flow.
 - Keep only playable tracks: the aggregator discards tracks whose `playback.type` is `external_only` and tracks without a valid stream/preview URL.
 - Always include `source_badge` (e.g., `via SoundCloud`, `via Deezer`, `via iTunes`) on every normalized track.
