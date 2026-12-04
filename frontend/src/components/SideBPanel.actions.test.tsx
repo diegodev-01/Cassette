@@ -1,9 +1,10 @@
-import { act, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useMemo, useReducer } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import * as sideBApi from "../api/sideB";
 import { DEFAULT_TAPE_DESIGN } from "../domain/design";
+import { UNAVAILABLE_PLAYBACK } from "../domain/trackMeta";
 import {
   SIDE_B_NO_REPLACEMENT_MESSAGE,
   SIDE_B_REASON_MESSAGES,
@@ -12,7 +13,7 @@ import {
 } from "../lib/sideBMessages";
 import { usePlayer } from "../player/usePlayer";
 import { initialTapeState, tapeReducer, type TapeState } from "../state/tapeReducer";
-import { flush, makeHarness, type PlayerHarness } from "../test/fakeAudio";
+import { HARNESS_START_TIME, flush, makeHarness, type PlayerHarness } from "../test/fakeAudio";
 import { makeProfileMatch, makeSideBResponse, makeTrack } from "../test/fixtures";
 import type { ReplaceSideBResponse, SideBEntry } from "../types/sideB";
 import type { Track } from "../types/track";
@@ -579,5 +580,256 @@ describe("SideBPanel: replace one track", () => {
     expect(
       screen.getByText("Live search was slow or busy, so these come from our mood catalog."),
     ).toBeInTheDocument();
+  });
+});
+
+/** An entry whose URL was stamped as resolved just now, as the API does. */
+const freshEntry = (id: string, note = `Because of ${id}.`): SideBEntry => ({
+  track: track(id, {
+    playback: {
+      type: "stream",
+      url: `https://cdn.test/${id}.mp3`,
+      resolvedAt: HARNESS_START_TIME,
+    },
+  }),
+  explainability_note: note,
+  origin: "live",
+});
+
+const playButton = (title: string) => button(`Play ${title}`);
+const row = (title: string) => rows().find((r) => within(r).queryByText(title) !== null) as HTMLElement;
+const playerStatus = () => screen.getByText(/^Track \d+ of \d+$/).textContent;
+
+describe("SideBPanel: play from the list", () => {
+  it("gives every row a button named Play <title>", () => {
+    render(<Harness initial={withSides(["1"], [entry("3"), entry("6")])} />);
+    expect(playButton("Song 3")).toHaveAttribute("aria-disabled", "false");
+    expect(playButton("Song 6")).toHaveAttribute("aria-disabled", "false");
+  });
+
+  it("flips from Side A to Side B and starts at the row's index", async () => {
+    render(<Harness initial={withSides(["1", "2"], [freshEntry("3"), freshEntry("6"), freshEntry("7")])} />);
+    expect(button("Flip to Side B")).toBeInTheDocument();
+
+    fireEvent.click(playButton("Song 6"));
+
+    expect(button("Flip to Side A")).toBeInTheDocument();
+    expect(playerStatus()).toBe("Track 2 of 3");
+    expect(h.cors.src).toBe("https://cdn.test/6.mp3");
+  });
+
+  it("calls audio.play() inside the click when the URL is fresh, with no request first", () => {
+    render(<Harness initial={withSides(["1"], [freshEntry("3"), freshEntry("6")])} />);
+
+    fireEvent.click(playButton("Song 6"));
+
+    expect(h.cors.playCalls).toBe(1);
+    expect(h.resolve).not.toHaveBeenCalled();
+  });
+
+  it("resolves the URL first when it was not resolved recently", async () => {
+    render(<Harness initial={withSides(["1"], [entry("3"), entry("6")])} />);
+
+    fireEvent.click(playButton("Song 6"));
+
+    expect(h.audios).toHaveLength(0);
+    expect(h.resolve).toHaveBeenCalledWith(["dz_6"]);
+    await act(flush);
+    expect(h.cors.playCalls).toBe(1);
+    expect(h.cors.src).toContain("dz_6/fresh.mp3");
+  });
+
+  it("marks the playing row with visible text and aria-current, and turns its button into a pause", async () => {
+    render(<Harness initial={withSides(["1"], [freshEntry("3"), freshEntry("6")])} />);
+    const user = userEvent.setup();
+    await user.click(playButton("Song 6"));
+    act(() => h.cors.canPlay());
+
+    const playing = row("Song 6");
+    expect(within(playing).getByText("Playing")).toBeVisible();
+    expect(playing).toHaveAttribute("aria-current", "true");
+    expect(within(playing).getByRole("button", { name: "Pause Song 6" })).toBeInTheDocument();
+    expect(within(playing).queryByRole("button", { name: "Play Song 6" })).not.toBeInTheDocument();
+    const other = row("Song 3");
+    expect(other).not.toHaveAttribute("aria-current");
+    expect(within(other).queryByText("Playing")).not.toBeInTheDocument();
+    expect(within(other).getByRole("button", { name: "Play Song 3" })).toBeInTheDocument();
+
+    await user.click(button("Pause Song 6"));
+    expect(h.cors.paused).toBe(true);
+    expect(within(row("Song 6")).queryByText("Playing")).not.toBeInTheDocument();
+    expect(row("Song 6")).not.toHaveAttribute("aria-current");
+    expect(playButton("Song 6")).toBeInTheDocument();
+
+    // Play resumes the same track from where it stopped.
+    await user.click(playButton("Song 6"));
+    expect(h.cors.paused).toBe(false);
+    expect(within(row("Song 6")).getByText("Playing")).toBeInTheDocument();
+  });
+
+  it("moves the indicator when another row is played", async () => {
+    render(<Harness initial={withSides(["1"], [freshEntry("3"), freshEntry("6")])} />);
+    const user = userEvent.setup();
+    await user.click(playButton("Song 3"));
+    act(() => h.cors.canPlay());
+    expect(row("Song 3")).toHaveAttribute("aria-current", "true");
+
+    await user.click(playButton("Song 6"));
+
+    expect(row("Song 3")).not.toHaveAttribute("aria-current");
+    expect(row("Song 6")).toHaveAttribute("aria-current", "true");
+    expect(playerStatus()).toBe("Track 2 of 2");
+  });
+
+  it("does not mark any row as playing while Side A plays", async () => {
+    render(<Harness initial={withSides(["1"], [freshEntry("3"), freshEntry("6")])} />);
+    const user = userEvent.setup();
+    await user.click(button("Play"));
+    await act(flush);
+    act(() => h.cors.canPlay());
+
+    expect(screen.queryByText("Playing")).not.toBeInTheDocument();
+    expect(rows().some((r) => r.hasAttribute("aria-current"))).toBe(false);
+  });
+
+  it("shows Unavailable and disables the play button for a track with no playable URL", async () => {
+    render(
+      <Harness
+        initial={withSides(["1"], [entry("3", "n", "catalog", { playback: UNAVAILABLE_PLAYBACK }), freshEntry("6")])}
+      />,
+    );
+    const user = userEvent.setup();
+
+    const unavailable = row("Song 3");
+    expect(within(unavailable).getByText("Unavailable")).toBeVisible();
+    const disabled = playButton("Song 3");
+    expect(disabled).toHaveAttribute("aria-disabled", "true");
+    expect(disabled).not.toBeDisabled();
+    expect(disabled).toHaveAccessibleDescription("Unavailable — this track can't be played right now");
+    await user.click(disabled);
+    expect(button("Flip to Side B")).toBeInTheDocument();
+    expect(h.audios).toHaveLength(0);
+    expect(within(row("Song 6")).queryByText("Unavailable")).not.toBeInTheDocument();
+  });
+
+  it("shows Unavailable for a track that was skipped because it failed to load", async () => {
+    render(<Harness initial={withSides(["1"], [entry("3"), entry("6")])} />);
+    const user = userEvent.setup();
+    await user.click(playButton("Song 3"));
+    await act(flush);
+    act(() => {
+      h.cors.fail();
+      h.plain.fail();
+    });
+    await act(flush);
+
+    expect(within(row("Song 3")).getByText("Unavailable")).toBeVisible();
+    expect(playButton("Song 3")).toHaveAttribute("aria-disabled", "true");
+    expect(notices()).toHaveTextContent("Skipped “Song 3”: it couldn't be loaded.");
+    expect(within(row("Song 6")).queryByText("Unavailable")).not.toBeInTheDocument();
+  });
+
+  it("disables every play button while offline, with the reason", () => {
+    vi.spyOn(window.navigator, "onLine", "get").mockReturnValue(false);
+    render(<Harness initial={withSides(["1"], [freshEntry("3")])} />);
+    const offline = playButton("Song 3");
+    expect(offline).toHaveAttribute("aria-disabled", "true");
+    expect(offline).toHaveAccessibleDescription("Offline — playback needs a connection");
+    fireEvent.click(offline);
+    expect(h.audios).toHaveLength(0);
+  });
+
+  it("keeps Side A's place through flip-and-play, and flipping back returns to it", async () => {
+    render(<Harness initial={withSides(["1", "2"], [freshEntry("3"), freshEntry("6")])} />);
+    const user = userEvent.setup();
+    await user.click(button("Play"));
+    await act(flush);
+    act(() => h.cors.canPlay());
+    await user.click(button("Next track"));
+    await act(flush);
+    act(() => h.cors.canPlay());
+    act(() => h.cors.tick(30));
+    expect(playerStatus()).toBe("Track 2 of 2");
+
+    await user.click(playButton("Song 6"));
+    act(() => h.cors.canPlay());
+    expect(button("Flip to Side A")).toBeInTheDocument();
+    expect(playerStatus()).toBe("Track 2 of 2");
+    await user.click(button("Flip to Side A"));
+    await act(flush);
+
+    expect(screen.getByText("Side A", { selector: "p" })).toBeInTheDocument();
+    expect(playerStatus()).toBe("Track 2 of 2");
+    expect(screen.getByText("00:30 / 03:20")).toBeInTheDocument();
+  });
+});
+
+describe("SideBPanel: the main player follows Side B", () => {
+  const flipAndPlay = async (user: ReturnType<typeof userEvent.setup>) => {
+    await user.click(button("Flip to Side B"));
+    await user.click(button("Play"));
+  };
+
+  it("plays the Side B tracks in list order", async () => {
+    render(<Harness initial={withSides(["1"], [freshEntry("3"), freshEntry("6"), freshEntry("7")])} />);
+    const user = userEvent.setup();
+
+    await flipAndPlay(user);
+    expect(h.cors.src).toBe("https://cdn.test/3.mp3");
+    act(() => h.cors.canPlay());
+    await user.click(button("Next track"));
+    expect(h.cors.src).toBe("https://cdn.test/6.mp3");
+    act(() => h.cors.canPlay());
+    await user.click(button("Next track"));
+    expect(h.cors.src).toBe("https://cdn.test/7.mp3");
+  });
+
+  it("plays the new Side B after a regenerate", async () => {
+    recommendMock.mockResolvedValueOnce(
+      makeSideBResponse({ side_b_tracks: [freshEntry("20"), freshEntry("21")] }),
+    );
+    render(<Harness initial={withSides(["1"], [freshEntry("3"), freshEntry("6")])} />);
+    const user = userEvent.setup();
+
+    await user.click(regenerate());
+    await waitFor(() => expect(titles()).toEqual(["Song 20", "Song 21"]));
+    await flipAndPlay(user);
+
+    expect(h.cors.src).toBe("https://cdn.test/20.mp3");
+    act(() => h.cors.canPlay());
+    await user.click(button("Next track"));
+    expect(h.cors.src).toBe("https://cdn.test/21.mp3");
+    expect(screen.getByText("Track 2 of 2")).toBeInTheDocument();
+  });
+
+  it("plays the replacement in the replaced row's place", async () => {
+    replaceMock.mockResolvedValueOnce({
+      ...replacement("20"),
+      entry: freshEntry("20", "Swapped in."),
+    });
+    render(<Harness initial={withSides(["1"], [freshEntry("3"), freshEntry("6"), freshEntry("7")])} />);
+    const user = userEvent.setup();
+
+    await user.click(replaceButton("Song 6"));
+    await waitFor(() => expect(titles()).toEqual(["Song 3", "Song 20", "Song 7"]));
+    await flipAndPlay(user);
+    act(() => h.cors.canPlay());
+    await user.click(button("Next track"));
+
+    expect(h.cors.src).toBe("https://cdn.test/20.mp3");
+    act(() => h.cors.canPlay());
+    await user.click(button("Next track"));
+    expect(h.cors.src).toBe("https://cdn.test/7.mp3");
+  });
+
+  it("plays a row of the list and the player shows the same track", async () => {
+    render(<Harness initial={withSides(["1"], [freshEntry("3"), freshEntry("6")])} />);
+    const user = userEvent.setup();
+
+    await user.click(playButton("Song 6"));
+
+    const player = screen.getByRole("region", { name: "Player" });
+    expect(within(player).getByText("Song 6")).toBeInTheDocument();
+    expect(within(player).getByText("Track 2 of 2")).toBeInTheDocument();
   });
 });

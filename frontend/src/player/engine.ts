@@ -107,6 +107,8 @@ export class PlayerEngine {
   private scrubId = 0;
   private notices: PlayerNotice[] = [];
   private noticeSeq = 0;
+  /** Tracks skipped for failing to load or play. See `PlayerState.unavailableIds`. */
+  private unavailable: readonly string[] = [];
 
   /** Measured `audio.duration` by `track_id`, once known. */
   private readonly lengths = new Map<string, number>();
@@ -264,6 +266,42 @@ export class PlayerEngine {
     this.cursorTime = 0;
     this.pushNotice("Side B was regenerated.");
     this.publish();
+  }
+
+  /**
+   * Plays the track at `index` of `side` from its start. Call it from the click handler, like
+   * `play()`: when that track's URL was resolved less than `PLAYBACK_URL_MAX_AGE_MS` ago the
+   * element starts inside this call. If the other side is on the deck, the tape is flipped first,
+   * and the side that was left keeps its place for the next flip. The current track of the deck,
+   * if paused, resumes where it stopped, and if already running, nothing happens. A track that
+   * cannot play is ignored.
+   */
+  playAt(side: SideId, index: number): void {
+    const target = this.sides[side][index];
+    if (!target || !isPlayable(target)) return;
+    this.ensureContext();
+
+    const running = this.status === "playing" || this.status === "loading";
+    if (side === this.side) {
+      if (index === this.trackIndex && running) return;
+      if (index === this.trackIndex && this.status === "paused") {
+        this.play();
+        return;
+      }
+      if (!running) this.fx?.click("play");
+    } else {
+      this.positions[this.side] = {
+        trackIndex: this.trackIndex,
+        time: this.getCurrentTime(),
+        trackId: this.queue[this.trackIndex]?.track_id ?? null,
+      };
+      this.stopPlayback();
+      this.fx?.click("flip");
+      this.side = side;
+    }
+
+    this.notices = [];
+    this.startTrack(index, 0);
   }
 
   // ---- transport ----
@@ -637,6 +675,10 @@ export class PlayerEngine {
       this.effectsMode = "synthetic";
     }
     this.stage = "ready";
+    if (this.current && this.unavailable.includes(this.current.track_id)) {
+      const id = this.current.track_id;
+      this.unavailable = this.unavailable.filter((other) => other !== id);
+    }
     this.rememberLength(element);
     if (this.pendingStart > 0) {
       element.currentTime = this.pendingStart;
@@ -762,6 +804,10 @@ export class PlayerEngine {
   }
 
   private skip(index: number, reason: string): void {
+    const skipped = this.queue[index];
+    if (skipped && !this.unavailable.includes(skipped.track_id)) {
+      this.unavailable = [...this.unavailable, skipped.track_id];
+    }
     this.pushNotice(reason);
     this.advanceFrom(index + 1);
   }
@@ -862,6 +908,7 @@ export class PlayerEngine {
       scrubbing: this.scrubbing,
       hiss: this.hissPref,
       notices: this.notices,
+      unavailableIds: this.unavailable,
       canPrevious: this.findPlayable(this.trackIndex - 1, -1) !== null,
       canNext: this.findPlayable(this.trackIndex + 1, 1) !== null,
     };

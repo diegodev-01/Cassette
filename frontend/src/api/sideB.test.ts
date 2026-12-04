@@ -427,3 +427,63 @@ describe("replaceSideBTrack", () => {
     });
   });
 });
+
+describe("playback freshness stamp", () => {
+  const NOW = 1_800_000_000_000;
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  const stampAt = (time: number) => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(time);
+  };
+
+  it("stamps every Side B track with the time the response arrived, keeping its URL", async () => {
+    stampAt(NOW);
+    mockFetch(async () => jsonResponse({ side_b_tracks: [entry("dz_1"), entry("dz_2")], reason: null }));
+
+    const result = await recommendSideB(request);
+
+    for (const { track } of result.side_b_tracks) {
+      expect(track.playback).toEqual({ type: "preview", url: "https://cdnt-preview.dzcdn.net/p.mp3", resolvedAt: NOW });
+    }
+  });
+
+  it("uses the time of the response, not of the request", async () => {
+    stampAt(NOW);
+    mockFetch(async () => {
+      vi.setSystemTime(NOW + 4_000);
+      return jsonResponse({ side_b_tracks: [entry("dz_1")], reason: null });
+    });
+    expect((await recommendSideB(request)).side_b_tracks[0].track.playback.resolvedAt).toBe(NOW + 4_000);
+  });
+
+  it("stamps the replacement entry and nothing when there is none", async () => {
+    stampAt(NOW);
+    mockFetch(async () => jsonResponse({ entry: entry("dz_5") }));
+    const replace: ReplaceSideBRequest = {
+      side_a_tracks: [makeTrack({ track_id: "dz_1" })],
+      intent: "SAME_VIBE",
+      max_side_sec: 1800,
+      side_b_tracks: [makeTrack({ track_id: "dz_8" })],
+      replace_index: 0,
+    };
+    expect((await replaceSideBTrack(replace)).entry?.track.playback.resolvedAt).toBe(NOW);
+
+    mockFetch(async () => jsonResponse({ entry: null, reason: "no_replacement" }));
+    expect((await replaceSideBTrack(replace)).entry).toBeNull();
+  });
+
+  it("keeps a track with no URL unplayable", async () => {
+    stampAt(NOW);
+    const noUrl = {
+      ...entry("dz_1"),
+      track: makeTrack({ track_id: "dz_1", playback: { type: "external_only", url: null } }),
+    };
+    mockFetch(async () => jsonResponse({ side_b_tracks: [noUrl], reason: null }));
+    const [first] = (await recommendSideB(request)).side_b_tracks;
+    expect(first.track.playback).toMatchObject({ type: "external_only", url: null });
+  });
+});

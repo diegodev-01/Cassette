@@ -132,10 +132,22 @@ function isEntry(value: unknown): boolean {
 /**
  * An entry as the backend sent it, with a clean `origin`: `live` (or the legacy `discovery`) is
  * `live`, and a missing or unknown value (an older backend) is `catalog`.
+ *
+ * Its track's `playback.resolvedAt` is set to `resolvedAt`, the time the response arrived. Side B
+ * tracks are resolved by the backend for this very request (or taken from its live cache, which
+ * keeps them 5 minutes by default and 10 at most), so their `playback` URL is as fresh as a `POST
+ * /tracks/resolve` answer would be. This lets the player start a row inside the click, with no
+ * request first. It is safe because a URL that turns out to be stale (a Deezer preview link
+ * expires after about 15 minutes, and the cache's default age is 5) fails to load, and the player
+ * then re-resolves it once before skipping the track. That re-resolve is the safety net.
  */
-function readEntry(value: unknown): SideBEntry {
+function readEntry(value: unknown, resolvedAt: number): SideBEntry {
   const entry = value as SideBEntry;
-  return { ...entry, origin: parseOrigin((value as { origin?: unknown }).origin) };
+  return {
+    ...entry,
+    track: { ...entry.track, playback: { ...entry.track.playback, resolvedAt } },
+    origin: parseOrigin((value as { origin?: unknown }).origin),
+  };
 }
 
 /**
@@ -192,7 +204,8 @@ export async function recommendSideB(
     ignored: 0,
     estimated_by: { artist: 0, genre: 0, default: 0 },
   };
-  const side_b_tracks = body.side_b_tracks.map(readEntry);
+  const resolvedAt = Date.now();
+  const side_b_tracks = body.side_b_tracks.map((entry) => readEntry(entry, resolvedAt));
   return {
     side_b_tracks,
     reason,
@@ -248,7 +261,7 @@ export async function replaceSideBTrack(
   if (hasEntry && !isEntry(body.entry)) throw new SideBUnavailableError();
 
   return {
-    entry: hasEntry ? readEntry(body.entry) : null,
+    entry: hasEntry ? readEntry(body.entry, Date.now()) : null,
     reason: hasEntry ? null : "no_replacement",
     profile_match: parseProfileMatch(body.profile_match) ?? {
       exact: request.side_a_tracks.length,

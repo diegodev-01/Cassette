@@ -13,6 +13,7 @@ import {
   sideBReasonMessage,
 } from "../lib/sideBMessages";
 import { exclusionList, rememberIds } from "../lib/sideBHistory";
+import { useOnlineStatus } from "../player/useOnlineStatus";
 import type { UsePlayerResult } from "../player/usePlayer";
 import type { FallbackReason, Intent, ProfileMatch, SideBEntry } from "../types/sideB";
 import type { Track } from "../types/track";
@@ -118,6 +119,7 @@ export function SideBPanel({
     current !== null && sideB.some((entry) => entry.origin === "catalog")
       ? fallbackMessage(current.fallback)
       : null;
+  const online = useOnlineStatus();
   const playingId = playingSideBId(player);
   const playingIdRef = useRef(playingId);
   playingIdRef.current = playingId;
@@ -266,6 +268,16 @@ export function SideBPanel({
     onClear();
   };
 
+  const playControls = player
+    ? {
+        unavailableIds: player.state.unavailableIds,
+        offline: !online,
+        // Called from the click handler, so the player starts inside the user gesture.
+        onPlay: (index: number) => player.engine.playAt("B", index),
+        onPause: () => player.engine.pause(),
+      }
+    : undefined;
+
   const replaceControls = {
     pendingId: replacing?.trackId ?? null,
     blocked: loading,
@@ -355,6 +367,7 @@ export function SideBPanel({
           <SideBList
             entries={sideB}
             playingId={playingId}
+            play={playControls}
             replace={replaceControls}
             rowMessages={rowMessages}
           />

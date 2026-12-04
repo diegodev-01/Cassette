@@ -113,3 +113,9 @@ export const SIDE_B_REPLACE_BUSY_REASON = "Another track is being replaced";
 
 /** Shown (to screen readers) on a replace button while Side B is being generated. */
 export const SIDE_B_GENERATING_REASON = "Side B is being generated";
+
+/** Why the play button of a track that cannot play is disabled. */
+export const SIDE_B_PLAY_UNAVAILABLE_REASON = "Unavailable — this track can't be played right now";
+
+/** Why every play button is disabled while the browser is offline. */
+export const SIDE_B_PLAY_OFFLINE_REASON = "Offline — playback needs a connection";
