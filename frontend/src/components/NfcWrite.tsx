@@ -15,7 +15,7 @@ interface NfcWriteProps {
 type Outcome = { url: string; kind: "success" | "error"; message: string };
 
 const BUTTON =
-  "rounded border border-stone-600 px-3 py-1 font-mono text-sm text-stone-300 hover:border-amber-400 hover:text-amber-300 focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-200 disabled:cursor-not-allowed disabled:border-stone-700 disabled:text-stone-500";
+  "rounded border border-stone-600 px-3 py-1 font-mono text-sm text-stone-300 hover:border-amber-400 hover:text-amber-300 focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-200 disabled:cursor-not-allowed disabled:border-stone-700 disabled:text-stone-400";
 
 /**
  * "Write to NFC tag". Renders nothing where Web NFC is missing. The write starts inside the

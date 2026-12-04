@@ -21,7 +21,7 @@ interface SharePanelProps {
 }
 
 const BUTTON =
-  "rounded border border-stone-600 px-3 py-1 font-mono text-sm text-stone-300 hover:border-amber-400 hover:text-amber-300 focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-200 disabled:cursor-not-allowed disabled:border-stone-700 disabled:text-stone-600";
+  "rounded border border-stone-600 px-3 py-1 font-mono text-sm text-stone-300 hover:border-amber-400 hover:text-amber-300 focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-200 disabled:cursor-not-allowed disabled:border-stone-700 disabled:text-stone-500";
 
 const INPUT =
   "rounded border border-stone-600 bg-stone-900 px-2 py-1 font-mono text-sm text-stone-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-200 aria-[invalid=true]:border-red-400";
@@ -94,7 +94,7 @@ export function SharePanel({ tape, baseUrl }: SharePanelProps) {
 
   return (
     <section aria-labelledby="share-heading" className="flex flex-col gap-3">
-      <h2 id="share-heading" className="font-mono text-lg font-bold text-amber-400">
+      <h2 id="share-heading" className="font-display text-xl text-amber-400">
         Share
       </h2>
 
@@ -133,7 +133,7 @@ export function SharePanel({ tape, baseUrl }: SharePanelProps) {
       </fieldset>
 
       {!tape ? (
-        <p className="font-mono text-sm text-stone-500">Add a track to Side A to share the tape.</p>
+        <p className="font-mono text-sm text-stone-400">Add a track to Side A to share the tape.</p>
       ) : contactError ? (
         <p className="font-mono text-sm text-stone-400">Fix the contact info to get a link.</p>
       ) : share?.ok ? (

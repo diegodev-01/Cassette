@@ -1,1 +1,54 @@
 @import "tailwindcss";
+
+@theme {
+  /* Typewriter face for headings. Already self-hosted and precached by fonts.css. */
+  --font-display: "Special Elite", ui-monospace, "SFMono-Regular", Menlo, monospace;
+}
+
+:root {
+  color-scheme: dark;
+  /* Radios, checkboxes and range inputs take the amber of the palette instead of browser blue. */
+  accent-color: var(--color-amber-400);
+  scrollbar-color: var(--color-stone-600) var(--color-stone-950);
+}
+
+html {
+  background-color: var(--color-stone-950);
+}
+
+body {
+  min-height: 100vh;
+  color: var(--color-stone-100);
+  /* A warm lamp glow at the top of the desk, falling off to near-black. */
+  background:
+    radial-gradient(ellipse 80% 40% at 50% -5%, rgb(251 191 36 / 0.09), transparent 70%),
+    var(--color-stone-950);
+}
+
+::selection {
+  background-color: var(--color-amber-400);
+  color: var(--color-stone-950);
+}
+
+:focus-visible {
+  outline: 2px solid var(--color-amber-300);
+  outline-offset: 2px;
+}
+
+input,
+textarea {
+  caret-color: var(--color-amber-400);
+}
+
+::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+::-webkit-scrollbar-track {
+  background: var(--color-stone-950);
+}
+::-webkit-scrollbar-thumb {
+  background: var(--color-stone-700);
+  border-radius: 999px;
+  border: 2px solid var(--color-stone-950);
+}
