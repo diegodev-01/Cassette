@@ -410,7 +410,13 @@ textarea {
       0 24px 48px -12px rgb(0 0 0 / 0.8);
     opacity: 0;
   }
-  .ui-dialog-layer[data-state="open"] .ui-dialog-panel {
+  /*
+   * Open: the panel in place. The `[data-variant]` selector raises the specificity above the variant
+   * rules below (`modal`, `sheet`, `drawer`), which park the closed panel off-screen with a
+   * `transform`. They have the same specificity as a bare `[data-state="open"]` rule and come later,
+   * so without it they win and an open dialog stays invisible.
+   */
+  .ui-dialog-layer[data-state="open"][data-variant] .ui-dialog-panel {
     opacity: 1;
     transform: none;
   }
