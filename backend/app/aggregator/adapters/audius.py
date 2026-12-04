@@ -27,8 +27,18 @@ API_HOST = "https://api.audius.co"
 class AudiusAdapter:
     source: ClassVar[Source] = Source.AUDIUS
 
-    def __init__(self, settings: Settings) -> None:
-        self._app_name = settings.audius_app_name
+    def __init__(
+        self, settings: Settings | None = None, *, app_name: str | None = None
+    ) -> None:
+        # Either `settings` (the adapter list) or an explicit `app_name`
+        # (live discovery, which only needs `parse`).
+        self._app_name = app_name or (
+            settings.audius_app_name if settings is not None else "mixtape-resurrection"
+        )
+
+    @property
+    def app_name(self) -> str:
+        return self._app_name
 
     @classmethod
     def enabled(cls, settings: Settings) -> bool:

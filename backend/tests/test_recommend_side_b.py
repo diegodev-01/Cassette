@@ -303,13 +303,19 @@ def test_endpoint_happy_path_per_intent(
     response = client.post("/recommend-side-b", json=payload(sample_side_a, intent))
     assert response.status_code == 200
     body = response.json()
-    assert set(body) == {"side_b_tracks", "reason", "profile_match"}
+    assert set(body) == {
+        "side_b_tracks", "reason", "profile_match", "source_mix", "fallback_reason"
+    }
     assert body["profile_match"] == pm(exact=3)
     assert body["reason"] is None
     assert body["side_b_tracks"]
+    # No HTTP client in this fixture, so live discovery is off.
+    assert body["fallback_reason"] == "live_disabled"
+    assert body["source_mix"] == {"live": 0, "catalog": len(body["side_b_tracks"])}
     for entry in body["side_b_tracks"]:
         assert set(entry) == {"track", "explainability_note", "origin"}
         assert entry["origin"] == "catalog"
+        assert entry["explainability_note"].endswith("(from our mood catalog)")
         track_json = entry["track"]
         Track.model_validate(track_json)
         assert track_json["source_badge"] == "via Deezer"
@@ -721,6 +727,8 @@ def test_endpoint_returns_200_when_the_deadline_expires(
         "side_b_tracks": [],
         "reason": "no_playable_matches",
         "profile_match": pm(exact=1),
+        "source_mix": {"live": 0, "catalog": 0},
+        "fallback_reason": "live_disabled",
     }
 
 
@@ -728,7 +736,9 @@ def test_endpoint_returns_200_when_the_deadline_expires(
 
 
 def suffix(note: str) -> tuple[float, float] | None:
-    match = re.search(r"Smooth transition from (\d+) to (\d+) BPM\.$", note)
+    match = re.search(
+        r"Smooth transition from (\d+) to (\d+) BPM\.(?: \(from our mood catalog\))?$", note
+    )
     return (float(match.group(1)), float(match.group(2))) if match else None
 
 
@@ -866,6 +876,8 @@ def test_reason_insufficient_audio_features_only_for_unusable_tracks(
         "side_b_tracks": [],
         "reason": "insufficient_audio_features",
         "profile_match": pm(ignored=1),
+        "source_mix": {"live": 0, "catalog": 0},
+        "fallback_reason": "live_disabled",
     }
 
 
@@ -895,6 +907,8 @@ def test_reason_dataset_unavailable_when_there_is_no_vector_index(
         "side_b_tracks": [],
         "reason": "dataset_unavailable",
         "profile_match": pm(exact=1),
+        "source_mix": {"live": 0, "catalog": 0},
+        "fallback_reason": "live_disabled",
     }
     assert adapter.calls == 0
 
@@ -921,6 +935,8 @@ def test_reason_no_playable_matches_when_every_source_fails(
         "side_b_tracks": [],
         "reason": "no_playable_matches",
         "profile_match": pm(exact=1),
+        "source_mix": {"live": 0, "catalog": 0},
+        "fallback_reason": "live_error",
     }
 
 
@@ -939,6 +955,8 @@ def test_reason_no_playable_matches_when_every_adapter_raises(
         "side_b_tracks": [],
         "reason": "no_playable_matches",
         "profile_match": pm(exact=1),
+        "source_mix": {"live": 0, "catalog": 0},
+        "fallback_reason": "live_disabled",
     }
     assert adapter.calls == len(small_rows)
 
@@ -961,6 +979,8 @@ def test_reason_no_playable_matches_when_only_near_misses_exist(
         "side_b_tracks": [],
         "reason": "no_playable_matches",
         "profile_match": pm(exact=1),
+        "source_mix": {"live": 0, "catalog": 0},
+        "fallback_reason": "live_disabled",
     }
 
 
@@ -981,6 +1001,8 @@ def test_reason_no_candidates_when_the_engine_returns_nothing(
         "side_b_tracks": [],
         "reason": "no_candidates",
         "profile_match": pm(exact=1),
+        "source_mix": {"live": 0, "catalog": 0},
+        "fallback_reason": "live_disabled",
     }
     assert adapter.calls == 0
 
@@ -1249,7 +1271,8 @@ async def test_logs_only_counts(caplog, small_rows, small_side_a):
         "side b: intent=SAME_VIBE side_a=1 exact=1 estimated=0 "
         "(artist=0 genre=0 default=0) ignored=0 reason=none fitted=5 "
         "genres=none same=0 related=0 other=0 quota=none "
-        "discovery=disabled pool=0 picked=0 fitted_discovery=0 discovery_timed_out=false",
+        "live=disabled pool=0 live_fitted=0 catalog_fitted=5 fallback=live_disabled "
+        "cache_hits=0 live_requests=0",
     ]
     assert "http" not in caplog.text
     assert "Artist r1" not in caplog.text
@@ -1262,8 +1285,8 @@ SIDE_B_LINE = re.compile(
     r"genres=(none|[\w&-]+:\d\.\d\d(?:,[\w&-]+:\d\.\d\d){0,2}) "
     r"same=(\d+) related=(\d+) other=(\d+) "
     r"quota=(none|[\w&-]+:\d+(?:,[\w&-]+:\d+)*) "
-    r"discovery=(enabled|disabled) pool=(\d+) picked=(\d+) fitted_discovery=(\d+) "
-    r"discovery_timed_out=(true|false)$"
+    r"live=(enabled|disabled) pool=(\d+) live_fitted=(\d+) catalog_fitted=(\d+) "
+    r"fallback=(\w+) cache_hits=(\d+) live_requests=(\d+)$"
 )
 
 
@@ -1286,7 +1309,7 @@ async def test_one_info_line_per_request_with_counts(caplog, small_rows, small_s
     (match,) = side_b_lines(caplog)
     assert match.groups() == (
         "DEEP_CUT_DISCOVERY", "2", "1", "1", "0", "0", "1", "0", "none", "5",
-        "none", "0", "0", "0", "none", "disabled", "0", "0", "0", "false",
+        "none", "0", "0", "0", "none", "disabled", "0", "0", "5", "live_disabled", "0", "0",
     )
     record = next(r for r in caplog.records if SIDE_B_LINE.match(r.getMessage()))
     assert record.levelno == logging.INFO

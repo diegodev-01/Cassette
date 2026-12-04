@@ -1,7 +1,8 @@
-"""Shared fakes for the Side B discovery tests: a provider and a scripted RNG."""
+"""Shared fakes for the live Side B tests: a provider and a scripted RNG."""
 
 import asyncio
 import random
+from collections import Counter
 
 from test_engine import drow
 
@@ -9,7 +10,7 @@ from app.dataset import DatasetRow
 from app.models.track import Playback, PlaybackType, Source, Track, make_track_id
 from app.recommender.discovery import DiscoveredTrack, RelatedArtist
 
-URL = "https://cdn.example.com/discovery.mp3"
+URL = "https://cdn.example.com/live.mp3"
 
 
 def dtrack(
@@ -18,16 +19,22 @@ def dtrack(
     title: str,
     rank: int | None = 100_000,
     duration: int = 200,
+    source: Source = Source.DEEZER,
+    tags: list[str] | None = None,
 ) -> DiscoveredTrack:
-    """A playable Deezer-style discovered track (`dz_<native>`)."""
+    """A playable discovered track (`dz_<native>` unless another `source`)."""
     return DiscoveredTrack(
         Track(
-            track_id=make_track_id(Source.DEEZER, native),
-            source=Source.DEEZER,
+            track_id=make_track_id(source, native),
+            source=source,
             title=title,
             artist=artist,
             duration_sec=duration,
-            playback=Playback(type=PlaybackType.PREVIEW, url=URL),
+            playback=Playback(
+                type=PlaybackType.STREAM if source is Source.AUDIUS else PlaybackType.PREVIEW,
+                url=URL,
+            ),
+            tags=tags or [],
         ),
         rank,
     )
@@ -42,14 +49,14 @@ class ScriptedRandom(random.Random):
 
     `randint` answers from `ints` (clamped to its bounds) and then with the
     upper bound. `sample` and `choice` take the first items, `randrange` gives
-    0 and `choices` picks the first item. `calls` records which methods ran.
+    0 and `choices` picks the first item. `random` is the seeded base one, so
+    weighted draws stay reproducible. `calls` records which methods ran.
     """
 
     def __init__(self, ints: tuple[int, ...] = ()) -> None:
         super().__init__(0)
         self._ints = list(ints)
         self.calls: list[str] = []
-        self.weights: list[list[float]] = []
 
     def randint(self, a: int, b: int) -> int:
         self.calls.append("randint")
@@ -67,17 +74,18 @@ class ScriptedRandom(random.Random):
         self.calls.append("randrange")
         return 0
 
-    def choices(self, population, weights=None, *, cum_weights=None, k=1):  # type: ignore[override]
-        self.calls.append("choices")
-        self.weights.append(list(weights or []))
-        return [population[0]] * k
-
 
 class FakeProvider:
     """A `DiscoveryProvider` answering from dictionaries and recording calls.
 
     `artists`: name -> id. `related`: id -> related artists. `tops`: id ->
-    tracks. `charts`: genre -> tracks.
+    tracks. `charts`: genre -> Deezer chart tracks. `trending`: genre ->
+    Audius trending tracks. `itunes`: artist name -> iTunes tracks.
+
+    It keeps the provider contract the real one has: `requests_made` counts
+    calls that were not served by `cache` (a set of call keys that were already
+    answered), `cache_hits` counts those that were, and `failures` is what the
+    test sets in `fail` (kind -> how many lookups to report as failed).
     """
 
     def __init__(
@@ -86,20 +94,55 @@ class FakeProvider:
         related: dict[str, list[RelatedArtist]] | None = None,
         tops: dict[str, list[DiscoveredTrack]] | None = None,
         charts: dict[str, list[DiscoveredTrack]] | None = None,
+        trending: dict[str, list[DiscoveredTrack]] | None = None,
+        itunes: dict[str, list[DiscoveredTrack]] | None = None,
         delay: float = 0.0,
         error: Exception | None = None,
+        cap: int = 20,
+        fail: dict[str, int] | None = None,
+        warm: set[tuple[str, str]] | None = None,
     ) -> None:
         self.artists = artists or {}
         self.related = related or {}
         self.tops = tops or {}
         self.charts = charts or {}
+        self.trending = trending or {}
+        self.itunes = itunes or {}
         self.delay = delay
         self.error = error
+        self.cap = cap
+        self._fail = Counter(fail or {})
+        self.warm = set(warm or ())
         self.calls: list[tuple[str, str]] = []
         self.cancelled = 0
+        self._made = 0
+        self._hits = 0
+
+    # -- contract ---------------------------------------------------------
+
+    @property
+    def requests_made(self) -> int:
+        return self._made
+
+    @property
+    def requests_remaining(self) -> int:
+        return max(0, self.cap - self._made)
+
+    @property
+    def cache_hits(self) -> int:
+        return self._hits
+
+    @property
+    def failures(self) -> Counter[str]:
+        return Counter(self._fail)
 
     async def _enter(self, kind: str, argument: str) -> None:
         self.calls.append((kind, argument))
+        if (kind, argument) in self.warm:
+            self._hits += 1
+            return
+        self.warm.add((kind, argument))
+        self._made += 1
         try:
             if self.delay:
                 await asyncio.sleep(self.delay)
@@ -108,6 +151,8 @@ class FakeProvider:
             raise
         if self.error is not None:
             raise self.error
+
+    # -- lookups ----------------------------------------------------------
 
     async def find_artist(self, name: str) -> str | None:
         await self._enter("find", name)
@@ -124,6 +169,20 @@ class FakeProvider:
     async def genre_chart_tracks(self, genre: str, limit: int) -> list[DiscoveredTrack]:
         await self._enter("chart", genre)
         return list(self.charts.get(genre, []))
+
+    async def genre_trending(
+        self, genre: str, limit: int, window: str = "week"
+    ) -> list[DiscoveredTrack]:
+        await self._enter("trending", genre)
+        return list(self.trending.get(genre, []))
+
+    async def artist_tracks(self, name: str, limit: int) -> list[DiscoveredTrack]:
+        await self._enter("itunes", name)
+        return list(self.itunes.get(name, []))
+
+    def kinds(self) -> Counter[str]:
+        """How many calls of each kind were made."""
+        return Counter(kind for kind, _ in self.calls)
 
 
 def metal_rows() -> list[DatasetRow]:

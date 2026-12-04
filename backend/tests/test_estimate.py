@@ -642,7 +642,8 @@ async def test_service_log_line_has_the_tiers_and_no_titles(caplog):
         "side b: intent=SAME_VIBE side_a=2 exact=0 estimated=2 "
         "(artist=0 genre=1 default=1) ignored=0 reason=none fitted=3 "
         "genres=electronic:1.00 same=0 related=0 other=3 quota=none "
-        "discovery=disabled pool=0 picked=0 fitted_discovery=0 discovery_timed_out=false"
+        "live=disabled pool=0 live_fitted=0 catalog_fitted=3 fallback=live_disabled "
+        "cache_hits=0 live_requests=0"
     ]
     for fragment in ("Secret", "Hidden", "Dance", "http", "cdn.example.com"):
         assert fragment not in caplog.text

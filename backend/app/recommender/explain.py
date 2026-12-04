@@ -9,7 +9,7 @@ use the plain templates.
 
 from app.dataset.schema import DatasetRow
 from app.recommender.genres import Bucket, GenreMatch
-from app.recommender.models import DiscoveryInfo, Intent
+from app.recommender.models import Context, Intent, LiveInfo
 from app.recommender.smoothing import SMOOTH_TRANSITION_BPM, tempo_gap
 
 
@@ -114,47 +114,85 @@ def explain(
     return note + _transition(previous_tempo, row.tempo, tempo_estimated)
 
 
-# --- discovery picks -------------------------------------------------------
+# --- live picks ------------------------------------------------------------
 
-_FRESH = "Fresh pick: "
-_OUTSIDE = "found outside our mood catalog."
+# Appended to every note of a track that comes from the mood dataset.
+CATALOG_SUFFIX = " (from our mood catalog)"
 
-
-def _plot_twist_mood(tier: str) -> str:
-    """How the note says where the mood came from, by cascade tier."""
-    if tier == "exact":
-        return ""
-    if tier == "genre":
-        return " (mood estimated from genre)"
-    return " (mood estimated)"
+# How a live note says where the mood came from, by cascade tier.
+_MOOD_SOURCE = {
+    "exact": "mood from known features",
+    "artist": "mood estimated from the artist",
+    "genre": "mood estimated from genre",
+}
 
 
-def explain_discovery(
-    info: DiscoveryInfo,
+def _mood(tier: str) -> str:
+    return _MOOD_SOURCE.get(tier, "mood estimated")
+
+
+def _live_same_vibe(info: LiveInfo) -> str:
+    mood = _mood(info.tier)
+    artist = info.artist or "your Side A"
+    if info.context is Context.RELATED:
+        genre = f"{info.genre} " if info.genre else ""
+        return f"Same Vibe: {genre}from an artist related to {artist} — {mood}."
+    if info.context is Context.OWN:
+        return f"Same Vibe: more from {artist} — {mood}."
+    if info.genre:
+        return f"Same Vibe: {info.genre} like your Side A — {mood}."
+    return f"Same Vibe: like your Side A — {mood}."
+
+
+def _live_deep_cut(info: LiveInfo) -> str:
+    heard = "lesser-heard " if info.lesser_heard else ""
+    genre = f"{info.genre} " if info.genre else ""
+    if info.context is Context.RELATED and info.artist:
+        return f"Deep Cut: a {heard}{genre}track from an artist related to {info.artist}."
+    return f"Deep Cut: a {heard}{genre}track from an artist not on your Side A."
+
+
+def _live_plot_twist(info: LiveInfo) -> str:
+    # The valence of a live track is an estimate unless the tier is `exact`.
+    flip = "flips the mood" + ("" if info.tier == "exact" else " (estimated)") + "."
+    if info.genre and info.side_a_genre:
+        if info.genre == info.side_a_genre:
+            return f"Plot Twist: stays in {info.genre} but {flip}"
+        return (
+            f"Plot Twist: jumps from {info.side_a_genre} to {info.genre} — "
+            f"keeps the energy but {flip}"
+        )
+    return f"Plot Twist: keeps the energy but {flip}"
+
+
+def explain_live(
+    info: LiveInfo,
     row: DatasetRow,
     previous_tempo: float | None = None,
     tempo_estimated: bool = False,
 ) -> str:
-    """The note for a discovery pick.
+    """The note for a live pick: the intent template plus where it came from.
 
-    Every note starts with "Fresh pick: " and names no source and no URL. The
-    artist is the Side A artist the pick comes from, never the pick's own.
-    `row` is the pick's stand-in row, which supplies the tempo.
+    Names no source and no URL. The artist is the Side A artist the pick comes
+    from, never the pick's own. `row` is the pick's stand-in row, which supplies
+    the tempo.
     """
-    artist = info.artist or "your Side A"
     if info.intent is Intent.SAME_VIBE:
-        if info.related:
-            genre = f" ({info.genre})" if info.genre else ""
-            body = f"from an artist related to {artist}{genre}, {_OUTSIDE}"
-        else:
-            body = f"more from {artist}, {_OUTSIDE}"
+        note = _live_same_vibe(info)
     elif info.intent is Intent.DEEP_CUT_DISCOVERY:
-        heard = "lesser-heard " if info.lesser_heard else ""
-        body = f"a {heard}track from an artist related to {artist}, {_OUTSIDE}"
+        note = _live_deep_cut(info)
     else:
-        genre = f"{info.genre} " if info.genre else ""
-        body = (
-            f"a {genre}chart track to flip the mood"
-            f"{_plot_twist_mood(info.tier)}, {_OUTSIDE}"
-        )
-    return _FRESH + body + _transition(previous_tempo, row.tempo, tempo_estimated)
+        note = _live_plot_twist(info)
+    return note + _transition(previous_tempo, row.tempo, tempo_estimated)
+
+
+def explain_catalog(
+    intent: Intent,
+    row: DatasetRow,
+    profile: dict[str, float],
+    previous_tempo: float | None = None,
+    match: GenreMatch | None = None,
+    tempo_estimated: bool = False,
+) -> str:
+    """`explain` for a track from the mood dataset, ending with `CATALOG_SUFFIX`."""
+    return explain(intent, row, profile, previous_tempo, match, tempo_estimated) + CATALOG_SUFFIX

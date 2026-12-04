@@ -118,3 +118,67 @@ def test_log_level_from_env_invalid_rejected(monkeypatch):
     monkeypatch.setenv("LOG_LEVEL", "LOUD")
     with pytest.raises(ValidationError):
         make()
+
+
+# --- live Side B settings --------------------------------------------------------------
+
+
+def test_live_defaults():
+    s = make()
+    assert s.side_b_live_enabled is True
+    assert s.side_b_live_artist_sample == 3
+    assert s.side_b_live_request_cap == 20
+    assert s.side_b_live_min_fill == 0.85
+    assert s.side_b_live_cache_ttl_sec == 600
+    assert s.side_b_live_cache_max_entries == 512
+
+
+@pytest.mark.parametrize(
+    "name,good,bad",
+    [
+        ("side_b_live_artist_sample", (1, 5), (0, 6)),
+        ("side_b_live_request_cap", (8, 40), (7, 41)),
+        ("side_b_live_min_fill", (0.5, 1.0), (0.49, 1.01)),
+        ("side_b_live_cache_ttl_sec", (60, 900), (59, 901)),
+    ],
+)
+def test_live_bounds(name, good, bad):
+    for value in good:
+        assert getattr(make(**{name: value}), name) == value
+    for value in bad:
+        with pytest.raises(ValidationError):
+            make(**{name: value})
+
+
+def test_live_settings_come_from_the_environment(monkeypatch):
+    monkeypatch.setenv("SIDE_B_LIVE_ENABLED", "false")
+    monkeypatch.setenv("SIDE_B_LIVE_ARTIST_SAMPLE", "2")
+    monkeypatch.setenv("SIDE_B_LIVE_REQUEST_CAP", "10")
+    monkeypatch.setenv("SIDE_B_LIVE_MIN_FILL", "0.7")
+    s = make()
+    assert (s.side_b_live_enabled, s.side_b_live_artist_sample) == (False, 2)
+    assert (s.side_b_live_request_cap, s.side_b_live_min_fill) == (10, 0.7)
+
+
+def test_the_discovery_settings_are_gone():
+    s = make()
+    for name in (
+        "side_b_discovery_enabled",
+        "side_b_discovery_max_share",
+        "side_b_discovery_artist_sample",
+    ):
+        assert not hasattr(s, name)
+
+
+def test_env_example_lists_the_live_settings_and_not_the_old_ones():
+    text = (Path(__file__).parent.parent / ".env.example").read_text()
+    for name in (
+        "SIDE_B_LIVE_ENABLED",
+        "SIDE_B_LIVE_ARTIST_SAMPLE",
+        "SIDE_B_LIVE_REQUEST_CAP",
+        "SIDE_B_LIVE_MIN_FILL",
+        "SIDE_B_LIVE_CACHE_TTL_SEC",
+        "SIDE_B_LIVE_CACHE_MAX_ENTRIES",
+    ):
+        assert f"\n{name}=\n" in text
+    assert "DISCOVERY" not in text

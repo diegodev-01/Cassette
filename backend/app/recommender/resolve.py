@@ -1,10 +1,23 @@
-"""Side B assembly: engine candidates -> playable tracks that fit the side.
+"""Side B assembly: live tracks first, the mood dataset as the fallback.
 
-Implements design.md "Side B Engine > Resolution and fitting". The module has
-no HTTP layer: the router passes in the adapters, the shared client and the
-indexes.
+Implements design.md "Side B Engine > Resolution and fitting" and "Live
+discovery". The module has no HTTP layer: the router passes in the adapters,
+the live provider, the shared client and the indexes.
 
-Only counts are logged. Never log URLs, queries or credentials.
+Order of work, under one overall deadline (`side_b_resolve_deadline_sec`):
+
+1. The engine scores dataset candidates and builds the Side A profile.
+2. Live: the pool (external catalogs) is built within `LIVE_DEADLINE_SHARE` of
+   the deadline, scored like dataset rows, sampled at random and fitted by
+   duration.
+3. If live tracks cover less than `side_b_live_min_fill` of the side, or live is
+   off or failed, the dataset candidates are resolved to playable tracks in the
+   time that is left and fitted into the remaining seconds, under the same
+   exclusions and artist caps.
+4. BPM smoothing orders everything, and notes are built on that final order.
+
+Any exception in the live path falls back to the dataset only. Only counts are
+logged. Never log URLs, titles, queries or credentials.
 """
 
 import asyncio
@@ -12,8 +25,9 @@ import logging
 import math
 import random
 import secrets
+import time
 from collections import Counter
-from collections.abc import Sequence
+from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass, replace
 
 import httpx
@@ -29,27 +43,43 @@ from app.models.side_b import (
     ProfileMatch,
     RecommendSideBResponse,
     SideBEntry,
+    SourceMix,
 )
 from app.models.track import Track
-from app.recommender.discovery import DiscoveryProvider
-from app.recommender.discovery_pool import (
-    DiscoveryPick,
-    DiscoveryPool,
-    build_pool,
-    pick_count,
-    select_picks,
+from app.recommender.discovery import (
+    KIND_ERROR,
+    KIND_RATE_LIMITED,
+    KIND_TIMEOUT,
+    DiscoveryProvider,
 )
 from app.recommender.engine import per_artist_cap, recommend_side_b
-from app.recommender.explain import explain, explain_discovery
+from app.recommender.explain import explain_catalog, explain_live
 from app.recommender.genres import Bucket, GenreProfile
 from app.recommender.index import VectorIndex, artist_key
-from app.recommender.models import Intent, SideBCandidate, SideBReason, SideBResult
+from app.recommender.live_pool import build_pool
+from app.recommender.live_select import select_live
+from app.recommender.models import (
+    FallbackReason,
+    Intent,
+    Origin,
+    SideBCandidate,
+    SideBReason,
+    SideBResult,
+)
 from app.recommender.smoothing import smooth_bpm
 
 logger = logging.getLogger(__name__)
 
 REASON_NO_CANDIDATES = SideBReason.NO_CANDIDATES
 REASON_NO_PLAYABLE_MATCHES = SideBReason.NO_PLAYABLE_MATCHES
+
+# The share of `side_b_resolve_deadline_sec` the live path may use. The rest is
+# kept for the dataset fallback, which needs time to resolve candidates. If the
+# live path finishes early, the fallback gets the time that is left, not just
+# the reserve.
+LIVE_DEADLINE_SHARE = 0.7
+# Least time the dataset fallback is given, even when live ran out the clock.
+_MIN_CATALOG_SEC = 0.5
 
 MAX_CANDIDATES = 60
 # Average track length used to size the candidate pool, and the over-fetch
@@ -141,15 +171,20 @@ async def resolve_candidates(
 
 
 def fit_tracks(
-    resolved: Sequence[Resolved], side_a: Sequence[Track], max_side_sec: int
+    resolved: Sequence[Resolved],
+    side_a: Sequence[Track],
+    max_side_sec: int,
+    per_artist: int | None = None,
+    exclude_ids: Collection[str] = (),
 ) -> list[Resolved]:
     """Pick resolved tracks in the given (score) order until the side is full.
 
     A track that does not fit is skipped and the scan goes on. Tracks that
     match Side A, or a track already picked, by `track_id` or `dedup_key` are
-    dropped. An exact fit is allowed.
+    dropped, and so are `exclude_ids`. With `per_artist`, an artist never gets
+    more than that many tracks. An exact fit is allowed.
     """
-    fitter = _Fitter(side_a, max_side_sec)
+    fitter = _Fitter(side_a, max_side_sec, per_artist, exclude_ids)
     picked: list[Resolved] = []
     for item in resolved:
         if fitter.take(item.track):
@@ -157,66 +192,51 @@ def fit_tracks(
     return picked
 
 
-def fit_blend(
-    discovery: Sequence[DiscoveryPick],
-    resolved: Sequence[Resolved],
-    side_a: Sequence[Track],
-    max_side_sec: int,
-    per_artist: int,
-) -> tuple[list[DiscoveryPick], list[Resolved]]:
-    """Fit the side with discovery picks reserved first.
-
-    1. The discovery picks, in the order given. One that does not fit is
-       skipped.
-    2. The dataset candidates in their own order, into the remaining time.
-
-    The fitting rules of `fit_tracks` apply across both groups: no Side A
-    track, no track twice (by `track_id` or `dedup_key`), an exact fit is
-    allowed. A dataset candidate is also skipped when its artist already holds
-    `per_artist` slots and has a discovery pick, so a discovery pick never
-    pushes an artist over the per-artist cap. Dataset candidates by other
-    artists are unaffected.
-    """
-    fitter = _Fitter(side_a, max_side_sec)
-    taken: Counter[str] = Counter()
-    fitted_discovery: list[DiscoveryPick] = []
-    for pick in discovery:
-        if fitter.take(pick.track):
-            taken[artist_key(pick.track.artist)] += 1
-            fitted_discovery.append(pick)
-    with_discovery = set(taken)
-    fitted: list[Resolved] = []
-    for item in resolved:
-        artist = artist_key(item.track.artist)
-        if artist in with_discovery and taken[artist] >= per_artist:
-            continue
-        if fitter.take(item.track):
-            taken[artist] += 1
-            fitted.append(item)
-    return fitted_discovery, fitted
-
-
 class _Fitter:
-    """Running state of fitting: what is taken, and the time used."""
+    """Running state of fitting: what is taken, the time used, the artist counts.
 
-    def __init__(self, side_a: Sequence[Track], max_side_sec: int) -> None:
+    `exclude_ids` and `exclude_keys` are tracks that must never be taken (and
+    `side_a` always is). `taken` seeds the artist counts with tracks already on
+    the side that this fitter does not place itself.
+    """
+
+    def __init__(
+        self,
+        side_a: Sequence[Track],
+        max_side_sec: int,
+        per_artist: int | None = None,
+        exclude_ids: Collection[str] = (),
+        exclude_keys: Collection[tuple[str, str]] = (),
+        taken: Mapping[str, int] | None = None,
+    ) -> None:
         self._max = max_side_sec
-        self._ids = {t.track_id for t in side_a}
+        self._per_artist = per_artist
+        self._ids = {t.track_id for t in side_a} | set(exclude_ids)
         self._keys = {
             key for t in side_a if _usable(key := dedup_key(t.artist, t.title))
-        }
+        } | set(exclude_keys)
+        self._artists: Counter[str] = Counter(taken or {})
         self._total = 0
 
+    @property
+    def total(self) -> int:
+        """Seconds taken so far."""
+        return self._total
+
     def take(self, track: Track) -> bool:
-        """Take `track` if it is new and fits. Return whether it was taken."""
+        """Take `track` if it is new, allowed and fits. Return whether it was taken."""
         key = dedup_key(track.artist, track.title)
         if track.track_id in self._ids or (_usable(key) and key in self._keys):
             return False
         if self._total + track.duration_sec > self._max:
             return False
+        artist = artist_key(track.artist)
+        if self._per_artist is not None and self._artists[artist] >= self._per_artist:
+            return False
         self._ids.add(track.track_id)
         if _usable(key):
             self._keys.add(key)
+        self._artists[artist] += 1
         self._total += track.duration_sec
         return True
 
@@ -263,36 +283,215 @@ def _format_quota(fitted: Sequence[SideBCandidate]) -> str:
 
 
 @dataclass(frozen=True)
-class DiscoveryStats:
-    """What discovery did for one request. Counts only, for the INFO line.
+class LiveStats:
+    """What live discovery did for one request. Counts only, for the INFO line.
 
-    `pool` is the filtered pool size, `picked` how many picks were drawn (D),
-    `fitted` how many of them made it onto the side.
+    `pool` is the filtered pool size. `live_fitted` and `catalog_fitted` count
+    the tracks of each origin that made it onto the side. `cache_hits` and
+    `live_requests` come from the provider: lookups served without a request,
+    and real requests made.
     """
 
     enabled: bool = False
     pool: int = 0
-    picked: int = 0
-    fitted: int = 0
+    live_fitted: int = 0
+    catalog_fitted: int = 0
+    fallback: FallbackReason = FallbackReason.LIVE_DISABLED
+    cache_hits: int = 0
+    live_requests: int = 0
+
+
+def provider_counts(provider: DiscoveryProvider | None) -> tuple[int, int]:
+    """(cache hits, real requests) of a provider, 0 for none."""
+    if provider is None:
+        return 0, 0
+    return provider.cache_hits, provider.requests_made
+
+
+def _respond(
+    intent: Intent,
+    side_a_count: int,
+    result: SideBResult,
+    entries: list[SideBEntry],
+    reason: SideBReason | None,
+    fitted_candidates: Sequence[SideBCandidate] = (),
+    stats: LiveStats = LiveStats(),
+) -> RecommendSideBResponse:
+    """The response, plus the one INFO line per request.
+
+    Counts and genre names only. The bucket counts are those of the fitted
+    dataset tracks: `same`, `related` and `other` stay 0 for Plot Twist, for
+    live-only sides and when the Side A has no genres. `quota` lists the
+    fitted `same` picks per assigned Side A genre. `fitted` counts every track
+    on the side, live ones included.
+    """
+    counts = result.counts
+    buckets = _bucket_counts(fitted_candidates)
+    logger.info(
+        "side b: intent=%s side_a=%d exact=%d estimated=%d "
+        "(artist=%d genre=%d default=%d) ignored=%d reason=%s fitted=%d "
+        "genres=%s same=%d related=%d other=%d quota=%s "
+        "live=%s pool=%d live_fitted=%d catalog_fitted=%d fallback=%s "
+        "cache_hits=%d live_requests=%d",
+        intent.value,
+        side_a_count,
+        counts.exact,
+        counts.estimated,
+        counts.artist,
+        counts.genre,
+        counts.default,
+        counts.ignored,
+        reason.value if reason is not None else "none",
+        len(entries),
+        _format_genres(result.genre_profile),
+        buckets[Bucket.SAME],
+        buckets[Bucket.RELATED],
+        buckets[Bucket.OTHER],
+        _format_quota(fitted_candidates),
+        "enabled" if stats.enabled else "disabled",
+        stats.pool,
+        stats.live_fitted,
+        stats.catalog_fitted,
+        stats.fallback.value,
+        stats.cache_hits,
+        stats.live_requests,
+    )
+    return RecommendSideBResponse(
+        side_b_tracks=entries,
+        reason=reason,
+        profile_match=profile_match(result),
+        source_mix=source_mix(entries),
+        fallback_reason=stats.fallback,
+    )
+
+
+def profile_match(result: SideBResult) -> ProfileMatch:
+    counts = result.counts
+    return ProfileMatch(
+        exact=counts.exact,
+        estimated=counts.estimated,
+        ignored=counts.ignored,
+        estimated_by=EstimatedBy(
+            artist=counts.artist, genre=counts.genre, default=counts.default
+        ),
+    )
+
+
+def source_mix(entries: Sequence[SideBEntry]) -> SourceMix:
+    live = sum(1 for e in entries if e.origin is Origin.LIVE)
+    return SourceMix(live=live, catalog=len(entries) - live)
+
+
+def _entry_notes(
+    ordered: Sequence[SideBCandidate],
+    intent: Intent,
+    profile: dict[str, float],
+    previous_tempo: float | None,
+    previous_estimated: bool,
+) -> list[str]:
+    """The note of each candidate, in the order given.
+
+    `previous_tempo` is the tempo before the first one (None: no transition
+    suffix for it), and `previous_estimated` whether that tempo is an estimate.
+    A transition is estimated when either of its tempos is.
+    """
+    notes: list[str] = []
+    for candidate in ordered:
+        estimated = previous_estimated or candidate.tempo_estimated
+        if candidate.live is not None:
+            notes.append(explain_live(candidate.live, candidate.row, previous_tempo, estimated))
+        else:
+            notes.append(
+                explain_catalog(
+                    intent,
+                    candidate.row,
+                    profile,
+                    previous_tempo,
+                    candidate.match,
+                    estimated,
+                )
+            )
+        previous_tempo = candidate.row.tempo
+        previous_estimated = candidate.tempo_estimated
+    return notes
+
+
+def _compose(
+    intent: Intent,
+    result: SideBResult,
+    placed: Sequence[Resolved],
+    feature_index: FeatureIndex,
+) -> tuple[list[SideBEntry], list[SideBCandidate]]:
+    """The ordered entries (with notes) for the fitted tracks.
+
+    `placed` mixes live and dataset picks. Also returns the dataset candidates
+    that made it onto the side. Nothing fitted gives empty lists. The order and
+    the notes depend only on what is fitted, so the catalog-only fallback is
+    the same as live switched off.
+    """
+    if not placed:
+        return [], []
+    enriched = enrich_tracks([item.track for item in placed], feature_index)
+    picks: list[Resolved] = []
+    for item, track in zip(placed, enriched, strict=True):
+        # A dataset candidate takes the tempo of its resolved track when it has
+        # one. A live pick's tempo already comes from the same cascade.
+        candidate = (
+            _effective(item) if item.candidate.origin is Origin.CATALOG else item.candidate
+        )
+        picks.append(Resolved(candidate, track))
+    # `last_tempo` and `profile` are set whenever the engine has no reason.
+    assert result.last_tempo is not None and result.profile is not None
+    track_by_row = {p.candidate.row.dataset_id: p.track for p in picks}
+    ordered = smooth_bpm([p.candidate for p in picks], result.last_tempo)
+    notes = _entry_notes(ordered, intent, result.profile, None, False)
+    entries = [
+        SideBEntry(
+            track=track_by_row[candidate.row.dataset_id],
+            explainability_note=note,
+            origin=candidate.origin,
+        )
+        for candidate, note in zip(ordered, notes, strict=True)
+    ]
+    catalog = [p.candidate for p in picks if p.candidate.origin is Origin.CATALOG]
+    return entries, catalog
+
+
+@dataclass(frozen=True)
+class LiveOutcome:
+    """What the live path produced.
+
+    `fitted` are the live picks that fit, in sampled order. `timed_out` says the
+    live deadline cut the pool short, `failed` that the live path raised.
+    """
+
+    fitted: tuple[Resolved, ...] = ()
+    pool: int = 0
     timed_out: bool = False
+    failed: bool = False
 
 
-async def _discover(
+async def run_live(
     intent: Intent,
     side_a: Sequence[Track],
     provider: DiscoveryProvider,
     rng: random.Random,
     result: SideBResult,
-    vector_index: VectorIndex | None,
+    vector_index: VectorIndex,
     feature_index: FeatureIndex,
     settings: Settings,
-) -> tuple[DiscoveryPool, bool]:
-    """Build the discovery pool within the overall deadline.
+    fitter: "_Fitter",
+    limit: int,
+    blocked_ids: Collection[str],
+    *,
+    artist_sample: int | None = None,
+) -> LiveOutcome:
+    """Build, score, sample and fit the live pool within the live deadline.
 
-    Returns the pool and whether the deadline cut it short. Never raises: a
-    pool that is late or failed is empty, and the response goes on without it.
+    Exceptions propagate: the caller owns the guard that falls back to the
+    dataset. A pool that is late is cancelled and counted as `timed_out`.
     """
-    assert result.profile is not None
+    assert result.profile is not None and result.query_vector is not None
     task = asyncio.create_task(
         build_pool(
             intent,
@@ -303,143 +502,66 @@ async def _discover(
             feature_index=feature_index,
             profile=result.profile,
             genre_profile=result.genre_profile,
-            artist_sample=settings.side_b_discovery_artist_sample,
+            artist_sample=artist_sample or settings.side_b_live_artist_sample,
         )
     )
-    pending = await wait_until_deadline([task], settings.side_b_resolve_deadline_sec)
+    pending = await wait_until_deadline(
+        [task], settings.side_b_resolve_deadline_sec * LIVE_DEADLINE_SHARE
+    )
     if task.cancelled():
-        return DiscoveryPool(), pending > 0
-    if task.exception() is not None:
-        logger.info("side b: discovery failed (%s)", type(task.exception()).__name__)
-        return DiscoveryPool(), False
-    return task.result(), False
+        return LiveOutcome(timed_out=pending > 0)
+    pool = task.result()  # re-raises what the pool raised
+    blocked_keys = {
+        key for t in side_a if _usable(key := dedup_key(t.artist, t.title))
+    }
+    ordered = select_live(
+        pool.picks,
+        intent,
+        query_vector=result.query_vector,
+        default_danceability=vector_index.default_danceability,
+        genre_profile=result.genre_profile,
+        limit=limit,
+        rng=rng,
+        blocked_ids={t.track_id for t in side_a} | set(blocked_ids),
+        blocked_keys=blocked_keys,
+    )
+    fitted = tuple(
+        Resolved(pick.candidate, pick.track) for pick in ordered if fitter.take(pick.track)
+    )
+    return LiveOutcome(fitted, pool=len(pool))
 
 
-def _respond(
-    intent: Intent,
-    side_a_count: int,
-    result: SideBResult,
-    entries: list[SideBEntry],
-    reason: SideBReason | None,
-    fitted: int,
-    fitted_candidates: Sequence[SideBCandidate] = (),
-    discovery: DiscoveryStats = DiscoveryStats(),
-) -> RecommendSideBResponse:
-    """The response, plus the one INFO line per request.
+def fallback_reason(
+    use_live: bool,
+    outcome: LiveOutcome,
+    live_seconds: int,
+    threshold: float,
+    provider: DiscoveryProvider | None,
+) -> FallbackReason:
+    """Why the dataset fills in (or `none` when live filled the side).
 
-    Counts and genre names only. The bucket counts are those of the fitted
-    dataset tracks: `same`, `related` and `other` stay 0 for Plot Twist and
-    when the Side A has no genres. `quota` lists the fitted `same` picks per
-    assigned Side A genre. `fitted` counts every track on the side, discovery
-    picks included, and the `discovery` fields describe discovery alone.
+    * Live off or without a provider: `live_disabled`.
+    * The live path raised: `live_error`.
+    * Live tracks reach `threshold` seconds: `none`.
+    * No live track at all: the failures the provider saw decide, rate limits
+      first, then timeouts (the live deadline counts), then other errors.
+    * Otherwise live gave some but not enough: `too_few_live`.
     """
-    counts = result.counts
-    buckets = _bucket_counts(fitted_candidates)
-    logger.info(
-        "side b: intent=%s side_a=%d exact=%d estimated=%d "
-        "(artist=%d genre=%d default=%d) ignored=%d reason=%s fitted=%d "
-        "genres=%s same=%d related=%d other=%d quota=%s "
-        "discovery=%s pool=%d picked=%d fitted_discovery=%d discovery_timed_out=%s",
-        intent.value,
-        side_a_count,
-        counts.exact,
-        counts.estimated,
-        counts.artist,
-        counts.genre,
-        counts.default,
-        counts.ignored,
-        reason.value if reason is not None else "none",
-        fitted,
-        _format_genres(result.genre_profile),
-        buckets[Bucket.SAME],
-        buckets[Bucket.RELATED],
-        buckets[Bucket.OTHER],
-        _format_quota(fitted_candidates),
-        "enabled" if discovery.enabled else "disabled",
-        discovery.pool,
-        discovery.picked,
-        discovery.fitted,
-        "true" if discovery.timed_out else "false",
-    )
-    return RecommendSideBResponse(
-        side_b_tracks=entries,
-        reason=reason,
-        profile_match=ProfileMatch(
-            exact=counts.exact,
-            estimated=counts.estimated,
-            ignored=counts.ignored,
-            estimated_by=EstimatedBy(
-                artist=counts.artist, genre=counts.genre, default=counts.default
-            ),
-        ),
-    )
-
-
-def _compose(
-    intent: Intent,
-    result: SideBResult,
-    fitted: Sequence[Resolved],
-    fitted_discovery: Sequence[DiscoveryPick],
-    feature_index: FeatureIndex,
-) -> tuple[list[SideBEntry], list[SideBCandidate]]:
-    """The ordered entries (with notes) for the fitted tracks.
-
-    Also returns the dataset candidates that made it onto the side. Nothing
-    fitted gives empty lists. The order and the notes depend only on what is
-    fitted, so the catalog-only fallback is the same as discovery switched off.
-    """
-    if not fitted and not fitted_discovery:
-        return [], []
-    enriched = enrich_tracks([item.track for item in fitted], feature_index)
-    picks = [
-        Resolved(_effective(item), track)
-        for item, track in zip(fitted, enriched, strict=True)
-    ]
-    # `last_tempo` and `profile` are set whenever the engine has no reason.
-    assert result.last_tempo is not None and result.profile is not None
-    track_by_row = {p.candidate.row.dataset_id: p.track for p in picks}
-    # Discovery tracks get the same dataset enrichment, whatever the provider did.
-    discovery_tracks = enrich_tracks([p.track for p in fitted_discovery], feature_index)
-    track_by_row.update(
-        {
-            p.candidate.row.dataset_id: track
-            for p, track in zip(fitted_discovery, discovery_tracks, strict=True)
-        }
-    )
-    ordered = smooth_bpm(
-        [p.candidate for p in picks] + [p.candidate for p in fitted_discovery],
-        result.last_tempo,
-    )
-
-    entries: list[SideBEntry] = []
-    previous_tempo: float | None = None
-    previous_estimated = False
-    for candidate in ordered:
-        # A transition is estimated when either of its tempos is.
-        estimated = previous_estimated or candidate.tempo_estimated
-        if candidate.discovery is not None:
-            note = explain_discovery(
-                candidate.discovery, candidate.row, previous_tempo, estimated
-            )
-        else:
-            note = explain(
-                intent,
-                candidate.row,
-                result.profile,
-                previous_tempo,
-                candidate.match,
-                estimated,
-            )
-        entries.append(
-            SideBEntry(
-                track=track_by_row[candidate.row.dataset_id],
-                explainability_note=note,
-                origin=candidate.origin,
-            )
-        )
-        previous_tempo = candidate.row.tempo
-        previous_estimated = candidate.tempo_estimated
-    return entries, [p.candidate for p in picks]
+    if not use_live:
+        return FallbackReason.LIVE_DISABLED
+    if outcome.failed:
+        return FallbackReason.LIVE_ERROR
+    if live_seconds >= threshold:
+        return FallbackReason.NONE
+    if not outcome.fitted:
+        failures = provider.failures if provider is not None else Counter()
+        if failures[KIND_RATE_LIMITED]:
+            return FallbackReason.LIVE_RATE_LIMITED
+        if outcome.timed_out or failures[KIND_TIMEOUT]:
+            return FallbackReason.LIVE_TIMEOUT
+        if failures[KIND_ERROR]:
+            return FallbackReason.LIVE_ERROR
+    return FallbackReason.TOO_FEW_LIVE
 
 
 async def build_side_b(
@@ -452,29 +574,28 @@ async def build_side_b(
     adapters: Sequence[SourceAdapter],
     client: httpx.AsyncClient,
     settings: Settings,
-    discovery: DiscoveryProvider | None = None,
+    live: DiscoveryProvider | None = None,
     rng: random.Random | None = None,
+    exclude_track_ids: Collection[str] = (),
 ) -> RecommendSideBResponse:
     """Generate Side B for `side_a`. Never raises for missing data or sources.
 
-    With `discovery` (and `side_b_discovery_enabled`), fresh picks found
-    through catalog lookups are blended in: discovery runs next to candidate
-    resolution under the same deadline, a random subset is reserved first when
-    fitting, and the dataset candidates fill the rest. Discovery that fails or
-    is late changes nothing, and so does a failure after the pool is built: the
-    response falls back to the dataset-only side and logs one WARNING with the
-    error class (`discovery_error=<Class>`). A `side_b_discovery_max_share` of 0
-    makes no lookups at all. `rng` drives every random choice; production
-    leaves it None for a fresh `secrets`-seeded one per request.
+    With a `live` provider and `side_b_live_enabled`, live tracks are the
+    primary source: the pool is built, scored, sampled at random and fitted
+    within `LIVE_DEADLINE_SHARE` of the overall deadline. The mood dataset
+    fills the rest when live covers less than `side_b_live_min_fill` of
+    `max_side_sec`, and everything when live is off, late, rate limited, empty
+    or raises. A failure in the live path, or in building a live note, falls
+    back to the dataset-only side and logs one WARNING with the error class
+    (`live_error=<Class>`). `exclude_track_ids` never appear in the result.
+    `rng` drives every random choice; production leaves it None for a fresh
+    `secrets`-seeded one per request.
     """
+    started = time.monotonic()
     intent = Intent(intent)
     wanted = candidate_count(max_side_sec)
-    # A share of 0 means no discovery pick can be added: skip the lookups.
-    use_discovery = (
-        discovery is not None
-        and settings.side_b_discovery_enabled
-        and settings.side_b_discovery_max_share > 0
-    )
+    use_live = live is not None and settings.side_b_live_enabled
+    exclude_ids = frozenset(exclude_track_ids)
     # FAISS search is CPU-bound: keep it off the event loop.
     result = await asyncio.to_thread(
         recommend_side_b,
@@ -486,116 +607,116 @@ async def build_side_b(
         False,
     )
     if result.reason is not None:
+        # No profile: there is nothing to score live tracks with.
         return _respond(
             intent,
             len(side_a),
             result,
             [],
             result.reason,
-            0,
-            discovery=DiscoveryStats(enabled=use_discovery),
-        )
-    if not result.entries:
-        # The engine found nothing for this intent (e.g. no row meets the
-        # Plot Twist valence contrast). There is nothing to resolve.
-        return _respond(
-            intent,
-            len(side_a),
-            result,
-            [],
-            REASON_NO_CANDIDATES,
-            0,
-            discovery=DiscoveryStats(enabled=use_discovery),
+            stats=LiveStats(
+                enabled=use_live,
+                fallback=FallbackReason.NONE if use_live else FallbackReason.LIVE_DISABLED,
+            ),
         )
 
     rng = rng if rng is not None else random.Random(secrets.randbits(64))
-    pool = DiscoveryPool()
-    discovery_timed_out = False
-    resolution = resolve_candidates(
-        result.entries,
-        adapters,
-        client,
-        settings.source_timeout_sec,
-        settings.side_b_resolve_deadline_sec,
-    )
-    if use_discovery:
-        assert discovery is not None
-        (resolved, timed_out), (pool, discovery_timed_out) = await asyncio.gather(
-            resolution,
-            _discover(
+    cap = per_artist_cap(intent)
+
+    def new_fitter() -> _Fitter:
+        return _Fitter(side_a, max_side_sec, cap, exclude_ids)
+
+    fitter = new_fitter()
+    outcome = LiveOutcome()
+    if use_live:
+        assert live is not None and vector_index is not None
+        try:
+            outcome = await run_live(
                 intent,
                 side_a,
-                discovery,
+                live,
                 rng,
                 result,
                 vector_index,
                 feature_index,
                 settings,
-            ),
-        )
-    else:
-        resolved, timed_out = await resolution
-
-    # What the dataset candidates alone would put on the side. It sizes the
-    # discovery share, and it is the fallback when the blend fails.
-    catalog_only = fit_tracks(resolved, side_a, max_side_sec)
-    drawn: list[DiscoveryPick] = []
-    try:
-        drawn = select_picks(
-            pool,
-            pick_count(
-                len(catalog_only), settings.side_b_discovery_max_share, len(pool), rng
-            ),
-            side_a,
-            intent,
-            rng,
-        )
-        if drawn:
-            fitted_discovery, fitted = fit_blend(
-                drawn, resolved, side_a, max_side_sec, per_artist_cap(intent)
+                fitter,
+                wanted,
+                exclude_ids,
             )
-        else:
-            fitted_discovery, fitted = [], catalog_only
+        except asyncio.CancelledError:
+            raise
+        except Exception as exc:  # noqa: BLE001 - live must never fail Side B
+            # Only the class: messages may carry titles or URLs.
+            logger.warning(
+                "side b: live failed, using the catalog only live_error=%s",
+                type(exc).__name__,
+            )
+            outcome = LiveOutcome(failed=True)
+            fitter = new_fitter()
+    live_fitted = list(outcome.fitted)
+    live_seconds = sum(item.track.duration_sec for item in live_fitted)
+    threshold = settings.side_b_live_min_fill * max_side_sec
+    fallback = fallback_reason(use_live, outcome, live_seconds, threshold, live)
+
+    resolved: list[Resolved] | None = None
+    timed_out = 0
+
+    async def fill_from_catalog(into: _Fitter) -> list[Resolved]:
+        """Resolve the dataset candidates (once) and fit them into `into`."""
+        nonlocal resolved, timed_out
+        if resolved is None:
+            remaining = settings.side_b_resolve_deadline_sec - (time.monotonic() - started)
+            resolved, timed_out = await resolve_candidates(
+                result.entries,
+                adapters,
+                client,
+                settings.source_timeout_sec,
+                max(_MIN_CATALOG_SEC, remaining),
+            )
+        return [item for item in resolved if into.take(item.track)]
+
+    catalog_fitted: list[Resolved] = []
+    if live_seconds < threshold or not use_live:
+        catalog_fitted = await fill_from_catalog(fitter)
+
+    try:
         entries, fitted_candidates = _compose(
-            intent, result, fitted, fitted_discovery, feature_index
+            intent, result, [*live_fitted, *catalog_fitted], feature_index
         )
-    except Exception as exc:  # noqa: BLE001 - discovery must never fail Side B
-        # Only the class: messages may carry titles or URLs.
+    except Exception as exc:  # noqa: BLE001 - live must never fail Side B
+        if not live_fitted:
+            raise
         logger.warning(
-            "side b: discovery failed, using the catalog only discovery_error=%s",
+            "side b: live failed, using the catalog only live_error=%s",
             type(exc).__name__,
         )
-        drawn = []
-        fitted_discovery, fitted = [], catalog_only
-        entries, fitted_candidates = _compose(
-            intent, result, fitted, fitted_discovery, feature_index
+        live_fitted = []
+        fallback = FallbackReason.LIVE_ERROR
+        catalog_fitted = await fill_from_catalog(new_fitter())
+        entries, fitted_candidates = _compose(intent, result, catalog_fitted, feature_index)
+
+    if resolved is not None:
+        logger.info(
+            "side b: candidates=%d resolved=%d fitted=%d timed_out=%d",
+            len(result.entries),
+            len(resolved),
+            len(catalog_fitted),
+            timed_out,
         )
-    stats = DiscoveryStats(
-        enabled=use_discovery,
-        pool=len(pool),
-        picked=len(drawn),
-        fitted=len(fitted_discovery),
-        timed_out=discovery_timed_out,
+    hits, requests = provider_counts(live if use_live else None)
+    stats = LiveStats(
+        enabled=use_live,
+        pool=outcome.pool,
+        live_fitted=len(live_fitted),
+        catalog_fitted=len(catalog_fitted),
+        fallback=fallback,
+        cache_hits=hits,
+        live_requests=requests,
     )
-    total_fitted = len(fitted) + len(fitted_discovery)
-    logger.info(
-        "side b: candidates=%d resolved=%d fitted=%d timed_out=%d",
-        len(result.entries),
-        len(resolved),
-        total_fitted,
-        timed_out,
-    )
-    if not total_fitted:
-        return _respond(
-            intent, len(side_a), result, [], REASON_NO_PLAYABLE_MATCHES, 0, discovery=stats
-        )
-    return _respond(
-        intent,
-        len(side_a),
-        result,
-        entries,
-        None,
-        total_fitted,
-        fitted_candidates,
-        stats,
-    )
+    if not entries:
+        # Nothing live and nothing from the dataset. With no dataset candidates
+        # at all the engine had nothing for this intent.
+        reason = REASON_NO_PLAYABLE_MATCHES if result.entries else REASON_NO_CANDIDATES
+        return _respond(intent, len(side_a), result, [], reason, stats=stats)
+    return _respond(intent, len(side_a), result, entries, None, fitted_candidates, stats)

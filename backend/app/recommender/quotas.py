@@ -17,9 +17,9 @@ import math
 from collections import Counter
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
+from typing import Protocol
 
 from app.recommender.genres import GENRE_RELATIONS, Bucket, GenreMatch, GenreProfile
-from app.recommender.index import VectorIndex
 
 # A Side A genre with at least this weight gets at least one slot, when `limit`
 # allows it.
@@ -30,6 +30,18 @@ MIN_GENRE_SHARE = 0.15
 _EPSILON = 1e-9
 
 Candidate = tuple[int, float]  # (row position, score)
+
+
+class PositionView(Protocol):
+    """What the fill needs to know about a candidate position.
+
+    `VectorIndex` is one (the dataset rows). Live selection passes a view over
+    its pool, so both paths share the same quota logic.
+    """
+
+    def artist_key_at(self, position: int) -> str: ...
+
+    def genres_at(self, position: int) -> frozenset[str]: ...
 
 
 def apportion(weights: Mapping[str, float], slots: int) -> dict[str, int]:
@@ -116,7 +128,7 @@ def fill_by_quota(
     ranked: Sequence[Candidate],
     matches: Mapping[int, GenreMatch],
     genre_profile: GenreProfile,
-    vector_index: VectorIndex,
+    vector_index: PositionView,
     per_artist: int,
     limit: int,
 ) -> QuotaFill:

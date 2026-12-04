@@ -314,7 +314,9 @@ async def test_service_rebuilds_genre_notes_on_the_final_order():
         if previous is not None and tempo_gap(previous, row.tempo) <= SMOOTH_TRANSITION_BPM:
             assert note.endswith(
                 f" Smooth transition from {previous:.0f} to {row.tempo:.0f} BPM."
+                " (from our mood catalog)"
             )
         else:
             assert "Smooth" not in note
+            assert note.endswith(" (from our mood catalog)")
         previous = row.tempo

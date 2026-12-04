@@ -23,18 +23,21 @@ class Settings(BaseSettings):
     # Per-source timeout; steering requires 1.5s to 2s.
     source_timeout_sec: float = Field(default=1.75, ge=1.5, le=2.0)
 
-    # Overall deadline for resolving Side B candidates to playable tracks. It
-    # also bounds discovery, which runs alongside the resolution.
+    # Overall deadline for building Side B. Live lookups get most of it
+    # (`LIVE_DEADLINE_SHARE`), and the dataset fallback gets the rest.
     side_b_resolve_deadline_sec: float = Field(default=8.0, ge=2.0, le=15.0)
 
-    # Side B discovery picks: fresh tracks found through external catalog
-    # lookups and blended into the dataset-based recommendations.
-    side_b_discovery_enabled: bool = True
-    # Largest share of the dataset-based target that discovery may add. At 0 no
-    # discovery pick is added.
-    side_b_discovery_max_share: float = Field(default=0.3, ge=0.0, le=0.5)
-    # How many Side A artists to sample for discovery lookups.
-    side_b_discovery_artist_sample: int = Field(default=3, ge=1, le=5)
+    # Live Side B: tracks found through external catalog lookups (Deezer, Audius,
+    # iTunes) are the primary source, and the mood dataset only fills what they
+    # cannot. Off means dataset-only output.
+    side_b_live_enabled: bool = True
+    # How many Side A artists to sample for live lookups.
+    side_b_live_artist_sample: int = Field(default=3, ge=1, le=5)
+    # Most real catalog requests (cache hits excluded) one Side B request makes.
+    side_b_live_request_cap: int = Field(default=20, ge=8, le=40)
+    # The dataset fills in when live tracks cover less than this share of
+    # `max_side_sec`.
+    side_b_live_min_fill: float = Field(default=0.85, ge=0.5, le=1.0)
 
     # In-memory cache of live discovery lookups, shared by the whole process.
     # The TTL is capped at 15 minutes because Deezer preview URLs, which the

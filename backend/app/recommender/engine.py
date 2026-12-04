@@ -23,7 +23,7 @@ from app.recommender.estimate import (
 )
 from app.recommender.explain import explain
 from app.recommender.genres import GenreMatch, GenreProfile
-from app.recommender.index import VectorIndex, artist_key
+from app.recommender.index import VectorIndex, side_a_credit_keys
 from app.recommender.models import (
     Intent,
     ProfileCounts,
@@ -47,7 +47,9 @@ _GENRE_POOL_FACTOR = 20
 _GENRE_POOL_MIN = 300
 _MAX_PER_ARTIST = 2
 _MAX_PER_ARTIST_DEEP_CUT = 1
-_OBSCURITY_WEIGHT = 0.15
+# Weight of the popularity penalty in the Deep Cut score. Live Deep Cut picks use
+# the same weight with a pool-normalized popularity.
+OBSCURITY_WEIGHT = 0.15
 _MIN_VALENCE_CONTRAST = 0.3
 # Float slack so a contrast of exactly 0.3 (e.g. 0.7 vs 0.4, which is
 # 0.29999999999999993 in binary) is not rejected by representation error.
@@ -176,6 +178,11 @@ def _plot_twist_target(profile: _Profile) -> Vector:
     return target
 
 
+def _query_vector(intent: Intent, profile: _Profile) -> Vector:
+    """The vector candidates are compared with: the profile, or its Plot Twist flip."""
+    return _plot_twist_target(profile) if intent is Intent.PLOT_TWIST else profile.vector
+
+
 def _obscurity_penalty(row: DatasetRow, artist_rows: int, max_rows: int) -> float:
     """0..1, higher for more popular or more prolific artists."""
     if row.popularity is not None:
@@ -189,7 +196,7 @@ def _rank(
     profile: _Profile,
     vector_index: VectorIndex,
     excluded_titles: set[tuple[str, str]],
-    excluded_artists: set[str],
+    excluded_artists: frozenset[str],
 ) -> list[tuple[int, float]]:
     """Filter and score the pool as (row position, score), best first.
 
@@ -209,10 +216,11 @@ def _rank(
             continue
         score = distance
         if intent is Intent.DEEP_CUT_DISCOVERY:
-            artist = vector_index.artist_key_at(position)
-            if artist in excluded_artists:
+            # Strict: any artist credited on the row that is on Side A excludes it.
+            if vector_index.credit_keys_at(position) & excluded_artists:
                 continue
-            score += _OBSCURITY_WEIGHT * _obscurity_penalty(
+            artist = vector_index.artist_key_at(position)
+            score += OBSCURITY_WEIGHT * _obscurity_penalty(
                 row, vector_index.artist_count(artist), max_count
             )
         scored.append((position, score))
@@ -258,7 +266,7 @@ def _select(
     genre_profile: GenreProfile,
     vector_index: VectorIndex,
     excluded_titles: set[tuple[str, str]],
-    excluded_artists: set[str],
+    excluded_artists: frozenset[str],
     limit: int,
 ) -> list[SideBCandidate]:
     total = len(vector_index)
@@ -376,17 +384,14 @@ def recommend_side_b(
             counts=counts,
             last_tempo=profile.last_tempo,
             genre_profile=genre_profile,
+            query_vector=_query_vector(intent, profile),
         )
 
     excluded_titles = {
         key for t in side_a if _usable(key := dedup_key(t.artist, t.title))
     }
-    excluded_artists = {artist_key(t.artist) for t in side_a}
-    query = (
-        _plot_twist_target(profile)
-        if intent is Intent.PLOT_TWIST
-        else profile.vector
-    )
+    excluded_artists = side_a_credit_keys(t.artist for t in side_a)
+    query = _query_vector(intent, profile)
     selection = _select(
         query,
         intent,
@@ -408,6 +413,7 @@ def recommend_side_b(
             counts=counts,
             last_tempo=profile.last_tempo,
             genre_profile=genre_profile,
+            query_vector=query,
         )
     ordered = smooth_bpm(selection, profile.last_tempo)
     entries: list[SideBCandidate] = []
@@ -423,4 +429,5 @@ def recommend_side_b(
         counts=counts,
         last_tempo=profile.last_tempo,
         genre_profile=genre_profile,
+        query_vector=query,
     )

@@ -11,6 +11,7 @@ import numpy as np
 from app.aggregator.dedup import dedup_key
 from app.dataset.heuristics import canonical_genres
 from app.dataset.schema import DatasetRow
+from app.recommender.credits import credited_artists
 from app.recommender.vectors import (
     VECTOR_DIM,
     FeaturePoint,
@@ -32,6 +33,26 @@ def artist_key(artist: str) -> str:
     return dedup_key(artist, "")[0] or artist.casefold()
 
 
+def credit_keys(artist: str) -> frozenset[str]:
+    """Normalized keys of the full credit and of every artist credited in it.
+
+    "Drake feat. Rihanna" gives the keys of "Drake feat. Rihanna", "Drake" and
+    "Rihanna". Deep Cut compares these sets, so a track with a Side A artist
+    anywhere in its credit is excluded.
+    """
+    keys = {artist_key(artist)}
+    keys.update(artist_key(credit) for credit in credited_artists(artist))
+    return frozenset(keys)
+
+
+def side_a_credit_keys(artists: Iterable[str]) -> frozenset[str]:
+    """Union of `credit_keys` over the Side A artist strings."""
+    keys: set[str] = set()
+    for artist in artists:
+        keys |= credit_keys(artist)
+    return frozenset(keys)
+
+
 class VectorIndex:
     """`faiss.IndexFlatL2` over float32 row vectors, plus the row mapping.
 
@@ -51,6 +72,7 @@ class VectorIndex:
         self._default_danceability = default_danceability
         self._dedup_keys = tuple(dedup_key(r.artist, r.title) for r in self._rows)
         self._artist_keys = tuple(artist_key(r.artist) for r in self._rows)
+        self._credit_keys = tuple(credit_keys(r.artist) for r in self._rows)
         self._artist_counts = Counter(self._artist_keys)
         self._max_artist_count = max(self._artist_counts.values(), default=1)
         # Mean features per artist and over the whole dataset, for estimating
@@ -124,6 +146,10 @@ class VectorIndex:
     def artist_key_at(self, position: int) -> str:
         """Normalized artist key of the row at `position`."""
         return self._artist_keys[position]
+
+    def credit_keys_at(self, position: int) -> frozenset[str]:
+        """Keys of the full credit and every credited artist of the row at `position`."""
+        return self._credit_keys[position]
 
     def artist_count(self, key: str) -> int:
         """Number of rows whose normalized artist key is `key`."""

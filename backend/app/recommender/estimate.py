@@ -14,7 +14,6 @@ Everything here works on data the backend already has: the `Track` fields and
 the loaded dataset. It makes no network call.
 """
 
-import re
 from collections.abc import Sequence
 from dataclasses import dataclass
 from enum import StrEnum
@@ -35,6 +34,7 @@ from app.dataset.heuristics import (
 )
 from app.dataset.index import FeatureIndex
 from app.models.track import Track
+from app.recommender.credits import first_artist
 from app.recommender.index import VectorIndex, artist_key
 from app.recommender.vectors import FeaturePoint, row_point
 
@@ -75,22 +75,6 @@ class SideAPoint:
     @property
     def weight(self) -> float:
         return TIER_WEIGHTS[self.tier]
-
-
-# Separators between the credited artists of one string: `,`, `&`, ` x `,
-# `feat.`, `ft.` and `featuring`. Used by the artist fallback only. The
-# `dedup_key` of a track is never changed by it.
-_ARTIST_SEPARATOR = re.compile(
-    r"\s*(?:,|&|\s[x×]\s|\bfeat\b\.?|\bft\b\.?|\bfeaturing\b)\s*",
-    re.IGNORECASE,
-)
-_ARTIST_EDGE = " \t([{)]}"
-
-
-def first_artist(artist: str) -> str:
-    """The first credited artist of a multi-artist string ("" when none)."""
-    first = _ARTIST_SEPARATOR.split(artist, maxsplit=1)[0]
-    return first.strip(_ARTIST_EDGE)
 
 
 def _is_blank(text: str) -> bool:

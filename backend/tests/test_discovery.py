@@ -15,7 +15,7 @@ from app.models.track import PlaybackType, Source
 from app.recommender.discovery import (
     DISCOVERY_CONCURRENCY,
     MAX_DISCOVERY_REQUESTS,
-    DeezerDiscovery,
+    LiveDiscovery,
     DiscoveryProvider,
     RelatedArtist,
 )
@@ -28,7 +28,7 @@ TOP = load_fixture("deezer_artist_top.json")
 CHART = load_fixture("deezer_chart.json")
 
 
-def provider_for(handler, feature_index=None, **kwargs) -> tuple[DeezerDiscovery, list[httpx.Request]]:
+def provider_for(handler, feature_index=None, **kwargs) -> tuple[LiveDiscovery, list[httpx.Request]]:
     seen: list[httpx.Request] = []
 
     async def wrapped(request: httpx.Request) -> httpx.Response:
@@ -39,7 +39,7 @@ def provider_for(handler, feature_index=None, **kwargs) -> tuple[DeezerDiscovery
         return result
 
     client = httpx.AsyncClient(transport=httpx.MockTransport(wrapped))
-    return DeezerDiscovery(client, TIMEOUT, feature_index, **kwargs), seen
+    return LiveDiscovery(client, TIMEOUT, feature_index, **kwargs), seen
 
 
 def routes(payloads: dict[str, object]):
@@ -66,11 +66,14 @@ def test_genre_ids_are_shared_with_the_builder():
     assert len(DEEZER_GENRE_IDS) == len(DEEZER_GENRES)
 
 
-def test_deezer_discovery_has_the_provider_methods():
+def test_live_discovery_has_the_provider_members():
     provider, _ = provider_for(routes({}))
-    for name in DiscoveryProvider.__dict__:
-        if not name.startswith("_"):
-            assert callable(getattr(provider, name))
+    for name, member in DiscoveryProvider.__dict__.items():
+        if name.startswith("_"):
+            continue
+        assert hasattr(provider, name)
+        # Properties are values, everything else is a method.
+        assert callable(getattr(provider, name)) is not isinstance(member, property)
 
 
 # --- find_artist ------------------------------------------------------------
@@ -297,7 +300,7 @@ async def test_a_slow_answer_times_out_to_an_empty_result(monkeypatch):
         return httpx.Response(200, json=TOP)
 
     client = httpx.AsyncClient(transport=httpx.MockTransport(slow))
-    provider = DeezerDiscovery(client, 0.05)
+    provider = LiveDiscovery(client, 0.05)
     assert await provider.artist_top_tracks("117", 10) == []
     assert await provider.find_artist("Slipknot") is None
 
@@ -329,7 +332,7 @@ async def test_the_request_budget_is_never_exceeded():
 
 
 def test_default_budget_and_concurrency():
-    assert MAX_DISCOVERY_REQUESTS == 12
+    assert MAX_DISCOVERY_REQUESTS == 20
     assert 3 <= DISCOVERY_CONCURRENCY <= 5
 
 
@@ -345,7 +348,7 @@ async def test_in_flight_requests_are_bounded():
         return httpx.Response(200, json=TOP)
 
     client = httpx.AsyncClient(transport=httpx.MockTransport(handler))
-    provider = DeezerDiscovery(client, TIMEOUT, concurrency=2)
+    provider = LiveDiscovery(client, TIMEOUT, concurrency=2)
     await asyncio.gather(*(provider.artist_top_tracks("117", 5) for _ in range(8)))
     assert peak == 2
 
@@ -543,7 +546,7 @@ async def test_a_timeout_is_tallied_as_a_timeout():
         await asyncio.sleep(5)
         return httpx.Response(200, json=TOP)
 
-    provider = DeezerDiscovery(httpx.AsyncClient(transport=httpx.MockTransport(slow)), 0.05)
+    provider = LiveDiscovery(httpx.AsyncClient(transport=httpx.MockTransport(slow)), 0.05)
     await provider.artist_top_tracks("117", 10)
     assert provider.failures == {"timeout": 1}
 
@@ -555,3 +558,175 @@ async def test_a_deezer_error_with_another_code_is_not_a_rate_limit():
     provider, _ = provider_for(handler)
     await provider.artist_top_tracks("117", 10)
     assert provider.failures == {"error": 1}
+
+
+# --- Audius trending --------------------------------------------------------------------
+
+
+AUDIUS = load_fixture("audius_search.json")
+ITUNES = load_fixture("itunes_search.json")
+
+
+def audius_payload(**changes):
+    data = copy.deepcopy(AUDIUS)
+    data["data"][0].update(changes)
+    return data
+
+
+async def test_genre_trending_asks_the_audius_genre_and_window():
+    provider, seen = provider_for(routes({"/v1/tracks/trending": AUDIUS}))
+    found = await provider.genre_trending("hip-hop", 25, "month")
+    (request,) = seen
+    assert request.url.host == "api.audius.co"
+    assert request.url.params["genre"] == "Hip-Hop/Rap"
+    assert request.url.params["time"] == "month"
+    assert request.url.params["limit"] == "25"
+    assert request.url.params["app_name"] == "mixtape-resurrection"
+    # The second item of the fixture is gated and has no stream URL.
+    assert [d.track.track_id for d in found] == [d.track.track_id for d in found if d.track.playback.url]
+    assert all(d.track.source is Source.AUDIUS for d in found)
+    assert all(d.track.playback.type is PlaybackType.STREAM for d in found)
+
+
+async def test_genre_trending_uses_the_play_count_as_popularity():
+    provider, _ = provider_for(routes({"/v1/tracks/trending": audius_payload(play_count=1234)}))
+    [first, *_] = await provider.genre_trending("metal", 10, "week")
+    assert first.rank == 1234
+
+
+@pytest.mark.parametrize("plays", [None, "many", True, -5])
+async def test_a_missing_or_odd_play_count_is_no_popularity(plays):
+    payload = audius_payload(play_count=plays)
+    provider, _ = provider_for(routes({"/v1/tracks/trending": payload}))
+    [first, *_] = await provider.genre_trending("metal", 10, "week")
+    assert first.rank is None
+
+
+async def test_the_audius_app_name_is_configurable():
+    provider, seen = provider_for(
+        routes({"/v1/tracks/trending": AUDIUS}), audius_app_name="my-app"
+    )
+    found = await provider.genre_trending("metal", 5, "week")
+    assert seen[0].url.params["app_name"] == "my-app"
+    assert "app_name=my-app" in str(found[0].track.playback.url)
+
+
+@pytest.mark.parametrize("genre,window", [("charts-only", "week"), ("metal", "yesterday")])
+async def test_genre_trending_with_an_unknown_genre_or_window_makes_no_request(genre, window):
+    provider, seen = provider_for(routes({}))
+    assert await provider.genre_trending(genre, 5, window) == []
+    assert seen == []
+
+
+def test_every_audius_genre_is_a_canonical_genre():
+    from app.recommender.discovery import AUDIUS_GENRES, AUDIUS_WINDOWS
+
+    assert set(AUDIUS_GENRES) <= set(GENRE_PRIORS)
+    assert set(AUDIUS_WINDOWS) == {"week", "month", "allTime"}
+    # Every genre has a live source: a Deezer chart or an Audius list.
+    assert set(GENRE_PRIORS) <= set(AUDIUS_GENRES) | set(DEEZER_GENRE_IDS)
+
+
+async def test_genre_trending_is_cached_per_genre_and_window():
+    provider, seen, _ = cached_provider(routes({"/v1/tracks/trending": AUDIUS}))
+    await provider.genre_trending("metal", 25, "week")
+    await provider.genre_trending("metal", 25, "week")
+    await provider.genre_trending("metal", 25, "month")
+    await provider.genre_trending("rock", 25, "week")
+    assert len(seen) == 3
+    assert provider.cache_hits == 1
+
+
+async def test_genre_trending_failures_give_an_empty_result():
+    provider, _ = provider_for(lambda request: httpx.Response(429, json={}))
+    assert await provider.genre_trending("metal", 5, "week") == []
+    assert provider.failures == {"rate_limited": 1}
+
+
+# --- iTunes artist tracks -----------------------------------------------------------------
+
+
+def itunes_payload(*artists):
+    results = []
+    for index, artist in enumerate(artists):
+        item = copy.deepcopy(ITUNES["results"][0])
+        item.update(
+            artistName=artist, trackId=900 + index, trackName=f"Song {index}",
+            previewUrl=f"https://audio.example.com/{index}.m4a",
+        )
+        results.append(item)
+    return {"resultCount": len(results), "results": results}
+
+
+async def test_artist_tracks_asks_for_songs_by_the_artist_term():
+    provider, seen = provider_for(routes({"/search": itunes_payload("Slipknot")}))
+    found = await provider.artist_tracks("Slipknot", 15)
+    (request,) = seen
+    assert request.url.host == "itunes.apple.com"
+    params = request.url.params
+    assert (params["term"], params["entity"], params["attribute"], params["limit"]) == (
+        "Slipknot", "song", "artistTerm", "15",
+    )
+    assert [d.track.title for d in found] == ["Song 0"]
+    assert found[0].track.source is Source.ITUNES
+    assert found[0].rank is None
+
+
+async def test_artist_tracks_keep_only_tracks_that_credit_the_artist():
+    payload = itunes_payload(
+        "Slipknot", "Kendrick Lamar, SZA", "Maroon 5", "Kendrick Lamar", "Drake feat. Kendrick Lamar"
+    )
+    provider, _ = provider_for(routes({"/search": payload}))
+    found = await provider.artist_tracks("Kendrick Lamar", 10)
+    assert [d.track.artist for d in found] == [
+        "Kendrick Lamar, SZA", "Kendrick Lamar", "Drake feat. Kendrick Lamar",
+    ]
+
+
+async def test_artist_tracks_drop_tracks_without_a_preview_or_duration():
+    payload = itunes_payload("Slipknot", "Slipknot", "Slipknot")
+    payload["results"][0]["previewUrl"] = None
+    del payload["results"][1]["trackTimeMillis"]
+    provider, _ = provider_for(routes({"/search": payload}))
+    assert [d.track.title for d in await provider.artist_tracks("Slipknot", 10)] == ["Song 2"]
+
+
+async def test_artist_tracks_blank_name_makes_no_request():
+    provider, seen = provider_for(routes({}))
+    assert await provider.artist_tracks("  ", 10) == []
+    assert seen == []
+
+
+async def test_artist_tracks_are_cached_by_normalized_name():
+    provider, seen, _ = cached_provider(routes({"/search": itunes_payload("Slipknot")}))
+    await provider.artist_tracks("Slipknot", 15)
+    await provider.artist_tracks(" SLIPKNOT ", 15)
+    assert len(seen) == 1 and provider.cache_hits == 1
+
+
+@pytest.mark.parametrize("status,kind", [(429, "rate_limited"), (403, "rate_limited"), (500, "error")])
+async def test_artist_tracks_failure_kinds(status, kind):
+    provider, _ = provider_for(lambda request: httpx.Response(status, json={}))
+    assert await provider.artist_tracks("Slipknot", 10) == []
+    assert provider.failures == {kind: 1}
+
+
+async def test_a_403_from_another_source_is_an_error_not_a_rate_limit():
+    provider, _ = provider_for(lambda request: httpx.Response(403, json={}))
+    await provider.artist_top_tracks("117", 10)
+    assert provider.failures == {"error": 1}
+
+
+async def test_the_three_sources_share_one_request_cap():
+    def handler(request):
+        if request.url.host == "api.deezer.com":
+            return httpx.Response(200, json=TOP)
+        if request.url.host == "api.audius.co":
+            return httpx.Response(200, json=AUDIUS)
+        return httpx.Response(200, json=itunes_payload("Slipknot"))
+
+    provider, seen = provider_for(handler, max_requests=2)
+    await provider.artist_top_tracks("117", 10)
+    await provider.genre_trending("metal", 10, "week")
+    assert await provider.artist_tracks("Slipknot", 10) == []
+    assert len(seen) == 2 and provider.requests_remaining == 0

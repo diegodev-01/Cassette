@@ -5,6 +5,7 @@ from enum import StrEnum
 
 from app.dataset.schema import DatasetRow
 from app.recommender.genres import GenreMatch, GenreProfile
+from app.recommender.vectors import Vector
 
 
 class Intent(StrEnum):
@@ -14,34 +15,74 @@ class Intent(StrEnum):
 
 
 class Origin(StrEnum):
-    """Where a Side B entry came from. The values are the API `origin` strings."""
+    """Where a Side B entry came from. The values are the API `origin` strings.
 
+    `live`: a track found through an external catalog lookup (Deezer, Audius,
+    iTunes) for this request. `catalog`: a row of the mood dataset, resolved to
+    a playable track.
+    """
+
+    LIVE = "live"
     CATALOG = "catalog"
-    DISCOVERY = "discovery"
+
+
+class FallbackReason(StrEnum):
+    """Why the catalog filled part or all of Side B. The values are the API strings.
+
+    * `none`: the live tracks filled the side (or nothing was attempted because
+      there is no profile to score with).
+    * `too_few_live`: live tracks filled less than `side_b_live_min_fill`.
+    * `live_timeout`: live lookups timed out and nothing live could be used.
+    * `live_rate_limited`: a source answered 429 or a quota error and nothing
+      live could be used.
+    * `live_error`: the live path failed (an exception, or only failed lookups).
+    * `live_disabled`: live discovery is switched off or has no provider.
+    """
+
+    NONE = "none"
+    TOO_FEW_LIVE = "too_few_live"
+    LIVE_TIMEOUT = "live_timeout"
+    LIVE_RATE_LIMITED = "live_rate_limited"
+    LIVE_ERROR = "live_error"
+    LIVE_DISABLED = "live_disabled"
+
+
+class Context(StrEnum):
+    """Where a live pick was found, which decides how its note reads."""
+
+    # By an artist related to a Side A artist.
+    RELATED = "related"
+    # By a Side A artist.
+    OWN = "own"
+    # From a genre chart or trending list (Same Vibe and Deep Cut).
+    GENRE = "genre"
+    # From the chart of a contrasting genre (Plot Twist).
+    CONTRAST = "contrast"
 
 
 @dataclass(frozen=True)
-class DiscoveryInfo:
-    """What the note of a discovery pick may say.
+class LiveInfo:
+    """What the note of a live pick may say.
 
-    * `artist`: the Side A artist the pick comes from (None for Plot Twist,
-      whose picks come from a genre chart).
-    * `related`: the track is by an artist related to `artist`, not by `artist`.
-    * `genre`: the main canonical genre of `inferred_genres`, or for Plot Twist
-      the chart's genre. None when there is none.
+    * `context`: where the pick was found.
+    * `artist`: the Side A artist the pick comes from (None for genre contexts).
+    * `genre`: the main canonical genre of the pick: the chart genre, or the
+      heaviest in the Side A profile among `inferred_genres`. None when none.
+    * `side_a_genre`: the top genre of the Side A profile (Plot Twist notes).
     * `inferred_genres`: the genres the track inherited from its source
-      context (see design.md "Side B Engine > Discovery picks"). They are not
-      the track's own tags, which a catalog track does not have.
+      context (see design.md "Side B Engine"). They are not the track's own
+      tags, which a catalog track may not have.
     * `tier`: the cascade tier that supplied the mood: `exact`, `artist`,
       `genre` or `default`.
-    * `lesser_heard`: Deep Cut only. The track's rank is below the median rank
+    * `lesser_heard`: Deep Cut only. The track's popularity is below the median
       of its pool.
     """
 
     intent: Intent
+    context: Context = Context.GENRE
     artist: str | None = None
-    related: bool = False
     genre: str | None = None
+    side_a_genre: str | None = None
     inferred_genres: frozenset[str] = frozenset()
     tier: str = "genre"
     lesser_heard: bool = False
@@ -63,9 +104,9 @@ class SideBCandidate:
     `match` is the genre information the notes use: its bucket and the genre it
     shares or relates to. None when the Side A has no genre information.
 
-    A discovery pick (`origin` is `discovery`) has no dataset row. `row` is a
-    stand-in built from its estimated features, so smoothing and the notes can
-    treat both kinds alike. `discovery` carries what its note may say, and
+    A live pick (`origin` is `live`) has no dataset row. `row` is a stand-in
+    built from its estimated features, so smoothing and the notes can treat
+    both kinds alike. `live` carries what its note may say, and
     `tempo_estimated` says whether `row.tempo` is an estimate.
     """
 
@@ -74,7 +115,7 @@ class SideBCandidate:
     explainability_note: str = ""
     match: GenreMatch | None = None
     origin: Origin = Origin.CATALOG
-    discovery: DiscoveryInfo | None = None
+    live: LiveInfo | None = None
     tempo_estimated: bool = False
 
 
@@ -119,3 +160,8 @@ class SideBResult:
     # Weighted genres of the Side A. Empty (falsy) when no Side A track has
     # genre information, in which case ranking and notes ignore genre.
     genre_profile: GenreProfile = field(default_factory=GenreProfile.empty)
+    # The vector candidates are scored against for this intent: the profile
+    # vector, or for Plot Twist the profile with the valence flipped. Live
+    # tracks use it to get the same distance the dataset rows get.
+    # Not compared: numpy arrays have no truth value.
+    query_vector: Vector | None = field(default=None, compare=False)
