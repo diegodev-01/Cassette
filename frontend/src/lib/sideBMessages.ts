@@ -20,7 +20,7 @@ export const INTENT_OPTIONS: readonly { value: Intent; label: string; descriptio
 
 export const SIDE_B_REASON_MESSAGES: Record<SideBReason, string> = {
   insufficient_audio_features:
-    "We couldn't read the mood of your Side A yet — try adding more tracks.",
+    "None of your Side A tracks are in our mood catalog yet — pick tracks marked “Mood data” and try again.",
   dataset_unavailable: "Recommendations are offline right now.",
   no_candidates:
     "Nothing in the catalog matches that intent for this Side A — try another intent.",
