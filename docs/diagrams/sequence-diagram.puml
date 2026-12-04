@@ -15,6 +15,7 @@ FE -> API: POST /recommend-side-b\n{side_a_tracks, intent, max_side_sec}
 API -> ML: Extraer perfil Side A\n(tags, género, tempo, energy, valence)
 ML -> DS: Consultar features del Lado A\ny vectores de candidatas
 DS --> ML: Vectores y metadatos locales
+note right of ML: Features de cada pista del Lado A (gana el primer nivel que acierta):\n1) exact: audio_features propias o fila del dataset\n2) artist: media de las filas del mismo artista\n3) genre: etiquetas de género y mood (heurísticas compartidas)\n4) default: centroide del dataset\nPesos 1.0 / 0.75 / 0.5 / 0.25; default no aporta si hay otro nivel.\nSin llamadas de red
 ML -> ML: Calcular distancia L2 / KNN\n(sobre-pedir N = min(60, ceil(max_side_sec/210)*3)\ncandidatas, en orden de puntuación)
 ML --> API: Candidatas Side B (orden de puntuación)
 
@@ -46,8 +47,8 @@ API -> ML: Ordenar con suavizado de BPM\n(desde el último tempo del Lado A)
 ML --> API: Orden final
 API -> API: Reconstruir explainability_note por pista\nsobre el orden final (sufijo de transición\nrefiere a la pista previa de la cinta)
 
-API --> FE: Respuesta 200 OK\n{side_b_tracks[{track, explainability_note}], reason,\nprofile_match{matched, ignored}}
-note right of API: reason solo se informa cuando la lista está vacía\n(insufficient_audio_features, dataset_unavailable,\nno_candidates, no_playable_matches)\nprofile_match siempre se informa: matched + ignored = len(side_a_tracks)
+API --> FE: Respuesta 200 OK\n{side_b_tracks[{track, explainability_note}], reason,\nprofile_match{exact, estimated, ignored, estimated_by}}
+note right of API: reason solo se informa cuando la lista está vacía\n(insufficient_audio_features, dataset_unavailable,\nno_candidates, no_playable_matches)\ninsufficient_audio_features es raro: solo si ninguna pista del Lado A es utilizable\nprofile_match siempre se informa:\nexact + estimated + ignored = len(side_a_tracks)\nestimated_by{artist, genre, default} suma estimated
 FE -> FE: Guardar en IndexedDB y renderizar\ntracklist con insignias de origen
 FE --> Usuario: Muestra Lado B listo para reproducir
 @enduml

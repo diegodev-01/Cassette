@@ -24,6 +24,7 @@ Define the functional and non-functional requirements for the Minimum Viable Pro
 - **Side B** is optional: a tape may contain only **Side A**.
 - Users must be able to generate **Side B** from **Side A** by choosing an intent: **Same Vibe**, **Deep Cut Discovery**, or **Plot Twist**.
 - The recommendation engine must extract the acoustic profile and tags from **Side A**, compute vector similarity/KNN against the base dataset, and order tracks by smoothing BPM transitions.
+- **Side B** must work for any **Side A**. When a track is not in the base dataset, its features are estimated from data the backend already has (the artist's other tracks, then genre and mood tags, then the dataset average), with no extra network calls.
 - Each track on **Side B** must include a brief explainability note justifying its selection relative to **Side A**.
 
 ### FR-04: Physical Cassette Customization
