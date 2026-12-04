@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useReducer, useRef, useState } from "react";
+import { reportTapeShared, reportTrackPlayed, type ShareMethod } from "./api/telemetry";
 import { AppHeader } from "./components/layout/AppHeader";
 import { ShareBar } from "./components/layout/ShareBar";
 import { BottomBar, PANEL_LABELS, type PanelId } from "./components/layout/BottomBar";
@@ -15,8 +16,9 @@ import { Dialog } from "./components/ui/Dialog";
 import { Tabs } from "./components/ui/Tabs";
 import { ToastProvider, useToast } from "./components/ui/Toast";
 import { DEFAULT_TAPE_DESIGN } from "./domain/design";
+import { MAX_TRACKS_PER_SIDE } from "./domain/trackId";
 import { canAddTrack, remainingSeconds } from "./domain/tape";
-import type { PlayerDeps } from "./player/types";
+import type { PlayerDeps, TrackStartedInfo } from "./player/types";
 import { usePlayer } from "./player/usePlayer";
 import { useOnlineStatus } from "./player/useOnlineStatus";
 import { useLayoutMode } from "./hooks/useLayoutMode";
@@ -29,7 +31,7 @@ import { useSharedLink } from "./share/useSharedLink";
 import { designReducer } from "./state/designReducer";
 import { initialTapeState, isSideBStale, tapeReducer } from "./state/tapeReducer";
 import { readStoredSideBLanguages, writeStoredSideBLanguages } from "./storage/languagePreference";
-import type { LanguageCode } from "./types/sideB";
+import type { Intent, LanguageCode, SideBEntry } from "./types/sideB";
 import type { Track } from "./types/track";
 
 interface AppProps {
@@ -125,7 +127,37 @@ function Console({ playerDeps }: AppProps) {
   const sideBTracks = useMemo(() => state.sideB.map((entry) => entry.track), [state.sideB]);
 
   // One engine for the player and the Side B list, so a row can play, and a new Side B can reset it.
-  const player = usePlayer(state.sideA, sideBTracks, playerDeps);
+  // The intent each Side B entry was generated with. The panel knows it when it generates or
+  // replaces, and the player knows only the track. It is keyed by the entry object, so a Side B
+  // that did not come from here (a loaded tape) has no intent and reports `null`.
+  const sideBIntents = useRef(new WeakMap<SideBEntry, Intent>());
+
+  // Anonymous usage data, and nothing the user typed: IDs, the side and a few settings. `reportTrackPlayed`
+  // does nothing when the user opted out, and never waits or throws.
+  const reportTrackStarted = (info: TrackStartedInfo) => {
+    if (info.side === "A") {
+      reportTrackPlayed({
+        track_id: info.track_id,
+        side: "A",
+        origin: null,
+        intent: null,
+        language: null,
+        preview: info.isPreview,
+      });
+      return;
+    }
+    const entry = state.sideB.find((candidate) => candidate.track.track_id === info.track_id);
+    reportTrackPlayed({
+      track_id: info.track_id,
+      side: "B",
+      origin: entry?.origin ?? null,
+      intent: (entry && sideBIntents.current.get(entry)) ?? null,
+      language: entry?.language ?? null,
+      preview: info.isPreview,
+    });
+  };
+
+  const player = usePlayer(state.sideA, sideBTracks, playerDeps, reportTrackStarted);
 
   const { link, dismiss } = useSharedLink();
 
@@ -155,6 +187,17 @@ function Console({ playerDeps }: AppProps) {
   const changeSideBLanguages = (languages: LanguageCode[]) => {
     dispatch({ type: "setSideBLanguages", languages });
     writeStoredSideBLanguages(languages);
+  };
+
+  // How the tape was shared, and what it held: the format, the track counts and the Side B languages.
+  const reportShared = (method: ShareMethod) => {
+    reportTapeShared({
+      method,
+      format: state.format,
+      side_a_count: Math.min(state.sideA.length, MAX_TRACKS_PER_SIDE),
+      side_b_count: Math.min(state.sideB.length, MAX_TRACKS_PER_SIDE),
+      languages: [...state.sideBLanguages],
+    });
   };
 
   const openShared = async (): Promise<boolean> => {
@@ -239,6 +282,7 @@ function Console({ playerDeps }: AppProps) {
           contactInvalid={!contactForm.contact.ok}
           mobile={mobile}
           onOpenShare={() => setShareOpen(true)}
+          onShared={reportShared}
           shareButtonRef={shareButtonRef}
         />
       </div>
@@ -302,10 +346,14 @@ function Console({ playerDeps }: AppProps) {
                     player={player}
                     languages={state.sideBLanguages}
                     onLanguagesChange={changeSideBLanguages}
-                    onGenerated={(entries) => dispatch({ type: "setSideB", entries })}
-                    onReplaced={(index, trackId, entry) =>
-                      dispatch({ type: "replaceSideBEntry", index, trackId, entry })
-                    }
+                    onGenerated={(entries, intent) => {
+                      for (const entry of entries) sideBIntents.current.set(entry, intent);
+                      dispatch({ type: "setSideB", entries });
+                    }}
+                    onReplaced={(index, trackId, entry, intent) => {
+                      sideBIntents.current.set(entry, intent);
+                      dispatch({ type: "replaceSideBEntry", index, trackId, entry });
+                    }}
                     onClear={() => dispatch({ type: "clearSideB" })}
                   />
                 ),
@@ -381,6 +429,7 @@ function Console({ playerDeps }: AppProps) {
         mobile={mobile}
         tape={shareTape}
         contactForm={contactForm}
+        onShared={reportShared}
         returnFocusRef={shareButtonRef}
       />
     </div>

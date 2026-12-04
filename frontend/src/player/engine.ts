@@ -130,6 +130,8 @@ export class PlayerEngine {
   /** Incremented to cancel the load or request in flight. */
   private token = 0;
   private wantPlay = false;
+  /** `onTrackStarted` has been called for the current start. Reset by `startTrack`. */
+  private startReported = false;
   /** One re-resolve per track, then the track is skipped. */
   private retried = false;
   /** The URL being loaded came from an earlier resolve, so it may have expired. */
@@ -319,6 +321,9 @@ export class PlayerEngine {
         this.status = this.stage === "ready" ? "playing" : "loading";
         this.playElement(this.active);
         this.publish();
+        // Normally a no-op: a paused track already started. It covers a track that loaded while
+        // the browser blocked it, and the user has now pressed Play.
+        if (this.status === "playing") this.noteStarted();
       } else {
         this.startTrack(this.trackIndex, this.resumeTime);
       }
@@ -525,6 +530,7 @@ export class PlayerEngine {
     this.stopScrub();
     this.releaseActive();
     this.retried = false;
+    this.startReported = false;
     this.wantPlay = true;
     this.trackIndex = index;
     this.current = null;
@@ -687,6 +693,24 @@ export class PlayerEngine {
     }
     if (this.wantPlay) this.status = "playing";
     this.publish();
+    // `canplay` fires again after `recover()`, so `startReported` keeps this to once per start.
+    if (this.status === "playing") this.noteStarted();
+  }
+
+  /** Tells `onTrackStarted` the current track started, once per `startTrack`. */
+  private noteStarted(): void {
+    if (this.startReported || !this.current) return;
+    this.startReported = true;
+    try {
+      this.deps.onTrackStarted?.({
+        track_id: this.current.track_id,
+        side: this.side,
+        index: this.trackIndex,
+        isPreview: isPreviewTrack(this.current),
+      });
+    } catch {
+      // A listener must not disturb playback.
+    }
   }
 
   private connectSource(element: AudioLike): boolean {

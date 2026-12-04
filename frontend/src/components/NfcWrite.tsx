@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import type { OnShared } from "../api/telemetry";
 import {
   NFC_MAX_URL_BYTES,
   NFC_MESSAGES,
@@ -10,6 +11,8 @@ import {
 interface NfcWriteProps {
   /** The share URL. The caller renders this only when encoding succeeded. */
   url: string;
+  /** Called after the link was written to a tag. */
+  onShared?: OnShared;
 }
 
 type Outcome = { url: string; kind: "success" | "error"; message: string };
@@ -21,7 +24,7 @@ const BUTTON = "ui-button ui-button-sm";
  * click handler (Web NFC requires a user gesture), and "Cancel" aborts it through an
  * `AbortController`.
  */
-export function NfcWrite({ url }: NfcWriteProps) {
+export function NfcWrite({ url, onShared }: NfcWriteProps) {
   const [writing, setWriting] = useState(false);
   const [outcome, setOutcome] = useState<Outcome | null>(null);
   const controller = useRef<AbortController | null>(null);
@@ -60,6 +63,7 @@ export function NfcWrite({ url }: NfcWriteProps) {
         if (controller.current !== abort) return;
         setWriting(false);
         setOutcome({ url, kind: "success", message: NFC_MESSAGES.success });
+        onShared?.("nfc");
       },
       (error: unknown) => {
         if (controller.current !== abort) return;

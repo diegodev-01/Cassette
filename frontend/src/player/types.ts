@@ -101,6 +101,17 @@ export interface HissStorage {
   save(enabled: boolean): void;
 }
 
+/** A track that has really started to play. */
+export interface TrackStartedInfo {
+  track_id: string;
+  /** The side the track is on. */
+  side: SideId;
+  /** Index of the track on that side. */
+  index: number;
+  /** True when the track plays only a short preview. */
+  isPreview: boolean;
+}
+
 export interface PlayerDeps {
   /** Called twice: one element for CORS playback and one for the non-CORS fallback. */
   createAudio: () => AudioLike;
@@ -111,6 +122,13 @@ export interface PlayerDeps {
   hiss?: HissStorage;
   /** The clock for `playback.resolvedAt`, in milliseconds. Defaults to `Date.now`. Tests pass their own. */
   now?: () => number;
+  /**
+   * Called once each time a track starts to play: Play from stopped, a row Play, the next track
+   * after one ends, and next or previous while playing. It is not called when Play resumes a
+   * paused track, when the URL is re-resolved after an error, or when the track fails to load.
+   * A throw is ignored, so a listener cannot disturb playback.
+   */
+  onTrackStarted?: (info: TrackStartedInfo) => void;
 }
 
 export type PlayerStatus = "idle" | "loading" | "playing" | "paused";

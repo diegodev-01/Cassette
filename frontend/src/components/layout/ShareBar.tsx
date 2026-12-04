@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type ComponentProps, type RefObject } from "react";
+import type { OnShared } from "../../api/telemetry";
 import { COPIED_MESSAGE, COPIED_RESET_MS, COPY_FAILED_MESSAGE, copyText } from "../../share/copy";
 import { isNfcSupported } from "../../share/nfc";
 import { currentBaseUrl, encodeShareUrl, type Contact, type ShareableTape } from "../../share/payload";
@@ -34,6 +35,8 @@ interface ShareBarProps {
    */
   mobile: boolean;
   onOpenShare: () => void;
+  /** Called after the link was copied. */
+  onShared?: OnShared;
   /** Gets "Share…", so focus can return to it when the modal closes. */
   shareButtonRef: RefObject<HTMLButtonElement | null>;
 }
@@ -65,6 +68,7 @@ export function ShareBar({
   baseUrl,
   mobile,
   onOpenShare,
+  onShared,
   shareButtonRef,
 }: ShareBarProps) {
   const base = baseUrl ?? currentBaseUrl();
@@ -98,6 +102,7 @@ export function ShareBar({
         : { ok: false, text: mobile ? MOBILE_COPY_FAILED : COPY_FAILED_MESSAGE },
     );
     if (copied) {
+      onShared?.("copy_bar");
       resetTimer.current = window.setTimeout(() => {
         resetTimer.current = null;
         setCopyNote(null);

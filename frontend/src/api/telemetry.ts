@@ -18,6 +18,9 @@ export type ShareMethod =
   | "x"
   | "nfc";
 
+/** What a share action calls when it succeeds. The page turns it into a `tape_shared` event. */
+export type OnShared = (method: ShareMethod) => void;
+
 export interface TrackPlayedEvent {
   event: "track_played";
   track_id: string;

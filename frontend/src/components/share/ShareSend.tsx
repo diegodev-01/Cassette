@@ -1,4 +1,5 @@
 import { useState } from "react";
+import type { OnShared } from "../../api/telemetry";
 import type { TapeDesign } from "../../domain/design";
 import {
   QUICK_LINKS_PRIVACY_NOTE,
@@ -15,6 +16,8 @@ interface ShareSendProps {
   design: TapeDesign;
   /** Id of the text that says why there is no link. The disabled actions point to it. */
   blockedReasonId?: string;
+  /** Called after the system share sheet finished, and when a quick link is clicked. */
+  onShared?: OnShared;
 }
 
 const BUTTON = "ui-button ui-button-sm";
@@ -36,7 +39,7 @@ function canShareNatively(): boolean {
  * links that open a mail or messaging app. Those apps receive the whole link, so a note says so
  * right above them.
  */
-export function ShareSend({ url, design, blockedReasonId }: ShareSendProps) {
+export function ShareSend({ url, design, blockedReasonId, onShared }: ShareSendProps) {
   const [failure, setFailure] = useState<{ url: string } | null>(null);
   const blocked = url === null;
   const describedBy = blocked ? blockedReasonId : undefined;
@@ -47,10 +50,11 @@ export function ShareSend({ url, design, blockedReasonId }: ShareSendProps) {
     try {
       await navigator.share({ title: shareTitle(design), text: shareMessage(design), url });
     } catch (error) {
-      // Closing the share sheet is not an error.
-      if (isAbortError(error)) return;
-      setFailure({ url });
+      // Closing the share sheet is not an error, and it is not a share either.
+      if (!isAbortError(error)) setFailure({ url });
+      return;
     }
+    onShared?.("native_share");
   };
 
   const links = url === null ? null : quickLinks(url, shareTitle(design), shareMessage(design));
@@ -96,6 +100,7 @@ export function ShareSend({ url, design, blockedReasonId }: ShareSendProps) {
                   target="_blank"
                   rel="noopener noreferrer"
                   aria-describedby={PRIVACY_NOTE_ID}
+                  onClick={() => onShared?.(link.id)}
                   className={`${BUTTON} inline-block`}
                 >
                   {link.label}

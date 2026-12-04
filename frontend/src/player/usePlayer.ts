@@ -1,8 +1,8 @@
-import { useEffect, useState, useSyncExternalStore } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import type { Track } from "../types/track";
 import { browserPlayerDeps } from "./browser";
 import { PlayerEngine } from "./engine";
-import type { PlayerDeps, PlayerState } from "./types";
+import type { PlayerDeps, PlayerState, TrackStartedInfo } from "./types";
 
 export interface UsePlayerResult {
   engine: PlayerEngine;
@@ -18,8 +18,21 @@ export function usePlayer(
   sideA: readonly Track[],
   sideB: readonly Track[],
   deps?: PlayerDeps,
+  onTrackStarted?: (info: TrackStartedInfo) => void,
 ): UsePlayerResult {
-  const [engine] = useState(() => new PlayerEngine(deps ?? browserPlayerDeps()));
+  // The engine is made once, so it calls the latest listener through a ref.
+  const listener = useRef(onTrackStarted);
+  listener.current = onTrackStarted;
+  const [engine] = useState(() => {
+    const base = deps ?? browserPlayerDeps();
+    return new PlayerEngine({
+      ...base,
+      onTrackStarted: (info) => {
+        base.onTrackStarted?.(info);
+        listener.current?.(info);
+      },
+    });
+  });
   const state = useSyncExternalStore(engine.subscribe, engine.getState, engine.getState);
 
   useEffect(() => {

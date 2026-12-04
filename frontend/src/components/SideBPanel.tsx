@@ -41,9 +41,10 @@ interface SideBPanelProps {
   /** The languages Side B is restricted to. Empty means any language. */
   languages: readonly LanguageCode[];
   onLanguagesChange: (languages: LanguageCode[]) => void;
-  onGenerated: (entries: SideBEntry[]) => void;
+  /** `intent` is the one the entries were generated with. */
+  onGenerated: (entries: SideBEntry[], intent: Intent) => void;
   /** One entry was swapped in place. `trackId` is the track that was at `index` before. */
-  onReplaced: (index: number, trackId: string, entry: SideBEntry) => void;
+  onReplaced: (index: number, trackId: string, entry: SideBEntry, intent: Intent) => void;
   onClear: () => void;
 }
 
@@ -204,7 +205,7 @@ export function SideBPanel({
         languageFallback: response.language_fallback,
       });
       setAppliedLanguages(languages.join(","));
-      onGenerated(response.side_b_tracks);
+      onGenerated(response.side_b_tracks, intent);
       player?.engine.resetSideB();
       setRequest({ kind: "idle" });
     } catch {
@@ -283,7 +284,7 @@ export function SideBPanel({
             languageTier(entry.language, languages) === "out",
         };
       });
-      onReplaced(index, targetId, entry);
+      onReplaced(index, targetId, entry, intent);
       finish();
     } catch {
       if (abort.signal.aborted) return;

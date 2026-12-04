@@ -1,5 +1,6 @@
 import { useRef, useState } from "react";
 import { QRCodeSVG } from "qrcode.react";
+import type { OnShared } from "../api/telemetry";
 import { downloadBlob } from "../lib/download";
 
 export const QR_LABEL = "QR code for this tape's share link";
@@ -15,6 +16,8 @@ interface ShareQrProps {
   url: string | null;
   /** Id of the text that says why there is no link. The disabled buttons point to it. */
   blockedReasonId?: string;
+  /** Called after a QR file was produced. */
+  onShared?: OnShared;
 }
 
 const BUTTON = "ui-button ui-button-sm";
@@ -73,7 +76,7 @@ async function pngFile(svg: SVGSVGElement, size: number): Promise<Blob> {
  * light background, so it scans on the dark page, with downloads as SVG and as PNG. The phone
  * camera opens the URL, so there is no scanner in the app.
  */
-export function ShareQr({ url, blockedReasonId }: ShareQrProps) {
+export function ShareQr({ url, blockedReasonId, onShared }: ShareQrProps) {
   const svg = useRef<SVGSVGElement>(null);
   const [failed, setFailed] = useState(false);
   const blocked = url === null;
@@ -86,7 +89,9 @@ export function ShareQr({ url, blockedReasonId }: ShareQrProps) {
       downloadBlob(await pngFile(svg.current, QR_PNG_SIZE), QR_PNG_DOWNLOAD_NAME);
     } catch {
       setFailed(true);
+      return;
     }
+    onShared?.("qr_png");
   };
 
   return (
@@ -112,7 +117,9 @@ export function ShareQr({ url, blockedReasonId }: ShareQrProps) {
           disabled={blocked}
           aria-describedby={describedBy}
           onClick={() => {
-            if (svg.current) downloadBlob(svgFile(svg.current), QR_DOWNLOAD_NAME);
+            if (!svg.current) return;
+            downloadBlob(svgFile(svg.current), QR_DOWNLOAD_NAME);
+            onShared?.("qr_svg");
           }}
           className={BUTTON}
         >

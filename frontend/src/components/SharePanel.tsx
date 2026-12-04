@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type ChangeEvent } from "react";
+import type { OnShared } from "../api/telemetry";
 import { CONTACT_LIMITS, type ContactField } from "../share/contact";
 import { COPIED_MESSAGE, COPIED_RESET_MS, COPY_FAILED_MESSAGE, copyText } from "../share/copy";
 import { shareOverageHint } from "../share/measure";
@@ -31,6 +32,8 @@ interface SharePanelProps {
    * Without it, the panel keeps its own.
    */
   contactForm?: ContactForm;
+  /** Called after a share action succeeded, with how the tape was shared. */
+  onShared?: OnShared;
 }
 
 const BUTTON = "ui-button ui-button-sm";
@@ -60,7 +63,7 @@ function tooLargeMessage(length: number, hasContact: boolean): string {
  * mail and messaging apps, an NFC tag). Nothing is cut to fit: a tape that is too big keeps the
  * actions in view but disabled, with what to remove.
  */
-export function SharePanel({ tape, baseUrl, contactForm }: SharePanelProps) {
+export function SharePanel({ tape, baseUrl, contactForm, onShared }: SharePanelProps) {
   const ownForm = useContactForm();
   const { fields, setFields, contact } = contactForm ?? ownForm;
   const [copyStatus, setCopyStatus] = useState<{ ok: boolean; text: string } | null>(null);
@@ -91,6 +94,7 @@ export function SharePanel({ tape, baseUrl, contactForm }: SharePanelProps) {
     const copied = await copyText(share.url, linkInput.current);
     setCopyStatus(copied ? { ok: true, text: COPIED_MESSAGE } : { ok: false, text: COPY_FAILED_MESSAGE });
     if (copied) {
+      onShared?.("copy_modal");
       resetTimer.current = window.setTimeout(() => {
         resetTimer.current = null;
         setCopyStatus(null);
@@ -200,7 +204,11 @@ export function SharePanel({ tape, baseUrl, contactForm }: SharePanelProps) {
 
           <div className="flex flex-col gap-2">
             <h3 className={HEADING}>QR code</h3>
-            <ShareQr url={share?.ok ? share.url : null} blockedReasonId={BLOCKED_REASON_ID} />
+            <ShareQr
+              url={share?.ok ? share.url : null}
+              blockedReasonId={BLOCKED_REASON_ID}
+              onShared={onShared}
+            />
           </div>
 
           <div className="flex flex-col gap-2">
@@ -209,10 +217,11 @@ export function SharePanel({ tape, baseUrl, contactForm }: SharePanelProps) {
               url={share?.ok ? share.url : null}
               design={tape.design}
               blockedReasonId={BLOCKED_REASON_ID}
+              onShared={onShared}
             />
           </div>
 
-          {share?.ok && <NfcWrite url={share.url} />}
+          {share?.ok && <NfcWrite url={share.url} onShared={onShared} />}
         </>
       ) : null}
     </section>

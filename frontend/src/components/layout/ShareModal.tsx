@@ -1,4 +1,5 @@
 import type { RefObject } from "react";
+import type { OnShared } from "../../api/telemetry";
 import type { ShareableTape } from "../../share/payload";
 import type { ContactForm } from "../../share/useContactForm";
 import { SharePanel } from "../SharePanel";
@@ -11,11 +12,13 @@ interface ShareModalProps {
   mobile: boolean;
   tape: ShareableTape | null;
   contactForm: ContactForm;
+  /** Called after a share action succeeded. */
+  onShared?: OnShared;
   returnFocusRef: RefObject<HTMLElement | null>;
 }
 
 /** The Share experience. It opens from the header button, or from the bottom bar on mobile. */
-export function ShareModal({ open, onClose, mobile, tape, contactForm, returnFocusRef }: ShareModalProps) {
+export function ShareModal({ open, onClose, mobile, tape, contactForm, onShared, returnFocusRef }: ShareModalProps) {
   return (
     <Dialog
       open={open}
@@ -28,7 +31,7 @@ export function ShareModal({ open, onClose, mobile, tape, contactForm, returnFoc
       dismissible
       returnFocusRef={returnFocusRef}
     >
-      <SharePanel tape={tape} contactForm={contactForm} />
+      <SharePanel tape={tape} contactForm={contactForm} onShared={onShared} />
     </Dialog>
   );
 }
