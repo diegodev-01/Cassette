@@ -4,6 +4,7 @@ from dataclasses import dataclass, field
 from enum import StrEnum
 
 from app.dataset.schema import DatasetRow
+from app.recommender.genres import GenreMatch, GenreProfile
 
 
 class Intent(StrEnum):
@@ -23,11 +24,16 @@ class SideBReason(StrEnum):
 
 @dataclass(frozen=True)
 class SideBCandidate:
-    """A dataset row picked for Side B."""
+    """A dataset row picked for Side B.
+
+    `match` is the genre information the notes use: its bucket and the genre it
+    shares or relates to. None when the Side A has no genre information.
+    """
 
     row: DatasetRow
     score: float
     explainability_note: str = ""
+    match: GenreMatch | None = None
 
 
 @dataclass(frozen=True)
@@ -68,3 +74,6 @@ class SideBResult:
     # Tempo of the last Side A track that contributes to the profile (it may be
     # estimated): where smoothing starts.
     last_tempo: float | None = None
+    # Weighted genres of the Side A. Empty (falsy) when no Side A track has
+    # genre information, in which case ranking and notes ignore genre.
+    genre_profile: GenreProfile = field(default_factory=GenreProfile.empty)

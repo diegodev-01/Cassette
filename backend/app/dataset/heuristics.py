@@ -394,6 +394,19 @@ def genres_for_tag(tag: str) -> tuple[str, ...]:
     return GENRE_ALIASES.get(key, ())
 
 
+def canonical_genres(tags: Iterable[str]) -> set[str]:
+    """The set of `GENRE_PRIORS` keys the tags map to.
+
+    Tags that are already a prior key stay, aliases (`GENRE_ALIASES`) map to
+    their keys, and everything else is dropped. Moods are not genres, so a mood
+    tag never adds one. The result is a set: sort it where order matters.
+    """
+    genres: set[str] = set()
+    for tag in tags:
+        genres.update(genres_for_tag(tag))
+    return genres
+
+
 def as_float(value: Any) -> float | None:
     if isinstance(value, bool) or not isinstance(value, (int, float)):
         return None

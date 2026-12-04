@@ -96,3 +96,45 @@ def test_as_float_rejects_bools_strings_and_non_finite():
     assert h.as_float("3") is None
     assert h.as_float(float("nan")) is None
     assert h.as_float(float("inf")) is None
+
+
+# --- canonical_genres ---------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("tags", "expected"),
+    [
+        # iTunes primaryGenreName (a single tag)
+        (["Hip-Hop/Rap"], {"hip-hop"}),
+        (["Alternative"], {"alternative"}),
+        (["R&B/Soul"], {"r&b"}),
+        (["Singer/Songwriter"], {"folk", "acoustic"}),
+        (["Dance"], {"electronic"}),
+        (["Children's Music"], set()),
+        # Audius genre plus mood: the mood adds nothing
+        (["Metal", "Gritty"], {"metal"}),
+        (["Electronic", "Energizing"], {"electronic"}),
+        (["Soundtrack", "Other"], {"classical", "pop"}),
+        (["Lo-Fi"], {"hip-hop", "ambient"}),
+        # Deezer chart labels written by the dataset builder (already prior keys)
+        (["pop"], {"pop"}),
+        (["rock"], {"rock"}),
+        (["hip-hop"], {"hip-hop"}),
+        (["r&b"], {"r&b"}),
+        (["latin"], {"latin"}),
+        (["metal"], {"metal"}),
+        # several tags, duplicates collapse
+        (["Rock", "hard rock", "Pop"], {"rock", "pop"}),
+        # unknown, mood-only and empty
+        (["Podcasts", "80s"], set()),
+        (["fiery", "melancholy"], set()),
+        ([], set()),
+    ],
+)
+def test_canonical_genres(tags, expected):
+    assert h.canonical_genres(tags) == expected
+
+
+def test_canonical_genres_are_always_prior_keys():
+    every_tag = [*h.GENRE_ALIASES, *h.GENRE_PRIORS, *h.MOOD_ENERGY_DELTA]
+    assert h.canonical_genres(every_tag) <= set(h.GENRE_PRIORS)

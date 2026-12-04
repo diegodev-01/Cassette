@@ -80,6 +80,16 @@ def sample_rows() -> list[DatasetRow]:
     return load_dataset(SAMPLE)
 
 
+@pytest.fixture(scope="module")
+def untagged_rows(sample_rows) -> list[DatasetRow]:
+    """The fixture without tags: no genre info, so genre re-ranking is off.
+
+    The pinned rankings below predate genre tiers. They must come out the same
+    whenever the Side A has no genres.
+    """
+    return [row.model_copy(update={"tags": []}) for row in sample_rows]
+
+
 # Side A made of dataset rows ds1, ds14 and ds20 (features come from the dataset).
 @pytest.fixture
 def side_a() -> list[Track]:
@@ -117,15 +127,15 @@ def test_intent_can_be_given_as_its_string_value(sample_rows, side_a):
 # --- strategies on the fixture --------------------------------------------
 
 
-def test_same_vibe_on_the_fixture(sample_rows, side_a):
-    result = run(side_a, Intent.SAME_VIBE, sample_rows, limit=8)
+def test_same_vibe_on_the_fixture(untagged_rows, side_a):
+    result = run(side_a, Intent.SAME_VIBE, untagged_rows, limit=8)
     # Selected by distance, then ordered by BPM from Side A's last tempo (128).
     assert ids(result) == ["ds10", "ds9", "ds5", "ds6", "ds26", "ds13", "ds28", "ds3"]
     assert top_by_score(result) == ["ds9", "ds3", "ds10", "ds26", "ds28", "ds5", "ds6", "ds13"]
 
 
-def test_deep_cut_on_the_fixture(sample_rows, side_a):
-    result = run(side_a, Intent.DEEP_CUT_DISCOVERY, sample_rows, limit=8)
+def test_deep_cut_on_the_fixture(untagged_rows, side_a):
+    result = run(side_a, Intent.DEEP_CUT_DISCOVERY, untagged_rows, limit=8)
     assert ids(result) == ["ds28", "ds5", "ds25", "ds26", "ds30", "ds18", "ds19", "ds13"]
     assert top_by_score(result) == ["ds26", "ds28", "ds5", "ds19", "ds25", "ds18", "ds30", "ds13"]
 
@@ -598,10 +608,10 @@ def test_feature_index_may_be_missing_when_tracks_carry_features():
 # --- smooth=False (used by POST /recommend-side-b) ----------------------------
 
 
-def test_smooth_false_keeps_score_order_without_notes(sample_rows, side_a):
-    smoothed = run(side_a, Intent.SAME_VIBE, sample_rows, limit=8)
+def test_smooth_false_keeps_score_order_without_notes(untagged_rows, side_a):
+    smoothed = run(side_a, Intent.SAME_VIBE, untagged_rows, limit=8)
     raw = recommend_side_b(
-        side_a, Intent.SAME_VIBE, *engine(sample_rows), limit=8, smooth=False
+        side_a, Intent.SAME_VIBE, *engine(untagged_rows), limit=8, smooth=False
     )
     assert top_by_score(raw) == ids(raw)
     assert sorted(ids(raw)) == sorted(ids(smoothed))

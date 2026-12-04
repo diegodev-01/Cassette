@@ -26,6 +26,7 @@ from app.dataset.heuristics import (
     base_danceability,
     base_energy,
     base_valence,
+    canonical_genres,
     clip01,
     genres_for_tag,
     is_known_mood,
@@ -61,10 +62,15 @@ TIER_WEIGHTS: dict[Tier, float] = {
 
 @dataclass(frozen=True)
 class SideAPoint:
-    """Features of one Side A track and the tier they came from."""
+    """Features of one Side A track and the tier they came from.
+
+    `genres` are the canonical genres the track adds to the Side A genre
+    profile, by tier (see `side_a_genres`). Empty for `default`.
+    """
 
     point: FeaturePoint
     tier: Tier
+    genres: frozenset[str] = frozenset()
 
     @property
     def weight(self) -> float:
@@ -91,21 +97,28 @@ def _is_blank(text: str) -> bool:
     return not text.strip()
 
 
-def artist_estimate(artist: str, vector_index: VectorIndex) -> FeaturePoint | None:
-    """Mean features of the dataset rows by `artist`, or None.
+def matched_artist_key(artist: str, vector_index: VectorIndex) -> str | None:
+    """Normalized key of the dataset artist `artist` refers to, or None.
 
     The full normalized artist is tried first, then the first artist of a
     multi-artist string.
     """
     if _is_blank(artist):
         return None
-    point = vector_index.artist_point(artist_key(artist))
-    if point is not None:
-        return point
+    key = artist_key(artist)
+    if vector_index.artist_point(key) is not None:
+        return key
     first = first_artist(artist)
     if not first or first == artist.strip():
         return None
-    return vector_index.artist_point(artist_key(first))
+    key = artist_key(first)
+    return key if vector_index.artist_point(key) is not None else None
+
+
+def artist_estimate(artist: str, vector_index: VectorIndex) -> FeaturePoint | None:
+    """Mean features of the dataset rows by `artist`, or None."""
+    key = matched_artist_key(artist, vector_index)
+    return None if key is None else vector_index.artist_point(key)
 
 
 def genre_estimate(tags: Sequence[str]) -> FeaturePoint | None:
@@ -164,6 +177,44 @@ def exact_point(track: Track, feature_index: FeatureIndex | None) -> FeaturePoin
     return None
 
 
+def side_a_genres(
+    track: Track,
+    tier: Tier,
+    feature_index: FeatureIndex | None,
+    vector_index: VectorIndex,
+) -> frozenset[str]:
+    """Canonical genres a Side A track adds to the genre profile, by tier.
+
+    * `exact`: the track's own tags plus the tags of its matched dataset row.
+    * `artist`: the union of the tags of that artist's dataset rows.
+    * `genre`: the track's tags.
+    * `default`: none, the track carries no information about this Side A.
+    """
+    if tier is Tier.EXACT:
+        genres = canonical_genres(track.tags)
+        row = feature_index.lookup(track.artist, track.title) if feature_index else None
+        if row is not None:
+            genres |= canonical_genres(row.tags)
+        return frozenset(genres)
+    if tier is Tier.ARTIST:
+        key = matched_artist_key(track.artist, vector_index)
+        return vector_index.artist_genres(key) if key is not None else frozenset()
+    if tier is Tier.GENRE:
+        return frozenset(canonical_genres(track.tags))
+    return frozenset()
+
+
+def _with_genres(
+    point: FeaturePoint,
+    tier: Tier,
+    track: Track,
+    feature_index: FeatureIndex | None,
+    vector_index: VectorIndex,
+) -> SideAPoint:
+    genres = side_a_genres(track, tier, feature_index, vector_index)
+    return SideAPoint(point, tier, genres)
+
+
 def resolve_side_a_track(
     track: Track,
     feature_index: FeatureIndex | None,
@@ -178,13 +229,13 @@ def resolve_side_a_track(
     """
     point = exact_point(track, feature_index)
     if point is not None:
-        return SideAPoint(point, Tier.EXACT)
+        return _with_genres(point, Tier.EXACT, track, feature_index, vector_index)
     point = artist_estimate(track.artist, vector_index)
     if point is not None:
-        return SideAPoint(point, Tier.ARTIST)
+        return _with_genres(point, Tier.ARTIST, track, feature_index, vector_index)
     point = genre_estimate(track.tags)
     if point is not None:
-        return SideAPoint(point, Tier.GENRE)
+        return _with_genres(point, Tier.GENRE, track, feature_index, vector_index)
     if _is_blank(track.artist) and _is_blank(track.title):
         return None
     centroid = vector_index.centroid

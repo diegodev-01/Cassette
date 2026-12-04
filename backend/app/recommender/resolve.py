@@ -11,7 +11,7 @@ import asyncio
 import logging
 import math
 from collections.abc import Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 import httpx
 
@@ -30,6 +30,7 @@ from app.models.side_b import (
 from app.models.track import Track
 from app.recommender.engine import recommend_side_b
 from app.recommender.explain import explain
+from app.recommender.genres import Bucket, GenreProfile
 from app.recommender.index import VectorIndex
 from app.recommender.models import Intent, SideBCandidate, SideBReason, SideBResult
 from app.recommender.smoothing import smooth_bpm
@@ -168,7 +169,24 @@ def _effective(item: Resolved) -> SideBCandidate:
     if features is None or features.tempo == item.candidate.row.tempo:
         return item.candidate
     row = item.candidate.row.model_copy(update={"tempo": features.tempo})
-    return SideBCandidate(row=row, score=item.candidate.score)
+    return replace(item.candidate, row=row)
+
+
+_LOGGED_GENRES = 3
+
+
+def _format_genres(profile: GenreProfile) -> str:
+    """`metal:0.67,rock:0.33` (top 3, rounded), or `none` without genres."""
+    top = profile.top(_LOGGED_GENRES)
+    return ",".join(f"{genre}:{weight:.2f}" for genre, weight in top) or "none"
+
+
+def _bucket_counts(fitted: Sequence[SideBCandidate]) -> dict[Bucket, int]:
+    counts = dict.fromkeys(Bucket, 0)
+    for candidate in fitted:
+        if candidate.match is not None and candidate.match.bucket is not None:
+            counts[candidate.match.bucket] += 1
+    return counts
 
 
 def _respond(
@@ -178,12 +196,20 @@ def _respond(
     entries: list[SideBEntry],
     reason: SideBReason | None,
     fitted: int,
+    fitted_candidates: Sequence[SideBCandidate] = (),
 ) -> RecommendSideBResponse:
-    """The response, plus the one INFO line per request (counts only)."""
+    """The response, plus the one INFO line per request.
+
+    Counts and genre names only. The bucket counts are those of the fitted
+    tracks: `same`, `related` and `other` stay 0 for Plot Twist and when the
+    Side A has no genres.
+    """
     counts = result.counts
+    buckets = _bucket_counts(fitted_candidates)
     logger.info(
         "side b: intent=%s side_a=%d exact=%d estimated=%d "
-        "(artist=%d genre=%d default=%d) ignored=%d reason=%s fitted=%d",
+        "(artist=%d genre=%d default=%d) ignored=%d reason=%s fitted=%d "
+        "genres=%s same=%d related=%d other=%d",
         intent.value,
         side_a_count,
         counts.exact,
@@ -194,6 +220,10 @@ def _respond(
         counts.ignored,
         reason.value if reason is not None else "none",
         fitted,
+        _format_genres(result.genre_profile),
+        buckets[Bucket.SAME],
+        buckets[Bucket.RELATED],
+        buckets[Bucket.OTHER],
     )
     return RecommendSideBResponse(
         side_b_tracks=entries,
@@ -276,4 +306,12 @@ async def build_side_b(
             SideBEntry(track=track_by_row[candidate.row.dataset_id], explainability_note=note)
         )
         previous_tempo = candidate.row.tempo
-    return _respond(intent, len(side_a), result, entries, None, len(fitted))
+    return _respond(
+        intent,
+        len(side_a),
+        result,
+        entries,
+        None,
+        len(fitted),
+        [p.candidate for p in picks],
+    )

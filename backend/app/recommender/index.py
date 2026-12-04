@@ -9,6 +9,7 @@ import faiss
 import numpy as np
 
 from app.aggregator.dedup import dedup_key
+from app.dataset.heuristics import canonical_genres
 from app.dataset.schema import DatasetRow
 from app.recommender.vectors import (
     VECTOR_DIM,
@@ -37,8 +38,9 @@ class VectorIndex:
     Search is exact, and ties are broken by `dataset_id`, so results are
     deterministic. Distances are true L2 (FAISS reports squared L2).
 
-    The per-row `dedup_key`, the normalized artist key, the artist row counts,
-    the per-artist mean features and the dataset centroid are computed once
+    The per-row `dedup_key`, the normalized artist key, the canonical genres,
+    the artist row counts, the per-artist mean features and genres and the
+    dataset centroid are computed once
     here, so the engine does not repeat them on every request. Rows are immutable and shared across requests.
     """
 
@@ -62,6 +64,16 @@ class VectorIndex:
             if point is not None:
                 self._artist_points[key] = point
         self._centroid = mean_point(self._rows, default_danceability)
+        # Canonical genres per row, and per artist (the union over its rows).
+        self._row_genres = tuple(
+            frozenset(canonical_genres(r.tags)) for r in self._rows
+        )
+        artist_genres: dict[str, set[str]] = defaultdict(set)
+        for key, genres in zip(self._artist_keys, self._row_genres, strict=True):
+            artist_genres[key].update(genres)
+        self._artist_genres = {
+            key: frozenset(genres) for key, genres in artist_genres.items()
+        }
         self._index = faiss.IndexFlatL2(VECTOR_DIM)
         if self._rows:
             matrix = np.stack(
@@ -96,6 +108,14 @@ class VectorIndex:
     def artist_point(self, key: str) -> FeaturePoint | None:
         """Mean features of the rows whose normalized artist key is `key`."""
         return self._artist_points.get(key)
+
+    def artist_genres(self, key: str) -> frozenset[str]:
+        """Union of the canonical genres of the rows by the artist `key`."""
+        return self._artist_genres.get(key, frozenset())
+
+    def genres_at(self, position: int) -> frozenset[str]:
+        """Canonical genres of the row at `position`."""
+        return self._row_genres[position]
 
     def dedup_key_at(self, position: int) -> tuple[str, str]:
         """`dedup_key(artist, title)` of the row at `position`."""
