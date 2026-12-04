@@ -100,6 +100,12 @@ Covers FR-04 (Phase 3). The frontend owns this model. Phase 3 adds no backend ch
 - The dataset is used for `audio_features` enrichment and for Side B candidate discovery. It is not a search source.
 - Vector index: FAISS, in-process.
 - The MVP dataset does not use Spotify-derived data for training.
+- `scripts/build_dataset.py` builds the local dataset from public Deezer and Audius metadata. It writes to `backend/local/dataset.csv`, which is gitignored and for local testing only, not for redistribution.
+- `tempo` is the BPM measured by the source, with a genre-range half/double correction for double-time values.
+- `energy`, `valence`, and `danceability` are deterministic estimates from metadata: genre priors, tempo, Deezer loudness, and Audius mood and key. They are not audio measurements.
+- `feature_source` records the origin of each feature per row, for example `tempo:deezer_bpm_halved;energy:heuristic`. The loader ignores it.
+- Tracks over 1200 s and tracks without BPM are skipped by default.
+- Side B quality is limited by these estimates.
 
 ## Side B Engine
 
