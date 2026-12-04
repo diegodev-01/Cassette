@@ -259,6 +259,33 @@ describe("PlayerEngine effects: scrubbing", () => {
     expect(h.plain.volume).toBe(1);
   });
 
+  it("ends the old whine, duck and click once when a new scrub replaces it", async () => {
+    const { engine, h } = setup();
+    await playCors(engine, h);
+    const [, musicGain] = h.ctx.nodesOf("gain");
+
+    const first = engine.startScrub("forward");
+    engine.startScrub("rewind");
+
+    const [oldWhine, newWhine] = h.ctx.nodesOf("oscillator");
+    expect(oldWhine.stopped).toBe(1);
+    expect(newWhine.started).toBe(1);
+    expect(newWhine.stopped).toBe(0);
+    expect(musicGain.gain.level).toBe(DUCK_LEVEL);
+    expect(clicksPlayed(h)).toEqual(["play", "scrub-start", "scrub-end", "scrub-start"]);
+
+    // A late stop from the replaced scrub changes nothing.
+    engine.stopScrub(first ?? undefined);
+    expect(newWhine.stopped).toBe(0);
+    expect(musicGain.gain.level).toBe(DUCK_LEVEL);
+    expect(clicksPlayed(h)).toEqual(["play", "scrub-start", "scrub-end", "scrub-start"]);
+
+    engine.stopScrub();
+    expect(newWhine.stopped).toBe(1);
+    expect(musicGain.gain.level).toBe(1);
+    expect(clicksPlayed(h)).toEqual(["play", "scrub-start", "scrub-end", "scrub-start", "scrub-end"]);
+  });
+
   it("stops the whine when the track changes during a scrub", async () => {
     const { engine, h } = setup(2);
     await playCors(engine, h);

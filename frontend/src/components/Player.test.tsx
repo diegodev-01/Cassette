@@ -1,4 +1,5 @@
 import { act, fireEvent, render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { StrictMode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { DEFAULT_TAPE_DESIGN } from "../domain/design";
@@ -309,6 +310,93 @@ describe("Player", () => {
       fireEvent.keyDown(button("Fast-forward"), { key: "a" });
       advance(500);
       expect(h.cors.currentTime).toBe(20);
+    });
+
+    describe("when focus moves between the scrub buttons", () => {
+      const BACK = 500 / SCRUB_INTERVAL_MS;
+
+      // Testing Library waits on a real timer after each user-event call unless it sees a `jest`
+      // global with fake timers. This gives it one backed by Vitest's fake timers.
+      beforeEach(() => {
+        vi.stubGlobal("jest", { advanceTimersByTime: (ms: number) => vi.advanceTimersByTime(ms) });
+      });
+
+      afterEach(() => {
+        vi.unstubAllGlobals();
+      });
+
+      // `delay: null` skips user-event's own timer waits.
+      const setupUser = () => userEvent.setup({ delay: null });
+
+      async function holdFirstThenSecond(first: string, second: string, firstSign: 1 | -1, secondSign: 1 | -1) {
+        const user = setupUser();
+        renderPlayer([track(1)]);
+        await loadWithFakeTimers();
+
+        await user.pointer({ keys: "[MouseLeft>]", target: button(first) });
+        expect(button(first)).toHaveFocus();
+        await user.pointer({ keys: "[/MouseLeft]" });
+        expect(button(first)).toHaveAttribute("aria-pressed", "false");
+        const afterFirst = h.cors.currentTime;
+        expect(afterFirst).toBe(20 + firstSign * SCRUB_STEP_SEC);
+
+        // The press moves focus from the first button to the second and blurs the first.
+        await user.pointer({ keys: "[MouseLeft>]", target: button(second) });
+        expect(button(second)).toHaveFocus();
+        expect(button(second)).toHaveAttribute("aria-pressed", "true");
+        advance(500);
+
+        const moved = (h.cors.currentTime - afterFirst) * secondSign;
+        expect(moved).toBeGreaterThanOrEqual(SCRUB_STEP_SEC * BACK);
+        expect(button(second)).toHaveAttribute("aria-pressed", "true");
+
+        await user.pointer({ keys: "[/MouseLeft]" });
+        expect(button(second)).toHaveAttribute("aria-pressed", "false");
+        const at = h.cors.currentTime;
+        advance(1000);
+        expect(h.cors.currentTime).toBe(at);
+      }
+
+      it("keeps Rewind scrubbing after Fast-forward was held and released", async () => {
+        await holdFirstThenSecond("Fast-forward", "Rewind", 1, -1);
+      });
+
+      it("keeps Fast-forward scrubbing after Rewind was held and released", async () => {
+        await holdFirstThenSecond("Rewind", "Fast-forward", -1, 1);
+      });
+
+      it("stops a pointer-held scrub when focus tabs away from that button", async () => {
+        const user = setupUser();
+        renderPlayer([track(1)]);
+        await loadWithFakeTimers();
+
+        await user.pointer({ keys: "[MouseLeft>]", target: button("Rewind") });
+        expect(button("Rewind")).toHaveAttribute("aria-pressed", "true");
+        await user.tab();
+        expect(button("Rewind")).not.toHaveFocus();
+        expect(button("Rewind")).toHaveAttribute("aria-pressed", "false");
+
+        const at = h.cors.currentTime;
+        advance(1000);
+        expect(h.cors.currentTime).toBe(at);
+      });
+
+      it("stops a key-held scrub when focus tabs away from that button", async () => {
+        const user = setupUser();
+        renderPlayer([track(1)]);
+        await loadWithFakeTimers();
+
+        button("Fast-forward").focus();
+        await user.keyboard("{ >}");
+        expect(button("Fast-forward")).toHaveAttribute("aria-pressed", "true");
+        await user.tab();
+        expect(button("Fast-forward")).not.toHaveFocus();
+        expect(button("Fast-forward")).toHaveAttribute("aria-pressed", "false");
+
+        const at = h.cors.currentTime;
+        advance(1000);
+        expect(h.cors.currentTime).toBe(at);
+      });
     });
 
     it("moves one step for a click that has no pointer or key behind it", async () => {

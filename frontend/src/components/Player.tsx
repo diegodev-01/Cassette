@@ -1,7 +1,7 @@
 import { useRef, type KeyboardEvent, type PointerEvent } from "react";
 import type { TapeDesign } from "../domain/design";
 import { formatClock } from "../lib/format";
-import type { PlayerEngine } from "../player/engine";
+import type { PlayerEngine, ScrubToken } from "../player/engine";
 import type { PlayerDeps, ScrubDirection } from "../player/types";
 import { usePlayer } from "../player/usePlayer";
 import { useOnlineStatus } from "../player/useOnlineStatus";
@@ -43,16 +43,26 @@ interface ScrubButtonProps {
  */
 function ScrubButton({ engine, direction, label, glyph, active, disabled }: ScrubButtonProps) {
   const keyHeld = useRef(false);
+  /** The scrub this button started and has not stopped. Shared scrub state belongs to the engine. */
+  const scrub = useRef<ScrubToken | null>(null);
 
+  const start = () => {
+    scrub.current = engine.startScrub(direction);
+  };
+
+  // Stops only this button's own scrub. Pressing another scrub button blurs this one after that
+  // button has started its scrub, and that scrub must keep running.
   const stop = () => {
     keyHeld.current = false;
-    engine.stopScrub();
+    const token = scrub.current;
+    scrub.current = null;
+    if (token !== null) engine.stopScrub(token);
   };
 
   const onPointerDown = (event: PointerEvent<HTMLButtonElement>) => {
     if (event.button > 0) return;
     event.currentTarget.setPointerCapture?.(event.pointerId);
-    engine.startScrub(direction);
+    start();
   };
 
   const onKeyDown = (event: KeyboardEvent<HTMLButtonElement>) => {
@@ -61,7 +71,7 @@ function ScrubButton({ engine, direction, label, glyph, active, disabled }: Scru
     // Holding the key repeats keydown. Only the first one starts the scrub.
     if (keyHeld.current) return;
     keyHeld.current = true;
-    engine.startScrub(direction);
+    start();
   };
 
   const onKeyUp = (event: KeyboardEvent<HTMLButtonElement>) => {
@@ -86,8 +96,8 @@ function ScrubButton({ engine, direction, label, glyph, active, disabled }: Scru
       onContextMenu={(event) => event.preventDefault()}
       onClick={(event) => {
         if (event.detail !== 0 || keyHeld.current) return;
-        engine.startScrub(direction);
-        engine.stopScrub();
+        start();
+        stop();
       }}
       className={`${BUTTON} touch-none select-none`}
     >

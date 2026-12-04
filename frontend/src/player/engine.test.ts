@@ -576,6 +576,56 @@ describe("PlayerEngine: hold to scrub", () => {
     expect(engine.getState().scrubbing).toBeNull();
   });
 
+  it("returns no token when nothing has loaded", () => {
+    vi.useFakeTimers();
+    const { engine } = setup([track(1)]);
+    expect(engine.startScrub("forward")).toBeNull();
+  });
+
+  it("ignores a stop with the token of a scrub that was replaced", async () => {
+    const { engine, h } = await loaded();
+    h.cors.currentTime = 50;
+
+    const first = engine.startScrub("forward");
+    const second = engine.startScrub("rewind");
+    expect(first).not.toBeNull();
+    expect(second).not.toBe(first);
+
+    engine.stopScrub(first ?? undefined);
+    expect(engine.getState().scrubbing).toBe("rewind");
+    const before = h.cors.currentTime;
+    vi.advanceTimersByTime(SCRUB_INTERVAL_MS * 3);
+    expect(h.cors.currentTime).toBe(before - SCRUB_STEP_SEC * 3);
+
+    engine.stopScrub(second ?? undefined);
+    expect(engine.getState().scrubbing).toBeNull();
+  });
+
+  it("ignores a stop with the token of a scrub that has already ended", async () => {
+    const { engine } = await loaded();
+    const first = engine.startScrub("forward");
+    engine.stopScrub(first ?? undefined);
+    const second = engine.startScrub("forward");
+
+    engine.stopScrub(first ?? undefined);
+    expect(engine.getState().scrubbing).toBe("forward");
+    engine.stopScrub(second ?? undefined);
+    expect(engine.getState().scrubbing).toBeNull();
+  });
+
+  it("stops whichever scrub is running when called without a token", async () => {
+    const { engine, h } = await loaded();
+    engine.startScrub("forward");
+    const second = engine.startScrub("rewind");
+    expect(second).not.toBeNull();
+
+    engine.stopScrub();
+    expect(engine.getState().scrubbing).toBeNull();
+    const at = h.cors.currentTime;
+    vi.advanceTimersByTime(1000);
+    expect(h.cors.currentTime).toBe(at);
+  });
+
   it("stops scrubbing when the track ends or changes", async () => {
     const { engine, h } = await loaded();
     engine.startScrub("forward");

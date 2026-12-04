@@ -20,6 +20,9 @@ import type {
 export const SCRUB_STEP_SEC = 2;
 export const SCRUB_INTERVAL_MS = 100;
 
+/** Identifies one scrub, as returned by `startScrub`. */
+export type ScrubToken = number;
+
 const MAX_NOTICES = 5;
 
 /** A paused or stopped player lets its AudioContext sleep after this long. */
@@ -100,6 +103,8 @@ export class PlayerEngine {
   private currentTime = 0;
   private effectsMode: EffectsMode | null = null;
   private scrubbing: ScrubDirection | null = null;
+  /** Identifies the active scrub, so a late stop from an earlier one can be ignored. */
+  private scrubId = 0;
   private notices: PlayerNotice[] = [];
   private noticeSeq = 0;
 
@@ -293,10 +298,15 @@ export class PlayerEngine {
     this.step(-1);
   }
 
-  /** Starts moving the position by `SCRUB_STEP_SEC` every `SCRUB_INTERVAL_MS`, until `stopScrub`. */
-  startScrub(direction: ScrubDirection): void {
-    if (this.stage !== "ready" || !this.active) return;
+  /**
+   * Starts moving the position by `SCRUB_STEP_SEC` every `SCRUB_INTERVAL_MS`, until `stopScrub`.
+   * A scrub already running is stopped first. Returns a token for this scrub, or `null` when
+   * nothing has loaded and no scrub started.
+   */
+  startScrub(direction: ScrubDirection): ScrubToken | null {
+    if (this.stage !== "ready" || !this.active) return null;
     this.stopScrub();
+    this.scrubId += 1;
     this.scrubbing = direction;
     this.fx?.click("scrub-start");
     this.fx?.startWhine(direction);
@@ -304,9 +314,15 @@ export class PlayerEngine {
     this.scrubStep();
     this.scrubTimer = setInterval(() => this.scrubStep(), SCRUB_INTERVAL_MS);
     this.publish();
+    return this.scrubId;
   }
 
-  stopScrub(): void {
+  /**
+   * Stops the scrub. With a `token` from `startScrub`, it stops only that scrub: a token that is no
+   * longer the active one is ignored. Without a token it stops whichever scrub is running.
+   */
+  stopScrub(token?: ScrubToken): void {
+    if (token !== undefined && (this.scrubbing === null || token !== this.scrubId)) return;
     if (this.scrubTimer !== null) clearInterval(this.scrubTimer);
     this.scrubTimer = null;
     if (this.scrubbing === null) return;
