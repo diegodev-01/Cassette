@@ -1,5 +1,6 @@
 import { DEFAULT_TAPE_DESIGN, type TapeDesign } from "../domain/design";
 import { MIXTAPE_SCHEMA_VERSION, type Mixtape } from "../domain/mixtape";
+import type { ProfileMatch } from "../types/sideB";
 import type { Track } from "../types/track";
 
 export function makeDesign(overrides: Partial<TapeDesign> = {}): TapeDesign {
@@ -18,6 +19,17 @@ export function makeTrack(overrides: Partial<Track> = {}): Track {
     playback: { type: "preview", url: "https://cdnt-preview.dzcdn.net/p.mp3" },
     tags: [],
     audio_features: null,
+    ...overrides,
+  };
+}
+
+/** A `profile_match` where every Side A track had catalog features, unless overridden. */
+export function makeProfileMatch(overrides: Partial<ProfileMatch> = {}): ProfileMatch {
+  return {
+    exact: 1,
+    estimated: 0,
+    ignored: 0,
+    estimated_by: { artist: 0, genre: 0, default: 0 },
     ...overrides,
   };
 }

@@ -28,13 +28,27 @@ export interface RecommendSideBRequest {
   max_side_sec: number;
 }
 
+/** Estimated Side A tracks, by what supplied their features. */
+export interface EstimatedBy {
+  /** Mean of the catalog rows by the same artist. */
+  artist: number;
+  /** Built from the track's genre and mood tags. */
+  genre: number;
+  /** The catalog average: nothing was known about the track. */
+  default: number;
+}
+
 /**
- * How many Side A tracks fed the mood profile. `matched` tracks had features, from the request or
- * the dataset. `ignored` tracks had neither. `matched + ignored` is the number of Side A tracks sent.
+ * Where the Side A mood profile came from (backend/app/models/side_b.py). `exact` tracks had
+ * features, from the request or the catalog. `estimated` tracks were estimated, split in
+ * `estimated_by`. `ignored` tracks could not be used. `exact + estimated + ignored` is the number
+ * of Side A tracks sent, and `estimated_by` adds up to `estimated`.
  */
 export interface ProfileMatch {
-  matched: number;
+  exact: number;
+  estimated: number;
   ignored: number;
+  estimated_by: EstimatedBy;
 }
 
 export interface RecommendSideBResponse {

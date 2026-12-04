@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import * as searchApi from "./api/search";
 import * as sideBApi from "./api/sideB";
 import App from "./App";
-import { makeTrack } from "./test/fixtures";
+import { makeProfileMatch, makeTrack } from "./test/fixtures";
 
 vi.mock("./api/search", async (importOriginal) => ({
   ...(await importOriginal<typeof import("./api/search")>()),
@@ -47,7 +47,7 @@ describe("App: player", () => {
     recommendMock.mockResolvedValue({
       side_b_tracks: [{ track: track("8", "Digital Love"), explainability_note: "Similar mood." }],
       reason: null,
-      profile_match: { matched: 1, ignored: 0 },
+      profile_match: makeProfileMatch(),
     });
     const user = userEvent.setup();
     render(<App />);

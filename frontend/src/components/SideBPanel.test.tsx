@@ -4,9 +4,9 @@ import { useReducer } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import * as sideBApi from "../api/sideB";
 import { placeholderTrack } from "../domain/trackMeta";
-import { SIDE_B_REASON_MESSAGES } from "../lib/sideBMessages";
+import { SIDE_B_GENERAL_MIX_MESSAGE, SIDE_B_REASON_MESSAGES } from "../lib/sideBMessages";
 import { initialTapeState, tapeReducer, type TapeState } from "../state/tapeReducer";
-import { makeTrack } from "../test/fixtures";
+import { makeProfileMatch, makeTrack } from "../test/fixtures";
 import type { SideBEntry, SideBReason } from "../types/sideB";
 import type { Track } from "../types/track";
 import { SideBPanel } from "./SideBPanel";
@@ -111,14 +111,14 @@ describe("SideBPanel: generating", () => {
     await user.click(generate());
     expect(recommendMock).toHaveBeenCalledTimes(1);
 
-    finish({ side_b_tracks: [entry("2")], reason: null, profile_match: { matched: 1, ignored: 0 } });
+    finish({ side_b_tracks: [entry("2")], reason: null, profile_match: makeProfileMatch() });
     expect(await screen.findByRole("list", { name: "Side B tracklist" })).toBeInTheDocument();
     expect(generate()).toBeEnabled();
     expect(screen.queryByText("Generating Side B…")).not.toBeInTheDocument();
   });
 
   it("sends Side A, the selected intent and the capacity of the format", async () => {
-    recommendMock.mockResolvedValue({ side_b_tracks: [entry("2")], reason: null, profile_match: { matched: 1, ignored: 0 } });
+    recommendMock.mockResolvedValue({ side_b_tracks: [entry("2")], reason: null, profile_match: makeProfileMatch() });
     const user = userEvent.setup();
     render(<Harness initial={withSideA(track("1"), track("5"))} />);
 
@@ -138,7 +138,7 @@ describe("SideBPanel: generating", () => {
   });
 
   it("leaves placeholders out of the request", async () => {
-    recommendMock.mockResolvedValue({ side_b_tracks: [entry("2")], reason: null, profile_match: { matched: 1, ignored: 0 } });
+    recommendMock.mockResolvedValue({ side_b_tracks: [entry("2")], reason: null, profile_match: makeProfileMatch() });
     const user = userEvent.setup();
     render(<Harness initial={withSideA(track("1"), placeholderTrack("dz_7"))} />);
 
@@ -158,7 +158,7 @@ describe("SideBPanel: generating", () => {
         entry("3", "Flips the mood from valence 0.8 to 0.2.", { duration_sec: 300 }),
       ],
       reason: null,
-      profile_match: { matched: 1, ignored: 0 },
+      profile_match: makeProfileMatch(),
     });
     const user = userEvent.setup();
     render(<Harness initial={withSideA(track("1"))} />);
@@ -184,7 +184,7 @@ describe("SideBPanel: generating", () => {
   });
 
   it("replaces an earlier Side B with the new result", async () => {
-    recommendMock.mockResolvedValue({ side_b_tracks: [entry("7")], reason: null, profile_match: { matched: 1, ignored: 0 } });
+    recommendMock.mockResolvedValue({ side_b_tracks: [entry("7")], reason: null, profile_match: makeProfileMatch() });
     const user = userEvent.setup();
     render(<Harness initial={{ ...withSideA(track("1")), sideB: [entry("2")] }} />);
 
@@ -200,7 +200,7 @@ describe("SideBPanel: empty results and failures", () => {
   it.each(Object.entries(SIDE_B_REASON_MESSAGES) as [SideBReason, string][])(
     "explains the %s reason",
     async (reason, message) => {
-      recommendMock.mockResolvedValue({ side_b_tracks: [], reason, profile_match: { matched: 1, ignored: 0 } });
+      recommendMock.mockResolvedValue({ side_b_tracks: [], reason, profile_match: makeProfileMatch() });
       const user = userEvent.setup();
       render(<Harness initial={withSideA(track("1"))} />);
 
@@ -214,7 +214,7 @@ describe("SideBPanel: empty results and failures", () => {
   it("uses the exact friendly wording for each reason", () => {
     expect(SIDE_B_REASON_MESSAGES).toEqual({
       insufficient_audio_features:
-        "None of your Side A tracks are in our mood catalog yet — pick tracks marked “Mood data” and try again.",
+        "We couldn't use these Side A tracks to build a mood profile — try adding a different track.",
       dataset_unavailable: "Recommendations are offline right now.",
       no_candidates:
         "Nothing in the catalog matches that intent for this Side A — try another intent.",
@@ -224,7 +224,7 @@ describe("SideBPanel: empty results and failures", () => {
   });
 
   it("shows a generic message for an empty result without a reason", async () => {
-    recommendMock.mockResolvedValue({ side_b_tracks: [], reason: null, profile_match: { matched: 1, ignored: 0 } });
+    recommendMock.mockResolvedValue({ side_b_tracks: [], reason: null, profile_match: makeProfileMatch() });
     const user = userEvent.setup();
     render(<Harness initial={withSideA(track("1"))} />);
     await user.click(generate());
@@ -233,7 +233,7 @@ describe("SideBPanel: empty results and failures", () => {
 
   it("shows one neutral message when the request fails, and allows a retry", async () => {
     recommendMock.mockRejectedValueOnce(new sideBApi.SideBUnavailableError());
-    recommendMock.mockResolvedValueOnce({ side_b_tracks: [entry("2")], reason: null, profile_match: { matched: 1, ignored: 0 } });
+    recommendMock.mockResolvedValueOnce({ side_b_tracks: [entry("2")], reason: null, profile_match: makeProfileMatch() });
     const user = userEvent.setup();
     render(<Harness initial={withSideA(track("1"))} />);
 
@@ -247,7 +247,7 @@ describe("SideBPanel: empty results and failures", () => {
   });
 
   it("keeps the Side B the user already has when a new request comes back empty", async () => {
-    recommendMock.mockResolvedValue({ side_b_tracks: [], reason: "no_candidates", profile_match: { matched: 1, ignored: 0 } });
+    recommendMock.mockResolvedValue({ side_b_tracks: [], reason: "no_candidates", profile_match: makeProfileMatch() });
     const user = userEvent.setup();
     render(<Harness initial={{ ...withSideA(track("1")), sideB: [entry("2")] }} />);
 
@@ -272,49 +272,129 @@ describe("SideBPanel: empty results and failures", () => {
 
     expect(signal?.aborted).toBe(true);
     expect(generate()).toBeEnabled();
-    finish({ side_b_tracks: [entry("2")], reason: null, profile_match: { matched: 1, ignored: 0 } });
+    finish({ side_b_tracks: [entry("2")], reason: null, profile_match: makeProfileMatch() });
     await Promise.resolve();
     expect(screen.queryByRole("list", { name: "Side B tracklist" })).not.toBeInTheDocument();
   });
 });
 
 describe("SideBPanel: profile match line", () => {
-  const profileLine = (text: string) => screen.queryByText(text);
+  const MIXED = "Mood profile: 2 tracks from our catalog, 3 estimated from artist/genre info.";
+  const profileLine = () => screen.queryByText(/^mood profile:/i);
+  const anyLine = () =>
+    screen.queryByText(/^mood profile:|didn't have mood info/i);
 
-  it("shows how many Side A tracks fed the profile when some were ignored", async () => {
-    recommendMock.mockResolvedValue({
-      side_b_tracks: [entry("2")],
-      reason: null,
-      profile_match: { matched: 2, ignored: 1 },
-    });
+  const respond = (profile_match: sideBApi.RecommendSideBResponse["profile_match"]) =>
+    recommendMock.mockResolvedValue({ side_b_tracks: [entry("2")], reason: null, profile_match });
+
+  async function generateWith(sideA: Track[]) {
     const user = userEvent.setup();
-    render(<Harness initial={withSideA(track("1"), track("2"), track("3"))} />);
-
+    render(<Harness initial={withSideA(...sideA)} />);
     await user.click(generate());
+    await screen.findByRole("list", { name: "Side B tracklist" });
+    return user;
+  }
 
-    expect(await screen.findByText("Mood profile based on 2 of 3 Side A tracks.")).toBeInTheDocument();
+  it("shows no line when every Side A track came from the catalog", async () => {
+    respond(makeProfileMatch({ exact: 3 }));
+    await generateWith([track("1"), track("2"), track("3")]);
+    expect(anyLine()).not.toBeInTheDocument();
   });
 
-  it("is hidden when every Side A track counted", async () => {
-    recommendMock.mockResolvedValue({
-      side_b_tracks: [entry("2")],
-      reason: null,
-      profile_match: { matched: 3, ignored: 0 },
-    });
-    const user = userEvent.setup();
-    render(<Harness initial={withSideA(track("1"), track("2"), track("3"))} />);
+  it("says how many tracks came from the catalog and how many were estimated", async () => {
+    respond(
+      makeProfileMatch({ exact: 2, estimated: 3, estimated_by: { artist: 1, genre: 2, default: 0 } }),
+    );
+    await generateWith([track("1"), track("2"), track("3"), track("4"), track("5")]);
+    expect(screen.getByText(MIXED)).toBeInTheDocument();
+  });
 
-    await user.click(generate());
+  it("uses the singular for one catalog track", async () => {
+    respond(
+      makeProfileMatch({ exact: 1, estimated: 1, estimated_by: { artist: 0, genre: 1, default: 0 } }),
+    );
+    await generateWith([track("1"), track("2")]);
+    expect(
+      screen.getByText("Mood profile: 1 track from our catalog, 1 estimated from artist/genre info."),
+    ).toBeInTheDocument();
+  });
 
-    await screen.findByRole("list", { name: "Side B tracklist" });
-    expect(screen.queryByText(/mood profile based on/i)).not.toBeInTheDocument();
+  it("describes a profile that is estimated only", async () => {
+    respond(
+      makeProfileMatch({ exact: 0, estimated: 3, estimated_by: { artist: 1, genre: 2, default: 0 } }),
+    );
+    await generateWith([track("1"), track("2"), track("3")]);
+    expect(
+      screen.getByText("Mood profile: 3 tracks estimated from artist/genre info."),
+    ).toBeInTheDocument();
+  });
+
+  it("does not count tracks that fell back to the average as estimated", async () => {
+    respond(
+      makeProfileMatch({ exact: 1, estimated: 3, estimated_by: { artist: 0, genre: 1, default: 2 } }),
+    );
+    await generateWith([track("1"), track("2"), track("3"), track("4")]);
+    expect(
+      screen.getByText(
+        "Mood profile: 1 track from our catalog, 1 estimated from artist/genre info, 2 without mood info (not used).",
+      ),
+    ).toBeInTheDocument();
+  });
+
+  it("explains a general mix when every track fell back to the average", async () => {
+    respond(
+      makeProfileMatch({ exact: 0, estimated: 2, estimated_by: { artist: 0, genre: 0, default: 2 } }),
+    );
+    await generateWith([track("1"), track("2")]);
+    expect(
+      screen.getByText(
+        "We didn't have mood info for these tracks, so this Side B is a general mix — add a track marked “Mood data” to steer it.",
+      ),
+    ).toBeInTheDocument();
+    expect(SIDE_B_GENERAL_MIX_MESSAGE).toMatch(/^We didn't have mood info/);
+  });
+
+  it("never reads like an error", async () => {
+    respond(
+      makeProfileMatch({ exact: 0, estimated: 2, estimated_by: { artist: 0, genre: 0, default: 2 } }),
+    );
+    await generateWith([track("1"), track("2")]);
+    const line = screen.getByText(SIDE_B_GENERAL_MIX_MESSAGE);
+    expect(line).not.toHaveAttribute("role", "alert");
+    expect(line.textContent).not.toMatch(/error|fail|couldn't|unable|sorry/i);
+  });
+
+  it("reads the previous {matched, ignored} shape through the API client", async () => {
+    // The real client turns the old shape into `exact`: all exact, so no line.
+    const real = await vi.importActual<typeof import("../api/sideB")>("../api/sideB");
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(
+        async () =>
+          new Response(
+            JSON.stringify({
+              side_b_tracks: [entry("2")],
+              reason: null,
+              profile_match: { matched: 2, ignored: 1 },
+            }),
+            { status: 200, headers: { "Content-Type": "application/json" } },
+          ),
+      ),
+    );
+    recommendMock.mockImplementation(real.recommendSideB);
+    try {
+      await generateWith([track("1"), track("2"), track("3")]);
+      expect(anyLine()).not.toBeInTheDocument();
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 
   it("is not shown for an empty result, where the reason message covers it", async () => {
     recommendMock.mockResolvedValue({
       side_b_tracks: [],
       reason: "insufficient_audio_features",
-      profile_match: { matched: 0, ignored: 3 },
+      profile_match: makeProfileMatch({ exact: 0, ignored: 3 }),
     });
     const user = userEvent.setup();
     render(<Harness initial={withSideA(track("1"), track("2"), track("3"))} />);
@@ -322,58 +402,108 @@ describe("SideBPanel: profile match line", () => {
     await user.click(generate());
 
     expect(await screen.findByText(SIDE_B_REASON_MESSAGES.insufficient_audio_features)).toBeInTheDocument();
-    expect(screen.queryByText(/mood profile based on/i)).not.toBeInTheDocument();
+    expect(anyLine()).not.toBeInTheDocument();
   });
 
   it("goes away with Clear Side B", async () => {
-    recommendMock.mockResolvedValue({
-      side_b_tracks: [entry("2")],
-      reason: null,
-      profile_match: { matched: 1, ignored: 1 },
-    });
-    const user = userEvent.setup();
-    render(<Harness initial={withSideA(track("1"), track("2"))} />);
-    await user.click(generate());
-    expect(await screen.findByText("Mood profile based on 1 of 2 Side A tracks.")).toBeInTheDocument();
+    respond(
+      makeProfileMatch({ exact: 2, estimated: 3, estimated_by: { artist: 1, genre: 2, default: 0 } }),
+    );
+    const user = await generateWith([track("1"), track("2")]);
+    expect(screen.getByText(MIXED)).toBeInTheDocument();
 
     await user.click(screen.getByRole("button", { name: "Clear Side B" }));
-    expect(profileLine("Mood profile based on 1 of 2 Side A tracks.")).not.toBeInTheDocument();
+    expect(screen.queryByText(MIXED)).not.toBeInTheDocument();
 
-    // A new response with every track counted leaves no note.
-    recommendMock.mockResolvedValue({
-      side_b_tracks: [entry("5")],
-      reason: null,
-      profile_match: { matched: 2, ignored: 0 },
-    });
+    // A new response with every track from the catalog leaves no line.
+    respond(makeProfileMatch({ exact: 2 }));
     await user.click(generate());
     await screen.findByRole("list", { name: "Side B tracklist" });
-    expect(screen.queryByText(/mood profile based on/i)).not.toBeInTheDocument();
+    expect(anyLine()).not.toBeInTheDocument();
   });
 
-  it("is replaced by the note of the newest response", async () => {
+  it("is replaced by the line of the newest response", async () => {
     recommendMock.mockResolvedValueOnce({
       side_b_tracks: [entry("2")],
       reason: null,
-      profile_match: { matched: 1, ignored: 2 },
+      profile_match: makeProfileMatch({
+        exact: 1,
+        estimated: 2,
+        estimated_by: { artist: 2, genre: 0, default: 0 },
+      }),
     });
     recommendMock.mockResolvedValueOnce({
       side_b_tracks: [entry("3")],
       reason: null,
-      profile_match: { matched: 2, ignored: 1 },
+      profile_match: makeProfileMatch({
+        exact: 2,
+        estimated: 1,
+        estimated_by: { artist: 0, genre: 1, default: 0 },
+      }),
     });
     const user = userEvent.setup();
     render(<Harness initial={withSideA(track("1"), track("2"), track("3"))} />);
 
     await user.click(generate());
-    expect(await screen.findByText("Mood profile based on 1 of 3 Side A tracks.")).toBeInTheDocument();
+    expect(
+      await screen.findByText("Mood profile: 1 track from our catalog, 2 estimated from artist/genre info."),
+    ).toBeInTheDocument();
     await user.click(generate());
-    expect(await screen.findByText("Mood profile based on 2 of 3 Side A tracks.")).toBeInTheDocument();
-    expect(screen.queryByText("Mood profile based on 1 of 3 Side A tracks.")).not.toBeInTheDocument();
+    expect(
+      await screen.findByText("Mood profile: 2 tracks from our catalog, 1 estimated from artist/genre info."),
+    ).toBeInTheDocument();
+    expect(profileLine()).toBeInTheDocument();
+    expect(
+      screen.queryByText("Mood profile: 1 track from our catalog, 2 estimated from artist/genre info."),
+    ).not.toBeInTheDocument();
   });
 
   it("is not shown for a Side B that was loaded and not generated here", () => {
     render(<Harness initial={{ ...withSideA(track("1")), sideB: [entry("2")] }} />);
-    expect(screen.queryByText(/mood profile based on/i)).not.toBeInTheDocument();
+    expect(anyLine()).not.toBeInTheDocument();
+  });
+});
+
+describe("SideBPanel: tracks without mood data", () => {
+  it("still generates and shows results when no Side A track has mood data", async () => {
+    recommendMock.mockResolvedValue({
+      side_b_tracks: [entry("2", "Same Vibe: close to your Side A.")],
+      reason: null,
+      profile_match: makeProfileMatch({
+        exact: 0,
+        estimated: 2,
+        estimated_by: { artist: 0, genre: 0, default: 2 },
+      }),
+    });
+    const user = userEvent.setup();
+    // `track()` has `audio_features: null`: nothing here is marked "Mood data".
+    render(<Harness initial={withSideA(track("1"), track("2"))} />);
+
+    expect(generate()).toBeEnabled();
+    await user.click(generate());
+
+    expect(recommendMock).toHaveBeenCalledTimes(1);
+    expect(recommendMock.mock.calls[0][0].side_a_tracks).toHaveLength(2);
+    expect(await screen.findByRole("list", { name: "Side B tracklist" })).toBeInTheDocument();
+    expect(screen.getByText("Same Vibe: close to your Side A.")).toBeInTheDocument();
+    expect(screen.getByText(SIDE_B_GENERAL_MIX_MESSAGE)).toBeInTheDocument();
+  });
+
+  it("shows the rewritten message when the backend still cannot use the tracks", async () => {
+    recommendMock.mockResolvedValue({
+      side_b_tracks: [],
+      reason: "insufficient_audio_features",
+      profile_match: makeProfileMatch({ exact: 0, ignored: 1 }),
+    });
+    const user = userEvent.setup();
+    render(<Harness initial={withSideA(track("1"))} />);
+    await user.click(generate());
+    expect(
+      await screen.findByText(
+        "We couldn't use these Side A tracks to build a mood profile — try adding a different track.",
+      ),
+    ).toBeInTheDocument();
+    expect(generate()).toBeEnabled();
   });
 });
 

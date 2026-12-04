@@ -53,10 +53,34 @@ function isCount(value: unknown): value is number {
   return typeof value === "number" && Number.isInteger(value) && value >= 0;
 }
 
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null;
+}
+
+/**
+ * Reads `profile_match`. The current shape is `{exact, estimated, ignored, estimated_by}`. The
+ * previous one, `{matched, ignored}`, is read with `matched` as `exact`. Anything else (missing,
+ * null, negative or fractional counts, `estimated_by` that does not add up) returns null.
+ */
 function parseProfileMatch(value: unknown): ProfileMatch | null {
-  if (typeof value !== "object" || value === null) return null;
-  const { matched, ignored } = value as Partial<ProfileMatch>;
-  return isCount(matched) && isCount(ignored) ? { matched, ignored } : null;
+  if (!isRecord(value)) return null;
+  const { exact, estimated, ignored, estimated_by, matched } = value;
+
+  if (exact === undefined && estimated === undefined && estimated_by === undefined) {
+    // The previous contract.
+    return isCount(matched) && isCount(ignored)
+      ? { exact: matched, estimated: 0, ignored, estimated_by: { artist: 0, genre: 0, default: 0 } }
+      : null;
+  }
+
+  if (!isCount(exact) || !isCount(estimated) || !isCount(ignored) || !isRecord(estimated_by)) {
+    return null;
+  }
+  const { artist, genre } = estimated_by;
+  const byDefault = estimated_by.default;
+  if (!isCount(artist) || !isCount(genre) || !isCount(byDefault)) return null;
+  if (artist + genre + byDefault !== estimated) return null;
+  return { exact, estimated, ignored, estimated_by: { artist, genre, default: byDefault } };
 }
 
 function isEntry(value: unknown): value is SideBEntry {
@@ -68,8 +92,8 @@ function isEntry(value: unknown): value is SideBEntry {
 /**
  * Calls `POST /recommend-side-b` and returns the entries with their explainability notes.
  * When `side_b_tracks` is empty, `reason` says why. An unknown reason becomes `null`.
- * A missing or malformed `profile_match` (an older backend) counts every Side A track as matched,
- * so no profile note is shown.
+ * A missing or malformed `profile_match` (an older backend) counts every Side A track as exact, so
+ * no profile line is shown. The older `{matched, ignored}` shape is read as `exact` and `ignored`.
  * An aborted request rejects with the original `AbortError`.
  */
 export async function recommendSideB(
@@ -105,8 +129,10 @@ export async function recommendSideB(
 
   const reason = REASONS.find((known) => known === body.reason) ?? null;
   const profile_match = parseProfileMatch(body.profile_match) ?? {
-    matched: request.side_a_tracks.length,
+    exact: request.side_a_tracks.length,
+    estimated: 0,
     ignored: 0,
+    estimated_by: { artist: 0, genre: 0, default: 0 },
   };
   return { side_b_tracks: body.side_b_tracks, reason, profile_match };
 }

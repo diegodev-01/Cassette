@@ -6,6 +6,7 @@ import { isPlaceholder } from "../domain/trackMeta";
 import {
   INTENT_OPTIONS,
   SIDE_B_UNAVAILABLE_MESSAGE,
+  profileMatchMessage,
   sideBReasonMessage,
 } from "../lib/sideBMessages";
 import type { Intent, ProfileMatch, SideBEntry } from "../types/sideB";
@@ -32,12 +33,6 @@ const BUTTON =
 interface GeneratedProfile {
   entries: SideBEntry[];
   match: ProfileMatch;
-}
-
-/** "Mood profile based on 2 of 3 Side A tracks." Empty when every track counted. */
-export function profileMatchMessage({ matched, ignored }: ProfileMatch): string | null {
-  if (ignored <= 0 || matched <= 0) return null;
-  return `Mood profile based on ${matched} of ${matched + ignored} Side A tracks.`;
 }
 
 export const SIDE_B_STALE_MESSAGE = "Side A changed since Side B was generated — regenerate?";

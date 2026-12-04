@@ -1,4 +1,4 @@
-import type { Intent, SideBReason } from "../types/sideB";
+import type { Intent, ProfileMatch, SideBReason } from "../types/sideB";
 
 export const INTENT_OPTIONS: readonly { value: Intent; label: string; description: string }[] = [
   {
@@ -20,7 +20,7 @@ export const INTENT_OPTIONS: readonly { value: Intent; label: string; descriptio
 
 export const SIDE_B_REASON_MESSAGES: Record<SideBReason, string> = {
   insufficient_audio_features:
-    "None of your Side A tracks are in our mood catalog yet — pick tracks marked “Mood data” and try again.",
+    "We couldn't use these Side A tracks to build a mood profile — try adding a different track.",
   dataset_unavailable: "Recommendations are offline right now.",
   no_candidates:
     "Nothing in the catalog matches that intent for this Side A — try another intent.",
@@ -36,4 +36,37 @@ export const SIDE_B_EMPTY_MESSAGE = "We couldn't build a Side B this time. Try a
 
 export function sideBReasonMessage(reason: SideBReason | null): string {
   return reason ? SIDE_B_REASON_MESSAGES[reason] : SIDE_B_EMPTY_MESSAGE;
+}
+
+/** Shown when no Side A track had any mood info, so the profile is the catalog average. */
+export const SIDE_B_GENERAL_MIX_MESSAGE =
+  "We didn't have mood info for these tracks, so this Side B is a general mix — add a track marked “Mood data” to steer it.";
+
+const tracks = (count: number) => `${count} ${count === 1 ? "track" : "tracks"}`;
+
+/**
+ * The neutral line under a generated Side B that says where the mood profile came from.
+ * - Every track came from the catalog: no line.
+ * - Some were estimated from artist or genre info: "Mood profile: 2 tracks from our catalog, 3
+ *   estimated from artist/genre info."
+ * - Nothing was known about any track: the general mix line.
+ * Tracks that only fell back to the catalog average are not counted as estimated here: they do not
+ * shape the profile as soon as one other track does.
+ */
+export function profileMatchMessage({ exact, estimated, estimated_by }: ProfileMatch): string | null {
+  if (estimated <= 0) return null;
+  const informed = estimated_by.artist + estimated_by.genre;
+  if (exact <= 0 && informed <= 0) return SIDE_B_GENERAL_MIX_MESSAGE;
+
+  const parts: string[] = [];
+  if (exact > 0) parts.push(`${tracks(exact)} from our catalog`);
+  if (informed > 0) {
+    parts.push(
+      exact > 0
+        ? `${informed} estimated from artist/genre info`
+        : `${tracks(informed)} estimated from artist/genre info`,
+    );
+  }
+  if (estimated_by.default > 0) parts.push(`${estimated_by.default} without mood info (not used)`);
+  return `Mood profile: ${parts.join(", ")}.`;
 }

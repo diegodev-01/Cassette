@@ -6,7 +6,7 @@ import * as searchApi from "./api/search";
 import * as sideBApi from "./api/sideB";
 import App from "./App";
 import { listTapes, loadTape, saveTape } from "./storage/tapes";
-import { TAPE_UUID, makeMixtape, makeTrack } from "./test/fixtures";
+import { TAPE_UUID, makeMixtape, makeProfileMatch, makeTrack } from "./test/fixtures";
 import type { SideBEntry } from "./types/sideB";
 import type { Track } from "./types/track";
 
@@ -60,7 +60,7 @@ describe("App: Side B", () => {
     recommendMock.mockResolvedValue({
       side_b_tracks: [sideBEntry("8", "Similar mood to your Side A.")],
       reason: null,
-      profile_match: { matched: 1, ignored: 0 },
+      profile_match: makeProfileMatch(),
     });
     const user = userEvent.setup();
     render(<App />);
@@ -81,7 +81,7 @@ describe("App: Side B", () => {
     recommendMock.mockResolvedValue({
       side_b_tracks: [sideBEntry("8", "Long one.", 2400)],
       reason: null,
-      profile_match: { matched: 1, ignored: 0 },
+      profile_match: makeProfileMatch(),
     });
     const user = userEvent.setup();
     render(<App />);
@@ -110,7 +110,7 @@ describe("App: Side B", () => {
         sideBEntry("9", "Flips the mood from valence 0.8 to 0.2."),
       ],
       reason: null,
-      profile_match: { matched: 1, ignored: 0 },
+      profile_match: makeProfileMatch(),
     });
     const user = userEvent.setup();
     const first = render(<App />);
@@ -151,7 +151,7 @@ describe("App: Side B", () => {
     recommendMock.mockResolvedValue({
       side_b_tracks: [sideBEntry("8", "note")],
       reason: null,
-      profile_match: { matched: 1, ignored: 0 },
+      profile_match: makeProfileMatch(),
     });
     // The tape on screen has unsaved changes, so loading asks first.
     vi.spyOn(window, "confirm").mockReturnValue(true);

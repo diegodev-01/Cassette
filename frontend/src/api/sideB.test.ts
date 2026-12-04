@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { config } from "../config";
-import { makeTrack } from "../test/fixtures";
+import { makeProfileMatch, makeTrack } from "../test/fixtures";
 import type { ProfileMatch, RecommendSideBRequest, RecommendSideBResponse } from "../types/sideB";
 import { SideBUnavailableError, recommendSideB } from "./sideB";
 
@@ -35,7 +35,12 @@ afterEach(() => {
 
 describe("RecommendSideBResponse type", () => {
   it("has the wire shape of the backend, with a required profile_match", () => {
-    const match = { matched: 2, ignored: 1 } satisfies ProfileMatch;
+    const match = {
+      exact: 2,
+      estimated: 1,
+      ignored: 0,
+      estimated_by: { artist: 0, genre: 1, default: 0 },
+    } satisfies ProfileMatch;
     const response = { side_b_tracks: [], reason: null, profile_match: match } satisfies RecommendSideBResponse;
     // @ts-expect-error profile_match is required: the backend sends it for every reason.
     const missing: RecommendSideBResponse = { side_b_tracks: [], reason: null };
@@ -82,16 +87,27 @@ describe("recommendSideB", () => {
     "no_playable_matches",
   ])("returns the %s reason", async (reason) => {
     mockFetch(async () =>
-      jsonResponse({ side_b_tracks: [], reason, profile_match: { matched: 0, ignored: 1 } }),
+      jsonResponse({ side_b_tracks: [], reason, profile_match: makeProfileMatch({ exact: 0, ignored: 1 }) }),
     );
     expect(await recommendSideB(request)).toEqual({
       side_b_tracks: [],
       reason,
-      profile_match: { matched: 0, ignored: 1 },
+      profile_match: makeProfileMatch({ exact: 0, ignored: 1 }),
     });
   });
 
   it("returns profile_match from the body", async () => {
+    const profile_match = {
+      exact: 2,
+      estimated: 3,
+      ignored: 1,
+      estimated_by: { artist: 1, genre: 1, default: 1 },
+    };
+    mockFetch(async () => jsonResponse({ side_b_tracks: [entry("dz_5")], reason: null, profile_match }));
+    expect((await recommendSideB(request)).profile_match).toEqual(profile_match);
+  });
+
+  it("reads the previous {matched, ignored} shape, with matched as exact", async () => {
     mockFetch(async () =>
       jsonResponse({
         side_b_tracks: [entry("dz_5")],
@@ -99,21 +115,37 @@ describe("recommendSideB", () => {
         profile_match: { matched: 2, ignored: 1 },
       }),
     );
-    expect((await recommendSideB(request)).profile_match).toEqual({ matched: 2, ignored: 1 });
+    expect((await recommendSideB(request)).profile_match).toEqual({
+      exact: 2,
+      estimated: 0,
+      ignored: 1,
+      estimated_by: { artist: 0, genre: 0, default: 0 },
+    });
   });
 
+  const valid = { exact: 1, estimated: 2, ignored: 0, estimated_by: { artist: 1, genre: 1, default: 0 } };
   it.each([
     ["is missing (an older backend)", undefined],
     ["is null", null],
-    ["has a negative count", { matched: -1, ignored: 2 }],
-    ["has a count that is not an integer", { matched: 1.5, ignored: 0 }],
-    ["has a count that is not a number", { matched: "2", ignored: 0 }],
-    ["lacks a field", { matched: 2 }],
-  ])("counts every Side A track as matched when profile_match %s", async (_name, profile_match) => {
+    ["is not an object", "2 of 3"],
+    ["is an empty object", {}],
+    ["has a negative count", { ...valid, exact: -1 }],
+    ["has a count that is not an integer", { ...valid, ignored: 1.5 }],
+    ["has a count that is not a number", { ...valid, estimated: "2" }],
+    ["lacks estimated_by", { exact: 1, estimated: 2, ignored: 0 }],
+    ["has an estimated_by that is not an object", { ...valid, estimated_by: 3 }],
+    ["has an estimated_by with a missing key", { ...valid, estimated_by: { artist: 1, genre: 1 } }],
+    ["has an estimated_by with a bad count", { ...valid, estimated_by: { artist: -1, genre: 3, default: 0 } }],
+    ["has an estimated_by that does not add up", { ...valid, estimated_by: { artist: 1, genre: 1, default: 1 } }],
+    ["is the old shape with a bad count", { matched: -1, ignored: 2 }],
+    ["is the old shape missing a field", { matched: 2 }],
+  ])("counts every Side A track as exact when profile_match %s", async (_name, profile_match) => {
     mockFetch(async () => jsonResponse({ side_b_tracks: [entry("dz_5")], reason: null, profile_match }));
     expect((await recommendSideB(request)).profile_match).toEqual({
-      matched: request.side_a_tracks.length,
+      exact: request.side_a_tracks.length,
+      estimated: 0,
       ignored: 0,
+      estimated_by: { artist: 0, genre: 0, default: 0 },
     });
   });
 
