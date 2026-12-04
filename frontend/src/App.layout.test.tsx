@@ -75,7 +75,7 @@ describe("Console layout: desktop", () => {
       expect(header.getByRole("button", { name })).toBeInTheDocument();
     }
     expect(header.queryByRole("button", { name: /^Share/ })).not.toBeInTheDocument();
-    const bar = screen.getByRole("group", { name: "Share bar" });
+    const bar = screen.getByRole("region", { name: "Share bar" });
     expect(within(bar).getByRole("button", { name: "Share…" })).toBeInTheDocument();
     expect(within(bar).getByRole("button", { name: "Copy link" })).toBeInTheDocument();
   });
@@ -173,7 +173,7 @@ describe("Console layout: page height", () => {
     // The header and the share bar under it are one sticky piece.
     const piece = screen.getByRole("banner").parentElement!;
     expect(piece.className.split(" ")).toContain("sticky");
-    expect(piece).toContainElement(screen.getByRole("group", { name: "Share bar" }));
+    expect(piece).toContainElement(screen.getByRole("region", { name: "Share bar" }));
   });
 });
 

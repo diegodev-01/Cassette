@@ -26,7 +26,7 @@ async function addTrack(user: ReturnType<typeof userEvent.setup>, title = "Aroun
   await user.click(await screen.findByRole("button", { name: new RegExp(`add ${title} to side a`, "i") }));
 }
 
-const bar = () => within(screen.getByRole("group", { name: "Share bar" }));
+const bar = () => within(screen.getByRole("region", { name: "Share bar" }));
 
 beforeEach(() => {
   searchMock.mockReset();
@@ -49,7 +49,7 @@ describe("App: share bar", () => {
     await addTrack(user);
 
     const header = screen.getByRole("banner");
-    const group = screen.getByRole("group", { name: "Share bar" });
+    const group = screen.getByRole("region", { name: "Share bar" });
     const main = screen.getByRole("main");
     expect(header.compareDocumentPosition(group) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(group.compareDocumentPosition(main) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
@@ -169,7 +169,7 @@ describe("App: share bar on mobile", () => {
     await addTrack(user);
     await waitFor(() => expect(screen.getAllByRole("group", { name: "Share size" })).toHaveLength(1));
 
-    expect(screen.getByRole("group", { name: "Share bar" })).toHaveAttribute("data-variant", "mobile");
+    expect(screen.getByRole("region", { name: "Share bar" })).toHaveAttribute("data-variant", "mobile");
     expect(bar().getByText("Ready to share")).toBeInTheDocument();
     expect(bar().getByRole("button", { name: "Copy link" })).toBeEnabled();
     expect(bar().queryByRole("button", { name: /^Share/ })).not.toBeInTheDocument();
@@ -187,9 +187,9 @@ describe("App: share bar on mobile", () => {
   it("switches from the strip to the full bar when the screen widens", () => {
     const viewport = mockViewport(VIEWPORT.mobile);
     render(<App />);
-    expect(screen.getByRole("group", { name: "Share bar" })).toHaveAttribute("data-variant", "mobile");
+    expect(screen.getByRole("region", { name: "Share bar" })).toHaveAttribute("data-variant", "mobile");
     act(() => viewport.setWidth(VIEWPORT.desktop));
-    expect(screen.getByRole("group", { name: "Share bar" })).toHaveAttribute("data-variant", "bar");
+    expect(screen.getByRole("region", { name: "Share bar" })).toHaveAttribute("data-variant", "bar");
     expect(bar().getByRole("button", { name: "Share…" })).toBeInTheDocument();
   });
 });

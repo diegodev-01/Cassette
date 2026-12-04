@@ -48,7 +48,7 @@ function BarButton({ children, ...props }: ComponentProps<"button">) {
 }
 
 /**
- * The share link bar: a slim chassis strip under the header that divides it from the workspace.
+ * The share link bar (a landmark region, so its controls are not outside every landmark): a slim chassis strip under the header that divides it from the workspace.
  * From left to right: a status LED with its words, the link in VFD digits (not on mobile), the
  * size of the link against its 1000 character limit, "Copy link" and "Share…" (not on mobile,
  * where Share is in the bottom bar).
@@ -119,7 +119,7 @@ export function ShareBar({
 
   return (
     <div
-      role="group"
+      role="region"
       aria-label="Share bar"
       data-variant={mobile ? "mobile" : "bar"}
       data-state={state ?? "empty"}

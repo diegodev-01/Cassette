@@ -55,6 +55,16 @@ describe("TrackSearch results", () => {
     );
   });
 
+  it("makes the scrollable results list focusable, so the keyboard can scroll it", async () => {
+    searchMock.mockResolvedValue([makeTrack()]);
+    render(<TrackSearch onAdd={vi.fn()} />);
+
+    typeQuery("daft");
+    await advance(300);
+
+    expect(screen.getByRole("list", { name: "Search results" })).toHaveAttribute("tabindex", "0");
+  });
+
   it("marks only the results that have mood data", async () => {
     searchMock.mockResolvedValue([
       makeTrack({ track_id: "dz_1", title: "With", audio_features: { energy: 0.5, valence: 0.4, tempo: 120 } }),

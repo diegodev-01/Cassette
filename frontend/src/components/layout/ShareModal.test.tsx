@@ -227,7 +227,7 @@ describe("Share modal entry points", () => {
     render(<App />);
     await addTrack(user);
 
-    const bar = within(screen.getByRole("group", { name: "Share bar" }));
+    const bar = within(screen.getByRole("region", { name: "Share bar" }));
     await user.click(bar.getByRole("button", { name: "Share…" }));
 
     const modal = within(await screen.findByRole("dialog", { name: "Share" }));

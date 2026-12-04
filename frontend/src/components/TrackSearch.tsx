@@ -44,6 +44,9 @@ export function TrackSearch({ onAdd, getAddAvailability = ALWAYS_AVAILABLE }: Tr
       {search.status === "success" && search.tracks.length > 0 && (
         <ul
           aria-label="Search results"
+          // The list scrolls, so a keyboard user must be able to focus it and use the arrow keys, also
+          // when every result is disabled ("Already on this tape").
+          tabIndex={0}
           className="flex max-h-[min(20rem,38dvh)] flex-col gap-2 overflow-y-auto overscroll-contain pr-1"
         >
           {search.tracks.map((track) => (

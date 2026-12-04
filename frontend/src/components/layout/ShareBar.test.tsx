@@ -29,7 +29,7 @@ const OVER_COUNT_2 = OVER_COUNT + 3;
 
 const length = (count: number) => measureShare(tapeWith(count), undefined, BASE).length;
 
-const bar = () => screen.getByRole("group", { name: "Share bar" });
+const bar = () => screen.getByRole("region", { name: "Share bar" });
 const meter = () => screen.getByRole("group", { name: "Share size" });
 const status = () => within(bar()).getByRole("status");
 const copyButton = () => screen.getByRole("button", { name: "Copy link" });
