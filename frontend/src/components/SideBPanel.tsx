@@ -26,7 +26,7 @@ interface SideBPanelProps {
 type RequestState = { kind: "idle" } | { kind: "loading" } | { kind: "message"; text: string };
 
 const BUTTON =
-  "rounded border border-stone-600 px-3 py-1 font-mono text-sm text-stone-300 hover:border-amber-400 hover:text-amber-300 focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-200 disabled:cursor-not-allowed disabled:border-stone-700 disabled:text-stone-600";
+  "rounded border border-stone-600 px-3 py-1 font-mono text-sm text-stone-300 hover:border-amber-400 hover:text-amber-300 focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-200 disabled:cursor-not-allowed disabled:border-stone-700 disabled:text-stone-500";
 
 /** The profile behind the Side B that was generated here: shown only while that Side B is on screen. */
 interface GeneratedProfile {
@@ -113,7 +113,7 @@ export function SideBPanel({
 
   return (
     <section aria-labelledby="side-b-heading" className="flex flex-col gap-3">
-      <h2 id="side-b-heading" className="font-mono text-lg font-bold text-amber-400">
+      <h2 id="side-b-heading" className="font-display text-xl text-amber-400">
         Side B
       </h2>
       <p className="font-mono text-sm text-stone-400">
@@ -135,7 +135,7 @@ export function SideBPanel({
               />
               {option.label}
             </label>
-            <p id={`intent-hint-${option.value}`} className="ml-6 font-mono text-xs text-stone-500">
+            <p id={`intent-hint-${option.value}`} className="ml-6 font-mono text-xs text-stone-400">
               {option.description}
             </p>
           </div>
@@ -159,7 +159,7 @@ export function SideBPanel({
           </button>
         )}
         {usable.length === 0 && (
-          <p id="side-b-hint" className="font-mono text-xs text-stone-500">
+          <p id="side-b-hint" className="font-mono text-xs text-stone-400">
             Add a track to Side A to generate a Side B.
           </p>
         )}

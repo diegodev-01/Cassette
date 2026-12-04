@@ -1,4 +1,4 @@
-import { useRef, type KeyboardEvent, type PointerEvent } from "react";
+import { useRef, type KeyboardEvent, type PointerEvent, type ReactNode } from "react";
 import type { TapeDesign } from "../domain/design";
 import { formatClock } from "../lib/format";
 import type { PlayerEngine, ScrubToken } from "../player/engine";
@@ -6,6 +6,7 @@ import type { PlayerDeps, ScrubDirection } from "../player/types";
 import { usePlayer } from "../player/usePlayer";
 import { useOnlineStatus } from "../player/useOnlineStatus";
 import type { Track } from "../types/track";
+import { ForwardIcon, NextIcon, PauseIcon, PlayIcon, PreviousIcon, RewindIcon } from "./icons";
 import { TapeEq } from "./TapeEq";
 import { TapePreview } from "./TapePreview";
 
@@ -23,7 +24,10 @@ interface PlayerProps {
 }
 
 const BUTTON =
-  "rounded border border-stone-600 px-3 py-2 font-mono text-sm text-stone-200 hover:border-amber-400 hover:text-amber-300 focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-200 aria-pressed:border-amber-400 aria-pressed:bg-stone-700 aria-pressed:text-amber-300 disabled:cursor-not-allowed disabled:border-stone-700 disabled:text-stone-600";
+  "inline-flex h-11 min-w-11 items-center justify-center rounded-lg border border-stone-600 bg-stone-900 px-3 font-mono text-sm text-stone-200 hover:border-amber-400 hover:text-amber-300 aria-pressed:border-amber-400 aria-pressed:bg-stone-700 aria-pressed:text-amber-300 disabled:cursor-not-allowed disabled:border-stone-700 disabled:text-stone-500";
+
+const PLAY_BUTTON =
+  "inline-flex h-11 w-16 items-center justify-center rounded-lg border border-amber-400 bg-amber-400 font-mono text-stone-950 hover:bg-amber-300 aria-pressed:bg-amber-200 disabled:cursor-not-allowed disabled:border-stone-700 disabled:bg-stone-800 disabled:text-stone-500";
 
 const HOLD_KEYS = new Set([" ", "Enter"]);
 
@@ -31,7 +35,7 @@ interface ScrubButtonProps {
   engine: PlayerEngine;
   direction: ScrubDirection;
   label: string;
-  glyph: string;
+  icon: ReactNode;
   active: boolean;
   disabled: boolean;
 }
@@ -41,7 +45,7 @@ interface ScrubButtonProps {
  * the focused button. A click with no pointer or key behind it (an assistive technology
  * activating the button) moves one step.
  */
-function ScrubButton({ engine, direction, label, glyph, active, disabled }: ScrubButtonProps) {
+function ScrubButton({ engine, direction, label, icon, active, disabled }: ScrubButtonProps) {
   const keyHeld = useRef(false);
   /** The scrub this button started and has not stopped. Shared scrub state belongs to the engine. */
   const scrub = useRef<ScrubToken | null>(null);
@@ -101,7 +105,7 @@ function ScrubButton({ engine, direction, label, glyph, active, disabled }: Scru
       }}
       className={`${BUTTON} touch-none select-none`}
     >
-      <span aria-hidden="true">{glyph}</span>
+      {icon}
       <span className="sr-only">{label}</span>
     </button>
   );
@@ -120,7 +124,7 @@ export function Player({ sideA, sideB = NO_TRACKS, design, deps }: PlayerProps) 
 
   return (
     <section aria-labelledby="player-heading" className="flex flex-col gap-3">
-      <h2 id="player-heading" className="font-mono text-lg font-bold text-amber-400">
+      <h2 id="player-heading" className="sr-only">
         Player
       </h2>
 
@@ -134,7 +138,7 @@ export function Player({ sideA, sideB = NO_TRACKS, design, deps }: PlayerProps) 
           onClick={() => {
             if (state.hasSideB) engine.flip();
           }}
-          className={`${BUTTON} aria-disabled:cursor-not-allowed aria-disabled:border-stone-700 aria-disabled:text-stone-500`}
+          className={`${BUTTON} aria-disabled:cursor-not-allowed aria-disabled:border-stone-700 aria-disabled:text-stone-400`}
         >
           {state.hasSideB ? `Flip to Side ${state.side === "A" ? "B" : "A"}` : "No Side B"}
         </button>
@@ -144,7 +148,7 @@ export function Player({ sideA, sideB = NO_TRACKS, design, deps }: PlayerProps) 
         <div className="flex flex-col gap-1 font-mono">
           <p className="truncate font-bold text-stone-100">{state.track.title}</p>
           <p className="truncate text-sm text-stone-400">{state.track.artist}</p>
-          <p className="flex flex-wrap items-center gap-2 text-xs text-stone-500">
+          <p className="flex flex-wrap items-center gap-2 text-xs text-stone-400">
             <span className="rounded bg-stone-700 px-1 py-0.5 text-amber-300">
               {state.track.source_badge}
             </span>
@@ -159,7 +163,7 @@ export function Player({ sideA, sideB = NO_TRACKS, design, deps }: PlayerProps) 
           </p>
         </div>
       ) : (
-        <p className="font-mono text-sm text-stone-500">Add a track to Side A to play it.</p>
+        <p className="font-mono text-sm text-stone-400">Add a track to Side A to play it.</p>
       )}
 
       <div className="flex flex-col gap-1 font-mono text-xs text-stone-400">
@@ -186,14 +190,14 @@ export function Player({ sideA, sideB = NO_TRACKS, design, deps }: PlayerProps) 
           onClick={() => engine.previous()}
           className={BUTTON}
         >
-          <span aria-hidden="true">⏮</span>
+          <PreviousIcon />
           <span className="sr-only">Previous track</span>
         </button>
         <ScrubButton
           engine={engine}
           direction="rewind"
           label="Rewind"
-          glyph="⏪"
+          icon={<RewindIcon />}
           active={state.scrubbing === "rewind"}
           disabled={!canScrub}
         />
@@ -203,9 +207,9 @@ export function Player({ sideA, sideB = NO_TRACKS, design, deps }: PlayerProps) 
           aria-pressed={running}
           aria-describedby={online ? undefined : "player-offline"}
           onClick={() => engine.play()}
-          className={BUTTON}
+          className={PLAY_BUTTON}
         >
-          <span aria-hidden="true">▶</span>
+          <PlayIcon />
           <span className="sr-only">Play</span>
         </button>
         <button
@@ -215,14 +219,14 @@ export function Player({ sideA, sideB = NO_TRACKS, design, deps }: PlayerProps) 
           onClick={() => engine.pause()}
           className={BUTTON}
         >
-          <span aria-hidden="true">⏸</span>
+          <PauseIcon />
           <span className="sr-only">Pause</span>
         </button>
         <ScrubButton
           engine={engine}
           direction="forward"
           label="Fast-forward"
-          glyph="⏩"
+          icon={<ForwardIcon />}
           active={state.scrubbing === "forward"}
           disabled={!canScrub}
         />
@@ -232,7 +236,7 @@ export function Player({ sideA, sideB = NO_TRACKS, design, deps }: PlayerProps) 
           onClick={() => engine.next()}
           className={BUTTON}
         >
-          <span aria-hidden="true">⏭</span>
+          <NextIcon />
           <span className="sr-only">Next track</span>
         </button>
       </div>
@@ -240,7 +244,9 @@ export function Player({ sideA, sideB = NO_TRACKS, design, deps }: PlayerProps) 
         Press and hold to scrub through the track.
       </p>
 
-      <TapeEq engine={engine} running={state.status === "playing"} />
+      <div className="hidden sm:block">
+        <TapeEq engine={engine} running={state.status === "playing"} />
+      </div>
 
       <label className="flex w-fit cursor-pointer items-center gap-2 font-mono text-sm text-stone-300">
         <input

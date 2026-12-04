@@ -17,7 +17,7 @@ export function JCardPreview({ design }: JCardPreviewProps) {
         style={{ backgroundColor: PAPERS.jCard }}
       >
         {title === "" ? (
-          <span className="font-mono text-sm text-stone-600 italic">Untitled</span>
+          <span className="font-mono text-sm text-stone-500 italic">Untitled</span>
         ) : (
           <span
             className="max-w-full text-3xl break-words"

@@ -17,12 +17,12 @@ export function SideBList({ entries }: SideBListProps) {
           key={track.track_id}
           className="flex items-start gap-3 rounded border border-stone-700 bg-stone-800 p-2"
         >
-          <span className="w-6 pt-1 text-right font-mono text-sm text-stone-500">{index + 1}</span>
+          <span className="w-6 pt-1 text-right font-mono text-sm text-stone-400">{index + 1}</span>
           <AlbumArt track={track} />
           <div className="min-w-0 flex-1 font-mono">
             <p className="truncate font-bold text-stone-100">{track.title}</p>
             <p className="truncate text-sm text-stone-400">{track.artist}</p>
-            <p className="text-xs text-stone-500">
+            <p className="text-xs text-stone-400">
               <span>{formatDuration(track.duration_sec)}</span>
               {" · "}
               <span className="rounded bg-stone-700 px-1 py-0.5 text-amber-300">

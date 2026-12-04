@@ -18,3 +18,5 @@ dist/
 
 # Local data (never commit)
 backend/local/
+# pnpm lockfile (the project uses package-lock.json)
+pnpm-lock.yaml

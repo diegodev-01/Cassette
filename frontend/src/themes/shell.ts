@@ -16,11 +16,11 @@ export interface ShellTheme {
 }
 
 export const SHELL_THEMES: Record<ShellStyle, ShellTheme> = {
-  // Translucent smoky plastic.
+  // Translucent clear plastic: the desk shows through the shell.
   clear_90s: {
     label: "Clear plastic 90s",
-    body: "border-stone-300/50 bg-gradient-to-br from-stone-400/40 via-stone-600/60 to-stone-800/70",
-    window: "border-stone-300/40 bg-stone-950/60",
+    body: "border-sky-100/50 bg-gradient-to-br from-sky-100/40 via-stone-300/25 to-sky-200/35",
+    window: "border-sky-100/40 bg-stone-950/55",
     accent: "bg-stone-300/80",
   },
   matte_black: {

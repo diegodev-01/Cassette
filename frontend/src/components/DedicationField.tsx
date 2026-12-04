@@ -54,7 +54,7 @@ export function DedicationField({ dedication, onChange }: DedicationFieldProps) 
         <figcaption className="font-mono text-xs text-stone-400">Back case preview</figcaption>
         <div className="mx-auto flex min-h-24 w-full max-w-sm items-center justify-center rounded border border-stone-400 bg-stone-200 px-4 py-6 text-center text-stone-900 shadow">
           {dedication === "" ? (
-            <span className="font-mono text-sm text-stone-600 italic">No dedication</span>
+            <span className="font-mono text-sm text-stone-500 italic">No dedication</span>
           ) : (
             <p
               data-testid="dedication-text"
