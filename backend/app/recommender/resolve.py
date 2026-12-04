@@ -375,6 +375,73 @@ def _respond(
     )
 
 
+def _compose(
+    intent: Intent,
+    result: SideBResult,
+    fitted: Sequence[Resolved],
+    fitted_discovery: Sequence[DiscoveryPick],
+    feature_index: FeatureIndex,
+) -> tuple[list[SideBEntry], list[SideBCandidate]]:
+    """The ordered entries (with notes) for the fitted tracks.
+
+    Also returns the dataset candidates that made it onto the side. Nothing
+    fitted gives empty lists. The order and the notes depend only on what is
+    fitted, so the catalog-only fallback is the same as discovery switched off.
+    """
+    if not fitted and not fitted_discovery:
+        return [], []
+    enriched = enrich_tracks([item.track for item in fitted], feature_index)
+    picks = [
+        Resolved(_effective(item), track)
+        for item, track in zip(fitted, enriched, strict=True)
+    ]
+    # `last_tempo` and `profile` are set whenever the engine has no reason.
+    assert result.last_tempo is not None and result.profile is not None
+    track_by_row = {p.candidate.row.dataset_id: p.track for p in picks}
+    # Discovery tracks get the same dataset enrichment, whatever the provider did.
+    discovery_tracks = enrich_tracks([p.track for p in fitted_discovery], feature_index)
+    track_by_row.update(
+        {
+            p.candidate.row.dataset_id: track
+            for p, track in zip(fitted_discovery, discovery_tracks, strict=True)
+        }
+    )
+    ordered = smooth_bpm(
+        [p.candidate for p in picks] + [p.candidate for p in fitted_discovery],
+        result.last_tempo,
+    )
+
+    entries: list[SideBEntry] = []
+    previous_tempo: float | None = None
+    previous_estimated = False
+    for candidate in ordered:
+        # A transition is estimated when either of its tempos is.
+        estimated = previous_estimated or candidate.tempo_estimated
+        if candidate.discovery is not None:
+            note = explain_discovery(
+                candidate.discovery, candidate.row, previous_tempo, estimated
+            )
+        else:
+            note = explain(
+                intent,
+                candidate.row,
+                result.profile,
+                previous_tempo,
+                candidate.match,
+                estimated,
+            )
+        entries.append(
+            SideBEntry(
+                track=track_by_row[candidate.row.dataset_id],
+                explainability_note=note,
+                origin=candidate.origin,
+            )
+        )
+        previous_tempo = candidate.row.tempo
+        previous_estimated = candidate.tempo_estimated
+    return entries, [p.candidate for p in picks]
+
+
 async def build_side_b(
     side_a: Sequence[Track],
     intent: Intent,
@@ -394,12 +461,20 @@ async def build_side_b(
     through catalog lookups are blended in: discovery runs next to candidate
     resolution under the same deadline, a random subset is reserved first when
     fitting, and the dataset candidates fill the rest. Discovery that fails or
-    is late changes nothing. `rng` drives every random choice; production
+    is late changes nothing, and so does a failure after the pool is built: the
+    response falls back to the dataset-only side and logs one WARNING with the
+    error class (`discovery_error=<Class>`). A `side_b_discovery_max_share` of 0
+    makes no lookups at all. `rng` drives every random choice; production
     leaves it None for a fresh `secrets`-seeded one per request.
     """
     intent = Intent(intent)
     wanted = candidate_count(max_side_sec)
-    use_discovery = discovery is not None and settings.side_b_discovery_enabled
+    # A share of 0 means no discovery pick can be added: skip the lookups.
+    use_discovery = (
+        discovery is not None
+        and settings.side_b_discovery_enabled
+        and settings.side_b_discovery_max_share > 0
+    )
     # FAISS search is CPU-bound: keep it off the event loop.
     result = await asyncio.to_thread(
         recommend_side_b,
@@ -462,23 +537,39 @@ async def build_side_b(
         resolved, timed_out = await resolution
 
     # What the dataset candidates alone would put on the side. It sizes the
-    # discovery share.
+    # discovery share, and it is the fallback when the blend fails.
     catalog_only = fit_tracks(resolved, side_a, max_side_sec)
-    drawn = select_picks(
-        pool,
-        pick_count(
-            len(catalog_only), settings.side_b_discovery_max_share, len(pool), rng
-        ),
-        side_a,
-        intent,
-        rng,
-    )
-    if drawn:
-        fitted_discovery, fitted = fit_blend(
-            drawn, resolved, side_a, max_side_sec, per_artist_cap(intent)
+    drawn: list[DiscoveryPick] = []
+    try:
+        drawn = select_picks(
+            pool,
+            pick_count(
+                len(catalog_only), settings.side_b_discovery_max_share, len(pool), rng
+            ),
+            side_a,
+            intent,
+            rng,
         )
-    else:
+        if drawn:
+            fitted_discovery, fitted = fit_blend(
+                drawn, resolved, side_a, max_side_sec, per_artist_cap(intent)
+            )
+        else:
+            fitted_discovery, fitted = [], catalog_only
+        entries, fitted_candidates = _compose(
+            intent, result, fitted, fitted_discovery, feature_index
+        )
+    except Exception as exc:  # noqa: BLE001 - discovery must never fail Side B
+        # Only the class: messages may carry titles or URLs.
+        logger.warning(
+            "side b: discovery failed, using the catalog only discovery_error=%s",
+            type(exc).__name__,
+        )
+        drawn = []
         fitted_discovery, fitted = [], catalog_only
+        entries, fitted_candidates = _compose(
+            intent, result, fitted, fitted_discovery, feature_index
+        )
     stats = DiscoveryStats(
         enabled=use_discovery,
         pool=len(pool),
@@ -498,56 +589,6 @@ async def build_side_b(
         return _respond(
             intent, len(side_a), result, [], REASON_NO_PLAYABLE_MATCHES, 0, discovery=stats
         )
-
-    enriched = enrich_tracks([item.track for item in fitted], feature_index)
-    picks = [
-        Resolved(_effective(item), track)
-        for item, track in zip(fitted, enriched, strict=True)
-    ]
-    # `last_tempo` and `profile` are set whenever the engine has no reason.
-    assert result.last_tempo is not None and result.profile is not None
-    track_by_row = {p.candidate.row.dataset_id: p.track for p in picks}
-    # Discovery tracks get the same dataset enrichment, whatever the provider did.
-    discovery_tracks = enrich_tracks([p.track for p in fitted_discovery], feature_index)
-    track_by_row.update(
-        {
-            p.candidate.row.dataset_id: track
-            for p, track in zip(fitted_discovery, discovery_tracks, strict=True)
-        }
-    )
-    ordered = smooth_bpm(
-        [p.candidate for p in picks] + [p.candidate for p in fitted_discovery],
-        result.last_tempo,
-    )
-
-    entries: list[SideBEntry] = []
-    previous_tempo: float | None = None
-    previous_estimated = False
-    for candidate in ordered:
-        # A transition is estimated when either of its tempos is.
-        estimated = previous_estimated or candidate.tempo_estimated
-        if candidate.discovery is not None:
-            note = explain_discovery(
-                candidate.discovery, candidate.row, previous_tempo, estimated
-            )
-        else:
-            note = explain(
-                intent,
-                candidate.row,
-                result.profile,
-                previous_tempo,
-                candidate.match,
-                estimated,
-            )
-        entries.append(
-            SideBEntry(
-                track=track_by_row[candidate.row.dataset_id],
-                explainability_note=note,
-                origin=candidate.origin,
-            )
-        )
-        previous_tempo = candidate.row.tempo
-        previous_estimated = candidate.tempo_estimated
     return _respond(
         intent,
         len(side_a),
@@ -555,6 +596,6 @@ async def build_side_b(
         entries,
         None,
         total_fitted,
-        [p.candidate for p in picks],
+        fitted_candidates,
         stats,
     )

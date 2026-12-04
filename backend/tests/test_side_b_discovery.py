@@ -146,6 +146,105 @@ async def test_a_zero_share_adds_nothing(small_dataset, small_side_a):
     assert response.model_dump() == today.model_dump()
 
 
+async def test_a_zero_share_makes_no_lookups(caplog, small_dataset, small_side_a):
+    caplog.set_level(logging.INFO)
+    provider = small_provider()
+    await run(
+        small_side_a, SAME, small_dataset, provider,
+        rng=ScriptedRandom(), settings=make_settings(side_b_discovery_max_share=0.0),
+    )
+    assert provider.calls == []
+    (line,) = side_b_lines(caplog)
+    assert line.groups()[-5:] == ("disabled", "0", "0", "0", "false")
+
+
+def test_endpoint_with_a_zero_share_makes_no_requests(endpoint):
+    seen: list[httpx.Request] = []
+    client = endpoint(
+        deezer_transport(seen), metal_dataset(), make_settings(side_b_discovery_max_share=0.0)
+    )
+    response = client.post("/recommend-side-b", json=payload(slipknot_side_a(), SAME))
+    assert response.status_code == 200
+    assert seen == []
+    assert {e["origin"] for e in response.json()["side_b_tracks"]} == {"catalog"}
+
+
+BLEND_STEPS = ("select_picks", "fit_blend", "explain_discovery")
+LEAKY_MESSAGE = "Duality Slipknot https://cdn.example.com/discovery.mp3 secret-token"
+
+
+def fail_step(monkeypatch, step: str) -> None:
+    from app.recommender import resolve
+
+    def broken(*args, **kwargs):
+        raise RuntimeError(LEAKY_MESSAGE)
+
+    monkeypatch.setattr(resolve, step, broken)
+
+
+def assert_one_clean_warning(caplog) -> None:
+    warnings = [r for r in caplog.records if r.levelno >= logging.WARNING]
+    assert len(warnings) == 1
+    assert warnings[0].name == "app.recommender.resolve"
+    assert warnings[0].getMessage().endswith("discovery_error=RuntimeError")
+    assert warnings[0].exc_info is None
+    for fragment in ("Duality", "Slipknot", "Korn", "http", "cdn.example.com", "secret-token"):
+        assert fragment not in caplog.text
+
+
+@pytest.mark.parametrize("step", BLEND_STEPS)
+@pytest.mark.parametrize("intent", [SAME, DEEP])
+async def test_a_failing_blend_step_gives_the_discovery_disabled_output(
+    step, intent, caplog, monkeypatch
+):
+    caplog.set_level(logging.INFO)
+    data = metal_dataset()
+    disabled = await run(
+        slipknot_side_a(), intent, data, metal_provider(),
+        settings=make_settings(side_b_discovery_enabled=False),
+    )
+    # Unbroken, the same request blends discovery picks in.
+    blended = await run(
+        slipknot_side_a(), intent, data, metal_provider(),
+        rng=ScriptedRandom(ints=(2, 3)),
+        settings=make_settings(side_b_discovery_max_share=0.5),
+    )
+    assert origins(blended)["discovery"] >= 1
+    caplog.clear()
+    fail_step(monkeypatch, step)
+    response = await run(
+        slipknot_side_a(), intent, data, metal_provider(),
+        rng=ScriptedRandom(ints=(2, 3)),
+        settings=make_settings(side_b_discovery_max_share=0.5),
+    )
+    assert response.model_dump() == disabled.model_dump()
+    assert origins(response) == {"catalog": len(response.side_b_tracks)}
+    assert_one_clean_warning(caplog)
+    (line,) = side_b_lines(caplog)
+    assert line.group(10) == str(len(response.side_b_tracks))
+    state, pool_size, picked, fitted, timed_out = line.groups()[-5:]
+    assert (state, picked, fitted, timed_out) == ("enabled", "0", "0", "false")
+    assert int(pool_size) > 0
+
+
+@pytest.mark.parametrize("step", BLEND_STEPS)
+def test_endpoint_stays_200_when_a_blend_step_fails(step, endpoint, caplog, monkeypatch):
+    caplog.set_level(logging.INFO)
+    data = metal_dataset()
+    disabled = endpoint(
+        deezer_transport([]), data, make_settings(side_b_discovery_enabled=False)
+    ).post("/recommend-side-b", json=payload(slipknot_side_a(), SAME))
+    assert disabled.status_code == 200
+    caplog.clear()
+    fail_step(monkeypatch, step)
+    response = endpoint(deezer_transport([]), data).post(
+        "/recommend-side-b", json=payload(slipknot_side_a(), SAME)
+    )
+    assert response.status_code == 200
+    assert response.json() == disabled.json()
+    assert_one_clean_warning(caplog)
+
+
 async def test_a_failing_provider_gives_todays_output(caplog, small_dataset, small_side_a):
     caplog.set_level(logging.INFO)
     today = await run(small_side_a, SAME, small_dataset, None)
