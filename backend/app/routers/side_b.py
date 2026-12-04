@@ -1,7 +1,7 @@
 from typing import Annotated
 
 import httpx
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, BackgroundTasks, Depends
 
 from app.aggregator.base import SourceAdapter
 from app.config import Settings, get_settings
@@ -17,7 +17,7 @@ from app.recommender import VectorIndex
 from app.recommender.discovery import LiveDiscovery
 from app.recommender.live_cache import LiveCache
 from app.recommender.replace import build_replacement
-from app.recommender.resolve import build_side_b
+from app.recommender.resolve import build_side_b_with_telemetry
 from app.routers.search import (
     get_adapters,
     get_feature_index,
@@ -25,6 +25,9 @@ from app.routers.search import (
     get_live_cache,
     get_vector_index,
 )
+from app.telemetry import get_telemetry_store, queue_event, telemetry_allowed
+from app.telemetry.events import side_b_generated, track_replaced
+from app.telemetry.store import TelemetryStore
 
 router = APIRouter()
 
@@ -66,8 +69,11 @@ async def recommend_side_b(
     feature_index: Annotated[FeatureIndex, Depends(get_feature_index)],
     vector_index: Annotated[VectorIndex | None, Depends(get_vector_index)],
     cache: Annotated[LiveCache, Depends(get_live_cache)],
+    background_tasks: BackgroundTasks,
+    store: Annotated[TelemetryStore, Depends(get_telemetry_store)],
+    telemetry_ok: Annotated[bool, Depends(telemetry_allowed)],
 ) -> RecommendSideBResponse:
-    return await build_side_b(
+    response, telemetry = await build_side_b_with_telemetry(
         body.side_a_tracks,
         body.intent,
         body.max_side_sec,
@@ -82,6 +88,16 @@ async def recommend_side_b(
         exclude_track_ids=body.exclude_track_ids,
         languages=body.languages,
     )
+    # Recorded after the response is sent. Nothing here can change it.
+    queue_event(
+        background_tasks,
+        store,
+        telemetry_ok,
+        lambda: side_b_generated(
+            telemetry, response, body.max_side_sec, regenerate=bool(body.exclude_track_ids)
+        ),
+    )
+    return response
 
 
 @router.post(
@@ -97,8 +113,11 @@ async def replace_side_b_track(
     feature_index: Annotated[FeatureIndex, Depends(get_feature_index)],
     vector_index: Annotated[VectorIndex | None, Depends(get_vector_index)],
     cache: Annotated[LiveCache, Depends(get_live_cache)],
+    background_tasks: BackgroundTasks,
+    store: Annotated[TelemetryStore, Depends(get_telemetry_store)],
+    telemetry_ok: Annotated[bool, Depends(telemetry_allowed)],
 ) -> ReplaceSideBResponse:
-    return await build_replacement(
+    response = await build_replacement(
         body.side_a_tracks,
         body.intent,
         body.max_side_sec,
@@ -116,3 +135,16 @@ async def replace_side_b_track(
         exclude_track_ids=body.exclude_track_ids,
         languages=body.languages,
     )
+    queue_event(
+        background_tasks,
+        store,
+        telemetry_ok,
+        lambda: track_replaced(
+            body.intent.value,
+            body.languages,
+            body.side_b_tracks[body.replace_index].track_id,
+            body.replace_index,
+            response,
+        ),
+    )
+    return response

@@ -77,6 +77,7 @@ from app.recommender.models import (
     SideBCandidate,
     SideBReason,
     SideBResult,
+    SideBTelemetry,
 )
 from app.recommender.smoothing import smooth_bpm
 
@@ -329,8 +330,8 @@ def _respond(
     fitted_candidates: Sequence[SideBCandidate] = (),
     stats: LiveStats = LiveStats(),
     languages: LanguagePool = ANY_LANGUAGE,
-) -> RecommendSideBResponse:
-    """The response, plus the one INFO line per request.
+) -> tuple[RecommendSideBResponse, SideBTelemetry]:
+    """The response and its telemetry values, plus the one INFO line per request.
 
     Counts and genre names only. The bucket counts are those of the fitted
     dataset tracks: `same`, `related` and `other` stay 0 for Plot Twist, for
@@ -376,7 +377,7 @@ def _respond(
         mix.unknown,
         mix.out_of_pool,
     )
-    return RecommendSideBResponse(
+    response = RecommendSideBResponse(
         side_b_tracks=entries,
         reason=reason,
         profile_match=profile_match(result),
@@ -387,6 +388,13 @@ def _respond(
         ),
         language_fallback=languages.restricted and mix.out_of_pool > 0,
     )
+    telemetry = SideBTelemetry(
+        intent=intent,
+        languages=languages.label(),
+        genres=tuple(result.genre_profile.top(3)),
+        profile=dict(result.profile) if result.profile is not None else None,
+    )
+    return response, telemetry
 
 
 def profile_match(result: SideBResult) -> ProfileMatch:
@@ -609,7 +617,7 @@ def fallback_reason(
     return FallbackReason.TOO_FEW_LIVE
 
 
-async def build_side_b(
+async def build_side_b_with_telemetry(
     side_a: Sequence[Track],
     intent: Intent,
     max_side_sec: int,
@@ -623,8 +631,11 @@ async def build_side_b(
     rng: random.Random | None = None,
     exclude_track_ids: Collection[str] = (),
     languages: Iterable[str] = (),
-) -> RecommendSideBResponse:
-    """Generate Side B for `side_a`. Never raises for missing data or sources.
+) -> tuple[RecommendSideBResponse, SideBTelemetry]:
+    """Generate Side B for `side_a`, with the values telemetry reports.
+
+    Returns `(response, telemetry)`. `build_side_b` is this without the second
+    item. Never raises for missing data or sources.
 
     With a `live` provider and `side_b_live_enabled`, live tracks are the
     primary source: the pool is built, scored, sampled at random and fitted
@@ -821,3 +832,36 @@ async def build_side_b(
     return _respond(
         intent, len(side_a), result, entries, None, fitted_candidates, stats, language_pool
     )
+
+
+async def build_side_b(
+    side_a: Sequence[Track],
+    intent: Intent,
+    max_side_sec: int,
+    *,
+    vector_index: VectorIndex | None,
+    feature_index: FeatureIndex,
+    adapters: Sequence[SourceAdapter],
+    client: httpx.AsyncClient,
+    settings: Settings,
+    live: DiscoveryProvider | None = None,
+    rng: random.Random | None = None,
+    exclude_track_ids: Collection[str] = (),
+    languages: Iterable[str] = (),
+) -> RecommendSideBResponse:
+    """Generate Side B for `side_a`. See `build_side_b_with_telemetry`."""
+    response, _ = await build_side_b_with_telemetry(
+        side_a,
+        intent,
+        max_side_sec,
+        vector_index=vector_index,
+        feature_index=feature_index,
+        adapters=adapters,
+        client=client,
+        settings=settings,
+        live=live,
+        rng=rng,
+        exclude_track_ids=exclude_track_ids,
+        languages=languages,
+    )
+    return response

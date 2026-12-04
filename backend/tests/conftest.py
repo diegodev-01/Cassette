@@ -46,7 +46,7 @@ def _fresh_app_state():
     from app.main import app
 
     def clear() -> None:
-        for name in ("rate_limiter",):
+        for name in ("rate_limiter", "telemetry"):
             if hasattr(app.state, name):
                 delattr(app.state, name)
 

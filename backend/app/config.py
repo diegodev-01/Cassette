@@ -109,6 +109,19 @@ class Settings(BaseSettings):
     rate_limit_replace_per_min: int = Field(default=30, ge=1, le=1000)
     rate_limit_telemetry_per_min: int = Field(default=120, ge=1, le=1000)
 
+    # Anonymous usage telemetry in DynamoDB (see `app.telemetry`). It is only
+    # on when `telemetry_enabled` is true, a table and a region are set, and
+    # boto3 finds AWS credentials (its standard chain: never read here).
+    telemetry_enabled: bool = True
+    # Empty means off.
+    telemetry_table: str = ""
+    aws_region: str = ""
+    # Events beyond this rate are dropped. Items are at most 1 KB, so each is
+    # one write unit, and the default stays under the 5 WCU of the free tier.
+    telemetry_max_writes_per_sec: int = Field(default=4, ge=1, le=20)
+    # Days after which DynamoDB's TTL may delete an event.
+    telemetry_ttl_days: int = Field(default=180, ge=1, le=3650)
+
     spotify_client_id: SecretStr | None = None
     spotify_client_secret: SecretStr | None = None
     soundcloud_client_id: SecretStr | None = None
@@ -134,6 +147,11 @@ class Settings(BaseSettings):
             "replace": self.rate_limit_replace_per_min,
             "telemetry": self.rate_limit_telemetry_per_min,
         }
+
+    @field_validator("telemetry_table", "aws_region", mode="before")
+    @classmethod
+    def _strip_text(cls, value: Any) -> Any:
+        return value.strip() if isinstance(value, str) else value
 
     @field_validator("cors_origins", mode="before")
     @classmethod

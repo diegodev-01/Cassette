@@ -177,3 +177,24 @@ class SideBResult:
     # They are only used when the side would stay below the minimum fill.
     # Always empty without a restricted language pool.
     reserve: list[SideBCandidate] = field(default_factory=list)
+
+
+@dataclass(frozen=True)
+class SideBTelemetry:
+    """What a Side B request already computed that anonymous telemetry reports.
+
+    Built by `build_side_b_with_telemetry` from values it has in hand, never
+    recomputed. The rest of a telemetry event (counts, mixes, fallback reason,
+    tracks) comes from the response itself. Raw values: rounding and the
+    privacy filter belong to `app.telemetry.events`.
+
+    * `languages`: the requested pool as `LanguagePool.label()` (`any` or codes).
+    * `genres`: the heaviest canonical genres of the Side A as (genre, weight),
+      at most 3. Empty without genre information.
+    * `profile`: the Side A mood `{energy, valence, tempo}`, or None.
+    """
+
+    intent: Intent
+    languages: str
+    genres: tuple[tuple[str, float], ...] = ()
+    profile: dict[str, float] | None = None

@@ -19,7 +19,8 @@ from app.logging_config import configure_logging
 from app.net.rate_limit import RateLimiter
 from app.recommender import VectorIndex, build_vector_index
 from app.recommender.live_cache import LiveCache
-from app.routers import search, side_b, tracks
+from app.routers import search, side_b, telemetry, tracks
+from app.telemetry import build_telemetry_store
 
 logger = logging.getLogger(__name__)
 
@@ -65,6 +66,8 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         enabled=settings.rate_limit_enabled,
         trusted_hops=settings.trusted_proxy_hops,
     )
+    # No AWS call happens here: credentials are looked up on the first write.
+    app.state.telemetry = build_telemetry_store(settings)
     # One shared client for all sources; per-source timeouts are enforced by
     # the aggregator.
     async with httpx.AsyncClient(
@@ -99,6 +102,7 @@ app.add_middleware(
 
 app.include_router(search.router)
 app.include_router(side_b.router)
+app.include_router(telemetry.router)
 app.include_router(tracks.router)
 
 
