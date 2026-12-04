@@ -15,6 +15,7 @@ import type {
   SourceMix,
 } from "../types/sideB";
 import type { Track } from "../types/track";
+import { apiHeaders } from "./headers";
 
 export type {
   FallbackReason,
@@ -214,7 +215,7 @@ export async function recommendSideB(
   try {
     response = await fetch(`${config.apiBaseUrl}/recommend-side-b`, {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: apiHeaders({ "Content-Type": "application/json" }),
       body: JSON.stringify(request),
       signal,
     });
@@ -282,7 +283,7 @@ export async function replaceSideBTrack(
   try {
     response = await fetch(`${config.apiBaseUrl}/recommend-side-b/replace`, {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: apiHeaders({ "Content-Type": "application/json" }),
       body: JSON.stringify(request),
       signal,
     });

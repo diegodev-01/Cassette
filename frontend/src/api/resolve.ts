@@ -1,6 +1,7 @@
 import { config } from "../config";
 import { isTrackId } from "../domain/trackId";
 import type { Track } from "../types/track";
+import { apiHeaders } from "./headers";
 
 /** The backend accepts up to 100 IDs per request. The client sends 50 at a time. */
 export const RESOLVE_CHUNK_SIZE = 50;
@@ -27,7 +28,7 @@ async function resolveChunk(ids: string[], signal: AbortSignal | undefined): Pro
   try {
     response = await fetch(`${config.apiBaseUrl}/tracks/resolve`, {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: apiHeaders({ "Content-Type": "application/json" }),
       body: JSON.stringify({ track_ids: ids }),
       signal,
     });

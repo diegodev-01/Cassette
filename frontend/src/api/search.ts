@@ -1,5 +1,6 @@
 import { config } from "../config";
 import type { SearchResponse, Track } from "../types/track";
+import { apiHeaders } from "./headers";
 
 export const DEFAULT_SEARCH_LIMIT = 20;
 
@@ -28,7 +29,10 @@ export async function searchTracks(
 
   let response: Response;
   try {
-    response = await fetch(`${config.apiBaseUrl}/search?${params}`, { signal });
+    response = await fetch(`${config.apiBaseUrl}/search?${params}`, {
+      headers: apiHeaders(),
+      signal,
+    });
   } catch (error) {
     if (signal?.aborted) throw error;
     throw new SearchUnavailableError();

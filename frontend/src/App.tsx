@@ -9,6 +9,7 @@ import { Player } from "./components/Player";
 import { SharedTapeCard } from "./components/SharedTapeCard";
 import { SideBPanel } from "./components/SideBPanel";
 import { TapeLibrary } from "./components/TapeLibrary";
+import { TelemetryToggle } from "./components/TelemetryToggle";
 import type { AddAvailability } from "./components/TrackSearch";
 import { Dialog } from "./components/ui/Dialog";
 import { Tabs } from "./components/ui/Tabs";
@@ -364,11 +365,14 @@ function Console({ playerDeps }: AppProps) {
         dismissible
         returnFocusRef={libraryButtonRef}
       >
-        <TapeLibrary
-          library={library}
-          currentTapeId={state.tapeId}
-          onLoadStarted={() => setLibraryOpen(false)}
-        />
+        <div className="flex flex-col gap-4">
+          <TapeLibrary
+            library={library}
+            currentTapeId={state.tapeId}
+            onLoadStarted={() => setLibraryOpen(false)}
+          />
+          <TelemetryToggle />
+        </div>
       </Dialog>
 
       <ShareModal
