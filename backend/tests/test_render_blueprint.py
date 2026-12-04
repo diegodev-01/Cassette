@@ -57,3 +57,12 @@ def test_the_python_version_proxy_hops_and_dataset_path():
     assert env["PYTHON_VERSION"]["value"].startswith("3.11.")
     assert env["TRUSTED_PROXY_HOPS"]["value"] == "1"
     assert env["DATASET_PATH"]["value"] == "/etc/secrets/dataset.csv"
+
+
+def test_boto3_never_probes_the_ec2_metadata_endpoint():
+    # Defence in depth: the app creates no boto3 session unless telemetry is
+    # configured, and outside AWS the metadata probe is switched off as well.
+    assert _env()["AWS_EC2_METADATA_DISABLED"] == {
+        "key": "AWS_EC2_METADATA_DISABLED",
+        "value": "true",
+    }

@@ -66,6 +66,11 @@ services:
         sync: false
       - key: AWS_SECRET_ACCESS_KEY
         sync: false
+      # Defence in depth, so boto3 never probes the EC2 instance metadata
+      # endpoint (169.254.169.254) outside AWS. The app already creates no boto3
+      # session unless telemetry is on and a table and a region are set.
+      - key: AWS_EC2_METADATA_DISABLED
+        value: "true"
 
       # The audio-features dataset is not in git. Add it in the Render
       # dashboard (Environment > Secret Files) as a file named `dataset.csv`.
