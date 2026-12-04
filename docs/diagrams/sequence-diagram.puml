@@ -17,7 +17,8 @@ ML -> DS: Consultar features del Lado A\ny vectores de candidatas
 DS --> ML: Vectores y metadatos locales
 note right of ML: Features de cada pista del Lado A (gana el primer nivel que acierta):\n1) exact: audio_features propias o fila del dataset\n2) artist: media de las filas del mismo artista\n3) genre: etiquetas de género y mood (heurísticas compartidas)\n4) default: centroide del dataset\nPesos 1.0 / 0.75 / 0.5 / 0.25; default no aporta si hay otro nivel.\nSin llamadas de red
 ML -> ML: Calcular distancia L2 / KNN\n(sobre-pedir N = min(60, ceil(max_side_sec/210)*3)\ncandidatas, en orden de puntuación)
-ML --> API: Candidatas Side B (orden de puntuación)
+note right of ML: Género (Same Vibe y Deep Cut): perfil de géneros del Lado A (peso por nivel) y\nbuckets same → related → other; un bucket inferior solo si los superiores no llenan el límite.\nDentro de cada bucket manda la puntuación de la intención. Plot Twist ignora el género
+ML --> API: Candidatas Side B (orden de selección: bucket y puntuación)
 
 group Resolución de candidatas (concurrencia acotada a 5, plazo global 8 s)
     loop Para cada candidata (máx. 5 a la vez)
