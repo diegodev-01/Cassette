@@ -138,6 +138,10 @@ textarea {
   transform: translateY(0.75rem) scale(0.98);
 }
 
+.ui-dialog-layer[data-variant="modal"][data-size="lg"] .ui-dialog-panel {
+  max-width: 44rem;
+}
+
 /* sheet: anchored to the bottom edge */
 .ui-dialog-layer[data-variant="sheet"] {
   align-items: flex-end;

@@ -31,6 +31,8 @@ export interface DialogProps {
   variant?: DialogVariant;
   /** A sheet that fills the screen height. Ignored by the other variants. */
   fullHeight?: boolean;
+  /** The width of a `modal`. Ignored by the other variants. */
+  size?: "md" | "lg";
   /** A click on the backdrop closes the dialog. Escape always does. */
   dismissible?: boolean;
   /** The element that gets focus on open. Defaults to the first focusable element in the body. */
@@ -61,6 +63,7 @@ export function Dialog({
   description,
   variant = "modal",
   fullHeight = false,
+  size = "md",
   dismissible = false,
   initialFocus,
   returnFocusRef,
@@ -186,6 +189,7 @@ export function Dialog({
       data-state={state}
       data-variant={variant}
       data-full={variant === "sheet" && fullHeight ? "true" : undefined}
+      data-size={variant === "modal" ? size : undefined}
     >
       <div
         data-ui="dialog-backdrop"

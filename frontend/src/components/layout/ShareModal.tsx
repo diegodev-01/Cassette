@@ -21,6 +21,8 @@ export function ShareModal({ open, onClose, mobile, tape, contactForm, returnFoc
       open={open}
       onClose={onClose}
       title="Share"
+      description="Send this tape as a link, a QR code or an NFC tag."
+      size="lg"
       variant={mobile ? "sheet" : "modal"}
       fullHeight={mobile}
       dismissible
