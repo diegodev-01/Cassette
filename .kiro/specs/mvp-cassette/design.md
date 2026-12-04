@@ -659,7 +659,7 @@ The app is one console that is as tall as the screen. The layout depends on the 
 
 | | Desktop (1024px and up) | Tablet (768 to 1023px) | Mobile (below 768px) |
 | --- | --- | --- | --- |
-| Page | Exactly the screen height, **no page scroll**. | Stacked, the page may scroll. | Exactly the screen height, no page scroll. |
+| Page | Exactly the screen height, **no page scroll**. | Stacked, the page scrolls, and the header is sticky so New, Save, Library and Share stay in reach. | Exactly the screen height, no page scroll. The header and the bottom bar stay put, and the area between them (`main`) scrolls inside itself: the Deck, then the Workbench at its natural height. |
 | Header | Wordmark, tape title with an unsaved marker, and New, Save, Library and Share. | Same. | Wordmark, New and Save only. |
 | Deck | Left column: the player with the full cassette and the equalizer, the capacity bar and the share size meter. It scrolls inside itself if it is taller than the screen. | Above the Workbench, with a compact cassette and no equalizer. | Compact, as on tablet. The capacity bar is in the Side A panel. |
 | Workbench | Right column. Tabs: **Side A**, **Side B**, **Studio**. The panel scrolls inside itself. | Under the Deck, at least 28rem tall, same tabs. | One panel at a time, switched from the bottom bar (no tab list). |
@@ -669,6 +669,8 @@ The app is one console that is as tall as the screen. The layout depends on the 
 | Bottom bar | None. | None. | Five buttons: Side A and Side B switch the panel (`aria-current="page"`), Studio, Library and Share open a sheet (`aria-haspopup="dialog"`, `aria-expanded`). Each is at least 44 x 44 px, and the bar clears the home indicator. |
 
 - A "Skip to workbench" link is the first control, and moves focus to the Workbench.
+- On mobile and tablet the Workbench is below the Deck and may be out of view, so choosing a panel (a bottom bar button, or a tab on tablet) scrolls the Workbench to the top of the scrolling area (an instant jump with reduced motion). From 1024px both are on screen and nothing scrolls.
+- **Scroll containers are `position: relative`.** Visually hidden (`sr-only`) text is absolutely positioned, and `overflow` clips an absolute child only when the container is its containing block. The page root, the Deck column, the Workbench, its panels and the dialog body are all `relative`; without it the hidden labels of rows below the fold stretched the page by up to 317 px at 1280 x 800.
 - A received tape (a share link) is a "Shared tape" card above the console, at most 45% of the screen tall and scrollable. It is not a modal, so it does not block editing.
 - On desktop the Deck shows the capacity of the side the Workbench is on. On mobile the Side A tab shows its own capacity bar, and the Side B tab always does.
 - The Studio mounts the first time its tab is opened and stays mounted after that, so its open section and what was typed are kept. On mobile it lives in a sheet, and the sheet closes into the Studio tab if the screen widens. A Studio tab left selected on a wider screen shows Side A while the screen is narrow, and comes back when it widens.
@@ -693,6 +695,7 @@ All of these live in `src/components/ui/` and are the only way a dialog, a set o
 - It renders into a `document.body` portal with `role="dialog"`, `aria-modal="true"`, a name from its title and an optional description.
 - **Focus.** On open, focus moves to `initialFocus`, or to the first focusable element of the body, or to the close button. **Tab and Shift+Tab are trapped** inside it. A group of radio buttons counts as **one** Tab stop (its checked radio, or its first when none is checked), as in a browser: the trap compares focus with the first and last Tab stops, so counting every radio would let Tab leave through a group whose last radio is not the checked one. **Escape** closes the top dialog only.
 - **`inert`.** While it is open, every other child of `document.body` is `inert` (an element that was already inert is left alone and restored), and body scroll is locked. An element marked `data-inert-exempt`, the toast region, stays live.
+- **Open state.** The open rule of the panel (`[data-state="open"][data-variant]`) must out-rank the variant rules that park a closed panel off-screen with a `transform`. They have the same specificity as a bare `[data-state="open"]` rule and come later, so the panel stayed closed in a browser while every jsdom test passed. `dialogCascade.test.ts` compares the selectors.
 - **Return focus.** On close, focus goes back to the element that had it on open, or to `returnFocusRef` when that element was not focused (Safari and Firefox on macOS do not focus a button on click).
 - A click on the backdrop closes it when `dismissible`. Dialogs can nest: only the top one is interactive.
 - Motion: see "Animations".
@@ -732,7 +735,7 @@ The look is a cassette deck: a matte black chassis, a brushed aluminium faceplat
 
   `printed` adds no font. A small OFL face was not needed: the system condensed sans reads well on a label, works offline, and costs nothing to load.
 - **Deck display.** The VFD shows the side, the track number, the elapsed and remaining time, the tape format and the status in VT323 (ASCII only: digits, A to Z, ":" and "-"). The glass is `aria-hidden`. The same information is in an **`sr-only` sentence** (`deckSummary`, for example "Deck display: side A, track 2, C-60, playing, 01:12 elapsed, 02:48 remaining.") that is **not** a live region, so the clock ticking every second is never announced. Live announcements stay with the toast region and the player notices.
-- **Controls.** Keys (`ui-button`), tabs, choices (`ui-choice`), fields (`ui-field`) and paper (`ui-paper`) are shared classes in `index.css`, and every interactive control is at least 44px in one direction (the bottom bar items and the sub-tabs are 44px tall, the swatches and radio labels `min-h-11`).
+- **Controls.** Keys (`ui-button`), tabs, choices (`ui-choice`), fields (`ui-field`) and paper (`ui-paper`) are shared classes in `index.css`. With a mouse a button is 40px tall (32px for the small ones) and a field 42px. Below 768px wide, and on touch devices (`pointer: coarse`), buttons, fields and deck keys are at least 44px tall. The bottom bar items (56px) and the Studio sub-tabs are 44px or more, and the swatches and radio labels are `min-h-11`.
 
 ### Animations
 
