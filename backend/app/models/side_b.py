@@ -24,7 +24,21 @@ class SideBEntry(BaseModel):
     explainability_note: str
 
 
+class ProfileMatch(BaseModel):
+    """How many Side A tracks fed the mood profile.
+
+    `matched`: tracks whose features came from the request or the dataset
+    lookup. `ignored`: tracks with neither. `matched + ignored` is always the
+    number of Side A tracks sent.
+    """
+
+    matched: Annotated[int, Field(ge=0)]
+    ignored: Annotated[int, Field(ge=0)]
+
+
 class RecommendSideBResponse(BaseModel):
     side_b_tracks: list[SideBEntry] = Field(default_factory=list)
     # Set only when `side_b_tracks` is empty.
     reason: SideBReason | None = None
+    # Present for every reason, including an empty result.
+    profile_match: ProfileMatch

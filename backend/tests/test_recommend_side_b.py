@@ -293,7 +293,8 @@ def test_endpoint_happy_path_per_intent(
     response = client.post("/recommend-side-b", json=payload(sample_side_a, intent))
     assert response.status_code == 200
     body = response.json()
-    assert set(body) == {"side_b_tracks", "reason"}
+    assert set(body) == {"side_b_tracks", "reason", "profile_match"}
+    assert body["profile_match"] == {"matched": 3, "ignored": 0}
     assert body["reason"] is None
     assert body["side_b_tracks"]
     for entry in body["side_b_tracks"]:
@@ -705,7 +706,11 @@ def test_endpoint_returns_200_when_the_deadline_expires(
     response = client.post("/recommend-side-b", json=payload(small_side_a))
     assert time.monotonic() - started < 1.5
     assert response.status_code == 200
-    assert response.json() == {"side_b_tracks": [], "reason": "no_playable_matches"}
+    assert response.json() == {
+        "side_b_tracks": [],
+        "reason": "no_playable_matches",
+        "profile_match": {"matched": 1, "ignored": 0},
+    }
 
 
 # --- ordering, notes and enrichment -----------------------------------------------------
@@ -846,6 +851,7 @@ def test_reason_insufficient_audio_features(make_client, small_rows):
     assert response.json() == {
         "side_b_tracks": [],
         "reason": "insufficient_audio_features",
+        "profile_match": {"matched": 0, "ignored": 1},
     }
 
 
@@ -856,7 +862,11 @@ def test_reason_dataset_unavailable_when_there_is_no_vector_index(
     client = make_client([adapter], None, FeatureIndex.from_rows(small_rows))
     response = client.post("/recommend-side-b", json=payload(small_side_a))
     assert response.status_code == 200
-    assert response.json() == {"side_b_tracks": [], "reason": "dataset_unavailable"}
+    assert response.json() == {
+        "side_b_tracks": [],
+        "reason": "dataset_unavailable",
+        "profile_match": {"matched": 1, "ignored": 0},
+    }
     assert adapter.calls == 0
 
 
@@ -878,7 +888,11 @@ def test_reason_no_playable_matches_when_every_source_fails(
     )
     response = client.post("/recommend-side-b", json=payload(small_side_a))
     assert response.status_code == 200
-    assert response.json() == {"side_b_tracks": [], "reason": "no_playable_matches"}
+    assert response.json() == {
+        "side_b_tracks": [],
+        "reason": "no_playable_matches",
+        "profile_match": {"matched": 1, "ignored": 0},
+    }
 
 
 def test_reason_no_playable_matches_when_every_adapter_raises(
@@ -892,7 +906,11 @@ def test_reason_no_playable_matches_when_every_adapter_raises(
     )
     response = client.post("/recommend-side-b", json=payload(small_side_a))
     assert response.status_code == 200
-    assert response.json() == {"side_b_tracks": [], "reason": "no_playable_matches"}
+    assert response.json() == {
+        "side_b_tracks": [],
+        "reason": "no_playable_matches",
+        "profile_match": {"matched": 1, "ignored": 0},
+    }
     assert adapter.calls == len(small_rows)
 
 
@@ -910,7 +928,11 @@ def test_reason_no_playable_matches_when_only_near_misses_exist(
     )
     response = client.post("/recommend-side-b", json=payload(small_side_a))
     assert response.status_code == 200
-    assert response.json() == {"side_b_tracks": [], "reason": "no_playable_matches"}
+    assert response.json() == {
+        "side_b_tracks": [],
+        "reason": "no_playable_matches",
+        "profile_match": {"matched": 1, "ignored": 0},
+    }
 
 
 def test_reason_no_candidates_when_the_engine_returns_nothing(
@@ -926,7 +948,11 @@ def test_reason_no_candidates_when_the_engine_returns_nothing(
     )
     response = client.post("/recommend-side-b", json=payload(side_a, "PLOT_TWIST"))
     assert response.status_code == 200
-    assert response.json() == {"side_b_tracks": [], "reason": "no_candidates"}
+    assert response.json() == {
+        "side_b_tracks": [],
+        "reason": "no_candidates",
+        "profile_match": {"matched": 1, "ignored": 0},
+    }
     assert adapter.calls == 0
 
 
@@ -957,6 +983,126 @@ def test_reason_is_null_when_the_list_is_not_empty(
     body = client.post("/recommend-side-b", json=payload(small_side_a)).json()
     assert body["side_b_tracks"]
     assert body["reason"] is None
+
+
+# --- profile match ---------------------------------------------------------------------------------
+
+
+def partial_side_a(small_side_a) -> list[Track]:
+    """3 tracks: one with its own features, two unknown to the dataset."""
+    return [
+        *small_side_a,
+        track("Nobody", "Unknown One", n="2"),
+        track("Nobody", "Unknown Two", n="3"),
+    ]
+
+
+def test_profile_match_for_a_partial_match(make_client, small_rows, small_side_a):
+    side_a = partial_side_a(small_side_a)
+    client = make_client(
+        [CatalogAdapter(small_catalog(small_rows))],
+        VectorIndex.from_rows(small_rows),
+        FeatureIndex.from_rows(small_rows),
+    )
+    body = client.post("/recommend-side-b", json=payload(side_a)).json()
+    assert body["reason"] is None
+    assert body["side_b_tracks"]
+    assert body["profile_match"] == {"matched": 1, "ignored": 2}
+
+
+def test_profile_match_counts_dataset_lookups_as_matched(
+    make_client, sample_rows, sample_indexes
+):
+    vector_index, feature_index = sample_indexes
+    by_id = {r.dataset_id: r for r in sample_rows}
+    side_a = [
+        as_track(by_id["ds1"]),
+        as_track(by_id["ds14"]),
+        track("Nobody", "Unknown One", n="2"),
+    ]
+    client = make_client([CatalogAdapter(catalog_for(sample_rows))], vector_index, feature_index)
+    body = client.post("/recommend-side-b", json=payload(side_a)).json()
+    assert body["profile_match"] == {"matched": 2, "ignored": 1}
+
+
+def test_profile_match_for_dataset_unavailable_counts_own_features_only(
+    make_client, small_rows, small_side_a
+):
+    # Side A: 1 track with features, 2 that the feature index knows.
+    known = [as_track(small_rows[0]), as_track(small_rows[1])]
+    client = make_client(
+        [CatalogAdapter(small_catalog(small_rows))],
+        None,
+        FeatureIndex.from_rows(small_rows),
+    )
+    body = client.post("/recommend-side-b", json=payload([*small_side_a, *known])).json()
+    assert body["reason"] == "dataset_unavailable"
+    assert body["profile_match"] == {"matched": 1, "ignored": 2}
+
+
+def test_profile_match_for_insufficient_audio_features(make_client, small_rows):
+    side_a = [track("Nobody", f"Unknown {i}", n=str(i)) for i in range(3)]
+    client = make_client(
+        [CatalogAdapter(small_catalog(small_rows))],
+        VectorIndex.from_rows(small_rows),
+        FeatureIndex.from_rows(small_rows),
+    )
+    body = client.post("/recommend-side-b", json=payload(side_a)).json()
+    assert body["reason"] == "insufficient_audio_features"
+    assert body["profile_match"] == {"matched": 0, "ignored": 3}
+
+
+def test_profile_match_for_no_candidates_and_no_playable_matches(
+    make_client, small_rows, small_side_a
+):
+    side_a = partial_side_a(small_side_a)
+    client = make_client(
+        [CatalogAdapter(small_catalog(small_rows))],
+        VectorIndex.from_rows(small_rows),
+        FeatureIndex.from_rows(small_rows),
+    )
+    twist = client.post("/recommend-side-b", json=payload(side_a, "PLOT_TWIST")).json()
+    assert twist["reason"] == "no_candidates"
+    assert twist["profile_match"] == {"matched": 1, "ignored": 2}
+
+    client = make_client(
+        [CatalogAdapter({})],
+        VectorIndex.from_rows(small_rows),
+        FeatureIndex.from_rows(small_rows),
+    )
+    nothing = client.post("/recommend-side-b", json=payload(side_a)).json()
+    assert nothing["reason"] == "no_playable_matches"
+    assert nothing["profile_match"] == {"matched": 1, "ignored": 2}
+
+
+@pytest.mark.parametrize("mode", ["full", "partial", "none", "no_dataset", "no_candidates", "no_matches"])
+def test_profile_match_always_adds_up_to_side_a(mode, make_client, small_rows, small_side_a):
+    unknown = [track("Nobody", f"Unknown {i}", n=str(i)) for i in range(2, 5)]
+    side_a = {
+        "full": small_side_a * 2,
+        "partial": [*small_side_a, *unknown],
+        "none": unknown,
+        "no_dataset": [*small_side_a, *unknown],
+        "no_candidates": [*small_side_a, *unknown],
+        "no_matches": small_side_a,
+    }[mode]
+    vector_index = None if mode == "no_dataset" else VectorIndex.from_rows(small_rows)
+    adapter = CatalogAdapter({} if mode == "no_matches" else small_catalog(small_rows))
+    client = make_client([adapter], vector_index, FeatureIndex.from_rows(small_rows))
+    intent = "PLOT_TWIST" if mode == "no_candidates" else "SAME_VIBE"
+    body = client.post("/recommend-side-b", json=payload(side_a, intent)).json()
+    match = body["profile_match"]
+    assert match["matched"] + match["ignored"] == len(side_a)
+
+
+def test_profile_match_is_part_of_the_response_model():
+    from app.models.side_b import ProfileMatch, RecommendSideBResponse
+
+    assert ProfileMatch(matched=2, ignored=1).model_dump() == {"matched": 2, "ignored": 1}
+    with pytest.raises(ValueError):
+        RecommendSideBResponse(side_b_tracks=[], reason=None)
+    with pytest.raises(ValueError):
+        ProfileMatch(matched=-1, ignored=0)
 
 
 # --- validation ----------------------------------------------------------------------------------
@@ -1059,6 +1205,108 @@ async def test_logs_only_counts(caplog, small_rows, small_side_a):
         FeatureIndex.from_rows(small_rows),
     )
     messages = [r.getMessage() for r in caplog.records if r.name.endswith("resolve")]
-    assert messages == ["side b: candidates=5 resolved=5 fitted=5 timed_out=0"]
+    assert messages == [
+        "side b: candidates=5 resolved=5 fitted=5 timed_out=0",
+        "side b: intent=SAME_VIBE side_a=1 matched=1 ignored=0 reason=none fitted=5",
+    ]
     assert "http" not in caplog.text
     assert "Artist r1" not in caplog.text
+
+
+SIDE_B_LINE = re.compile(
+    r"^side b: intent=(\w+) side_a=(\d+) matched=(\d+) ignored=(\d+) reason=(\w+) fitted=(\d+)$"
+)
+
+
+def side_b_lines(caplog) -> list[re.Match[str]]:
+    lines = [r.getMessage() for r in caplog.records if r.name == "app.recommender.resolve"]
+    return [m for line in lines if (m := SIDE_B_LINE.match(line))]
+
+
+async def test_one_info_line_per_request_with_counts(caplog, small_rows, small_side_a):
+    caplog.set_level(logging.INFO)
+    side_a = [*small_side_a, track("Nobody", "Secret Title", n="2")]
+    await run_service(
+        side_a,
+        "DEEP_CUT_DISCOVERY",
+        1800,
+        [CatalogAdapter(small_catalog(small_rows))],
+        VectorIndex.from_rows(small_rows),
+        FeatureIndex.from_rows(small_rows),
+    )
+    (match,) = side_b_lines(caplog)
+    assert match.groups() == ("DEEP_CUT_DISCOVERY", "2", "1", "1", "none", "5")
+    record = next(r for r in caplog.records if SIDE_B_LINE.match(r.getMessage()))
+    assert record.levelno == logging.INFO
+
+
+@pytest.mark.parametrize(
+    "case,expected_reason,counts",
+    [
+        ("insufficient", "insufficient_audio_features", (0, 2)),
+        ("no_dataset", "dataset_unavailable", (1, 1)),
+        ("no_candidates", "no_candidates", (1, 1)),
+        ("no_matches", "no_playable_matches", (1, 1)),
+    ],
+)
+async def test_log_line_carries_the_reason(
+    case, expected_reason, counts, caplog, small_rows, small_side_a
+):
+    caplog.set_level(logging.INFO)
+    unknown = track("Nobody", "Unknown One", n="2")
+    side_a = [unknown, track("Nobody", "Unknown Two", n="3")] if case == "insufficient" else [
+        *small_side_a,
+        unknown,
+    ]
+    vector_index = None if case == "no_dataset" else VectorIndex.from_rows(small_rows)
+    await run_service(
+        side_a,
+        "PLOT_TWIST" if case == "no_candidates" else "SAME_VIBE",
+        1800,
+        [CatalogAdapter({} if case == "no_matches" else small_catalog(small_rows))],
+        vector_index,
+        FeatureIndex.from_rows(small_rows),
+    )
+    (match,) = side_b_lines(caplog)
+    assert match.group(2) == str(len(side_a))
+    assert (int(match.group(3)), int(match.group(4))) == counts
+    assert match.group(5) == expected_reason
+    assert match.group(6) == "0"
+
+
+async def test_log_line_has_no_titles_artists_or_urls(caplog, small_rows):
+    caplog.set_level(logging.DEBUG)
+    side_a = [
+        playable(
+            Source.DEEZER,
+            "1",
+            "Hidden Artist",
+            "Hidden Title",
+            audio_features=AudioFeatures(energy=0.5, valence=0.5, tempo=130.0),
+        ),
+        playable(Source.DEEZER, "2", "Other Artist", "Other Title"),
+    ]
+    await run_service(
+        side_a,
+        "SAME_VIBE",
+        1800,
+        [CatalogAdapter(small_catalog(small_rows))],
+        VectorIndex.from_rows(small_rows),
+        FeatureIndex.from_rows(small_rows),
+    )
+    (match,) = side_b_lines(caplog)
+    assert match.group(2, 3, 4) == ("2", "1", "1")
+    for fragment in ("Hidden", "Other", "Artist r", "Title r", "http", "cdn.example.com"):
+        assert fragment not in caplog.text
+
+
+def test_endpoint_logs_one_line_per_request(caplog, make_client, small_rows, small_side_a):
+    caplog.set_level(logging.INFO)
+    client = make_client(
+        [CatalogAdapter(small_catalog(small_rows))],
+        VectorIndex.from_rows(small_rows),
+        FeatureIndex.from_rows(small_rows),
+    )
+    for _ in range(2):
+        assert client.post("/recommend-side-b", json=payload(small_side_a)).status_code == 200
+    assert len(side_b_lines(caplog)) == 2

@@ -87,3 +87,34 @@ def test_tracks_resolve_deadline_outside_range_rejected(value):
 def test_tracks_resolve_deadline_from_env(monkeypatch):
     monkeypatch.setenv("TRACKS_RESOLVE_DEADLINE_SEC", "5")
     assert make().tracks_resolve_deadline_sec == 5.0
+
+
+def test_log_level_default():
+    assert make().log_level == "INFO"
+
+
+@pytest.mark.parametrize("value", ["DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"])
+def test_log_level_standard_names_accepted(value):
+    assert make(log_level=value).log_level == value
+
+
+def test_log_level_from_env_is_case_insensitive(monkeypatch):
+    monkeypatch.setenv("LOG_LEVEL", " debug ")
+    assert make().log_level == "DEBUG"
+
+
+def test_empty_log_level_env_means_default(monkeypatch):
+    monkeypatch.setenv("LOG_LEVEL", "")
+    assert make().log_level == "INFO"
+
+
+@pytest.mark.parametrize("value", ["VERBOSE", "TRACE", "NOTSET", "10", "0"])
+def test_log_level_invalid_rejected(value):
+    with pytest.raises(ValidationError):
+        make(log_level=value)
+
+
+def test_log_level_from_env_invalid_rejected(monkeypatch):
+    monkeypatch.setenv("LOG_LEVEL", "LOUD")
+    with pytest.raises(ValidationError):
+        make()

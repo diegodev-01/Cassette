@@ -1,7 +1,8 @@
 from functools import lru_cache
 from pathlib import Path
+from typing import Any, Literal
 
-from pydantic import Field, SecretStr
+from pydantic import Field, SecretStr, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -15,6 +16,9 @@ class Settings(BaseSettings):
         # Empty values (as in .env.example) fall back to defaults.
         env_ignore_empty=True,
     )
+
+    # Level of the `app` logger. Standard level names, any case.
+    log_level: Literal["CRITICAL", "ERROR", "WARNING", "INFO", "DEBUG"] = "INFO"
 
     # Per-source timeout; steering requires 1.5s to 2s.
     source_timeout_sec: float = Field(default=1.75, ge=1.5, le=2.0)
@@ -43,6 +47,11 @@ class Settings(BaseSettings):
     # Local audio-features dataset (.csv or .json). Optional: without it,
     # `audio_features` stays null. Loading from S3 arrives in a later task.
     dataset_path: Path | None = None
+
+    @field_validator("log_level", mode="before")
+    @classmethod
+    def _normalize_log_level(cls, value: Any) -> Any:
+        return value.strip().upper() if isinstance(value, str) else value
 
 
 @lru_cache

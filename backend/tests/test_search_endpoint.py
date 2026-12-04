@@ -265,6 +265,51 @@ def test_lifespan_with_bad_dataset_has_no_vector_index(lifespan_settings, tmp_pa
         assert client.get("/health").status_code == 200
 
 
+def test_lifespan_configures_logging_with_the_setting_before_loading_the_dataset(
+    lifespan_settings, monkeypatch
+):
+    from app import main
+
+    calls: list[tuple[str, str]] = []
+    monkeypatch.setattr(main, "configure_logging", lambda level="INFO": calls.append(("log", level)))
+    original = main.load_rows_safe
+
+    def spy(path):
+        calls.append(("load", ""))
+        return original(path)
+
+    monkeypatch.setattr(main, "load_rows_safe", spy)
+    lifespan_settings(dataset_path=FIXTURES / "dataset_sample.csv", log_level="debug")
+    with TestClient(app):
+        pass
+    assert calls == [("log", "DEBUG"), ("load", "")]
+
+
+def test_startup_info_lines_reach_the_app_handler(lifespan_settings, monkeypatch):
+    import io
+
+    from app import main
+    from app.logging_config import configure_logging
+
+    stream = io.StringIO()
+
+    def configure(level="INFO"):
+        configure_logging(level)
+        (handler,) = [
+            h for h in logging.getLogger("app").handlers if getattr(h, "_mixtape_owned", False)
+        ]
+        handler.setStream(stream)
+
+    monkeypatch.setattr(main, "configure_logging", configure)
+    lifespan_settings(dataset_path=FIXTURES / "dataset_sample.csv")
+    with TestClient(app):
+        pass
+    text = stream.getvalue()
+    assert "INFO app.dataset.loader: dataset dataset_sample.csv: 32 valid, 0 skipped" in text
+    assert "INFO app.dataset.index: dataset index ready:" in text
+    assert "INFO app.recommender.index: vector index ready:" in text
+
+
 @pytest.mark.parametrize("failing", ["feature_index_from_rows", "build_vector_index"])
 def test_lifespan_with_a_failing_index_build_starts_with_empty_indexes(
     lifespan_settings, monkeypatch, caplog, failing

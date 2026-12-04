@@ -21,12 +21,12 @@ from app.aggregator.deadline import wait_until_deadline
 from app.aggregator.dedup import dedup_key
 from app.config import Settings
 from app.dataset import FeatureIndex, enrich_tracks
-from app.models.side_b import RecommendSideBResponse, SideBEntry
+from app.models.side_b import ProfileMatch, RecommendSideBResponse, SideBEntry
 from app.models.track import Track
 from app.recommender.engine import recommend_side_b
 from app.recommender.explain import explain
 from app.recommender.index import VectorIndex
-from app.recommender.models import Intent, SideBCandidate, SideBReason
+from app.recommender.models import Intent, SideBCandidate, SideBReason, SideBResult
 from app.recommender.smoothing import smooth_bpm
 
 logger = logging.getLogger(__name__)
@@ -166,8 +166,31 @@ def _effective(item: Resolved) -> SideBCandidate:
     return SideBCandidate(row=row, score=item.candidate.score)
 
 
-def _empty(reason: SideBReason) -> RecommendSideBResponse:
-    return RecommendSideBResponse(side_b_tracks=[], reason=reason)
+def _respond(
+    intent: Intent,
+    side_a_count: int,
+    result: SideBResult,
+    entries: list[SideBEntry],
+    reason: SideBReason | None,
+    fitted: int,
+) -> RecommendSideBResponse:
+    """The response, plus the one INFO line per request (counts only)."""
+    logger.info(
+        "side b: intent=%s side_a=%d matched=%d ignored=%d reason=%s fitted=%d",
+        intent.value,
+        side_a_count,
+        result.matched_side_a,
+        result.ignored_side_a,
+        reason.value if reason is not None else "none",
+        fitted,
+    )
+    return RecommendSideBResponse(
+        side_b_tracks=entries,
+        reason=reason,
+        profile_match=ProfileMatch(
+            matched=result.matched_side_a, ignored=result.ignored_side_a
+        ),
+    )
 
 
 async def build_side_b(
@@ -182,6 +205,7 @@ async def build_side_b(
     settings: Settings,
 ) -> RecommendSideBResponse:
     """Generate Side B for `side_a`. Never raises for missing data or sources."""
+    intent = Intent(intent)
     wanted = candidate_count(max_side_sec)
     # FAISS search is CPU-bound: keep it off the event loop.
     result = await asyncio.to_thread(
@@ -194,13 +218,11 @@ async def build_side_b(
         False,
     )
     if result.reason is not None:
-        logger.info("side b: no candidates (%s)", result.reason)
-        return _empty(result.reason)
+        return _respond(intent, len(side_a), result, [], result.reason, 0)
     if not result.entries:
         # The engine found nothing for this intent (e.g. no row meets the
         # Plot Twist valence contrast). There is nothing to resolve.
-        logger.info("side b: no candidates for the intent")
-        return _empty(REASON_NO_CANDIDATES)
+        return _respond(intent, len(side_a), result, [], REASON_NO_CANDIDATES, 0)
 
     resolved, timed_out = await resolve_candidates(
         result.entries,
@@ -218,7 +240,7 @@ async def build_side_b(
         timed_out,
     )
     if not fitted:
-        return _empty(REASON_NO_PLAYABLE_MATCHES)
+        return _respond(intent, len(side_a), result, [], REASON_NO_PLAYABLE_MATCHES, 0)
 
     enriched = enrich_tracks([item.track for item in fitted], feature_index)
     picks = [
@@ -238,4 +260,4 @@ async def build_side_b(
             SideBEntry(track=track_by_row[candidate.row.dataset_id], explainability_note=note)
         )
         previous_tempo = candidate.row.tempo
-    return RecommendSideBResponse(side_b_tracks=entries, reason=None)
+    return _respond(intent, len(side_a), result, entries, None, len(fitted))

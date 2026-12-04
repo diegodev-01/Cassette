@@ -341,7 +341,7 @@ def test_plot_twist_filter_is_not_applied_to_other_intents():
 
 def make_profile(valence: float) -> _Profile:
     vector = make_vector(0.7, valence, 150.0, 0.4)
-    return _Profile(vector=vector, energy=0.7, valence=valence, tempo=150.0, last_tempo=150.0, ignored=0)
+    return _Profile(vector=vector, energy=0.7, valence=valence, tempo=150.0, last_tempo=150.0)
 
 
 @pytest.mark.parametrize(
@@ -469,6 +469,83 @@ def test_insufficient_features_returns_an_empty_result(sample_rows):
 def test_empty_side_a_is_insufficient_features(sample_rows, intent):
     result = run([], intent, sample_rows)
     assert (result.entries, result.reason) == ([], "insufficient_audio_features")
+
+
+# --- profile counts ------------------------------------------------------
+
+
+def counts(result: SideBResult) -> tuple[int, int]:
+    return result.matched_side_a, result.ignored_side_a
+
+
+def test_counts_for_a_full_match(sample_rows, side_a):
+    assert counts(run(side_a, Intent.SAME_VIBE, sample_rows)) == (3, 0)
+
+
+def test_counts_for_a_partial_match(sample_rows):
+    side_a = [
+        track("Velvet Comet", "Glass Hours"),  # dataset lookup
+        track("Nobody", "Nothing"),
+        track("Someone", "Else", features()),  # own features
+        track("Also Nobody", "Nope"),
+    ]
+    result = run(side_a, Intent.SAME_VIBE, sample_rows, limit=3)
+    assert counts(result) == (2, 2)
+
+
+def test_counts_for_insufficient_features(sample_rows):
+    side_a = [track("Nobody", "Nothing"), track("Also Nobody", "Nope")]
+    result = run(side_a, Intent.SAME_VIBE, sample_rows)
+    assert result.reason == "insufficient_audio_features"
+    assert counts(result) == (0, 2)
+
+
+def test_counts_with_limit_zero(sample_rows):
+    side_a = [track("Velvet Comet", "Glass Hours"), track("Nobody", "Nothing")]
+    vector_index, feature_index = engine(sample_rows)
+    result = recommend_side_b(side_a, Intent.SAME_VIBE, vector_index, feature_index, limit=0)
+    assert counts(result) == (1, 1)
+
+
+def test_counts_without_smoothing(sample_rows):
+    side_a = [track("Velvet Comet", "Glass Hours"), track("Nobody", "Nothing")]
+    vector_index, feature_index = engine(sample_rows)
+    result = recommend_side_b(
+        side_a, Intent.SAME_VIBE, vector_index, feature_index, limit=3, smooth=False
+    )
+    assert counts(result) == (1, 1)
+
+
+@pytest.mark.parametrize("vector_index", [None, VectorIndex.from_rows([])])
+def test_dataset_unavailable_counts_only_the_tracks_own_features(sample_rows, vector_index):
+    # The dataset lookup is not used here: Velvet Comet is in the feature
+    # index, but only the track that sent its own features is matched.
+    side_a = [
+        track("Velvet Comet", "Glass Hours"),
+        track("Someone", "Else", features()),
+        track("Nobody", "Nothing"),
+    ]
+    feature_index = FeatureIndex.from_rows(sample_rows)
+    result = recommend_side_b(side_a, Intent.SAME_VIBE, vector_index, feature_index)
+    assert result.reason == "dataset_unavailable"
+    assert counts(result) == (1, 2)
+
+
+@pytest.mark.parametrize("size", [1, 2, 5])
+def test_counts_always_add_up_to_side_a(sample_rows, size):
+    pool = [
+        track("Velvet Comet", "Glass Hours"),
+        track("Nobody", "Nothing"),
+        track("Someone", "Else", features()),
+        track("Also Nobody", "Nope"),
+        track("Quartz Avenue", "Pulse Garden"),
+    ]
+    side_a = pool[:size]
+    for vector_index in (VectorIndex.from_rows(sample_rows), None):
+        result = recommend_side_b(
+            side_a, Intent.SAME_VIBE, vector_index, FeatureIndex.from_rows(sample_rows)
+        )
+        assert sum(counts(result)) == size
 
 
 # --- missing dataset ------------------------------------------------------

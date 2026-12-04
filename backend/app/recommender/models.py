@@ -37,7 +37,10 @@ class SideBResult:
     reason: SideBReason | None = None
     # Mean `{energy, valence, tempo}` of the Side A tracks that have features.
     profile: dict[str, float] | None = None
+    # Side A tracks whose features came from the request or the dataset lookup.
+    matched_side_a: int = 0
     # Side A tracks left out of the profile because they have no features.
+    # `matched_side_a + ignored_side_a == len(side_a)`, for every reason.
     ignored_side_a: int = 0
     # Tempo of the last Side A track that has features: where smoothing starts.
     last_tempo: float | None = None

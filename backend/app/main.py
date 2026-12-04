@@ -15,6 +15,7 @@ from app.dataset import (
     feature_index_from_rows,
     load_rows_safe,
 )
+from app.logging_config import configure_logging
 from app.recommender import VectorIndex, build_vector_index
 from app.routers import search, side_b, tracks
 
@@ -51,6 +52,8 @@ def _build_indexes(
 
 @asynccontextmanager
 async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+    # First, so the dataset and index lines below are visible.
+    configure_logging(settings.log_level)
     # One shared client for all sources; per-source timeouts are enforced by
     # the aggregator.
     async with httpx.AsyncClient(

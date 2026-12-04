@@ -47,27 +47,35 @@ class _Profile:
     tempo: float
     # Tempo of the last Side A track that has features.
     last_tempo: float
-    ignored: int
 
     def as_dict(self) -> dict[str, float]:
         return {"energy": self.energy, "valence": self.valence, "tempo": self.tempo}
+
+
+@dataclass(frozen=True)
+class _Point:
+    """Features of one matched Side A track."""
+
+    energy: float
+    valence: float
+    tempo: float
+    # None when the dataset has no danceability for the track.
+    danceability: float | None
 
 
 def _usable(key: tuple[str, str]) -> bool:
     return bool(key[0]) and bool(key[1])
 
 
-def _side_a_profile(
-    side_a: Sequence[Track],
-    vector_index: VectorIndex,
-    feature_index: FeatureIndex | None,
-) -> _Profile | None:
-    """Mean of the Side A feature vectors, or None when no track has features."""
-    default_danceability = vector_index.default_danceability
-    vectors: list[Vector] = []
-    tempos: list[float] = []
-    energies: list[float] = []
-    valences: list[float] = []
+def _side_a_points(
+    side_a: Sequence[Track], feature_index: FeatureIndex | None
+) -> tuple[list[_Point], int]:
+    """The Side A tracks that have features, and how many do not.
+
+    Features come from the track itself, or else from the dataset lookup.
+    `len(points) + ignored == len(side_a)`.
+    """
+    points: list[_Point] = []
     ignored = 0
     for track in side_a:
         row = feature_index.lookup(track.artist, track.title) if feature_index else None
@@ -79,24 +87,33 @@ def _side_a_profile(
         else:
             ignored += 1
             continue
-        danceability = (
-            row.danceability
-            if row is not None and row.danceability is not None
-            else default_danceability
-        )
-        vectors.append(make_vector(energy, valence, tempo, danceability))
-        energies.append(energy)
-        valences.append(valence)
-        tempos.append(tempo)
-    if not vectors:
+        danceability = row.danceability if row is not None else None
+        points.append(_Point(energy, valence, tempo, danceability))
+    return points, ignored
+
+
+def _side_a_profile(
+    points: Sequence[_Point], default_danceability: float
+) -> _Profile | None:
+    """Mean of the Side A feature vectors, or None when there are no points."""
+    if not points:
         return None
+    vectors = [
+        make_vector(
+            p.energy,
+            p.valence,
+            p.tempo,
+            default_danceability if p.danceability is None else p.danceability,
+        )
+        for p in points
+    ]
+    tempos = [p.tempo for p in points]
     return _Profile(
         vector=np.mean(np.stack(vectors), axis=0, dtype=np.float32),
-        energy=float(np.mean(energies)),
-        valence=float(np.mean(valences)),
+        energy=float(np.mean([p.energy for p in points])),
+        valence=float(np.mean([p.valence for p in points])),
         tempo=float(np.mean(tempos)),
         last_tempo=tempos[-1],
-        ignored=ignored,
     )
 
 
@@ -223,7 +240,8 @@ def recommend_side_b(
     """Pick up to `limit` dataset rows for Side B. Never raises for missing data.
 
     Returns an empty result with a `reason` when there is no dataset or no
-    Side A track has audio features.
+    Side A track has audio features. Every result reports `matched_side_a` and
+    `ignored_side_a`. Without a dataset only a track's own features count.
 
     With `smooth=False` the entries stay in score order (best first) and carry
     no note, because a note depends on the final order. The caller then orders
@@ -231,20 +249,32 @@ def recommend_side_b(
     tempo smoothing starts from.
     """
     intent = Intent(intent)
-    if vector_index is None or len(vector_index) == 0:
-        return SideBResult(intent=intent, reason=REASON_NO_DATASET)
-    profile = _side_a_profile(side_a, vector_index, feature_index)
+    no_dataset = vector_index is None or len(vector_index) == 0
+    # Counted before the dataset check, so every reason carries them. Without
+    # a dataset there is no lookup: only the tracks' own features count.
+    points, ignored = _side_a_points(side_a, None if no_dataset else feature_index)
+    matched = len(points)
+    if vector_index is None or no_dataset:
+        return SideBResult(
+            intent=intent,
+            reason=REASON_NO_DATASET,
+            matched_side_a=matched,
+            ignored_side_a=ignored,
+        )
+    profile = _side_a_profile(points, vector_index.default_danceability)
     if profile is None:
         return SideBResult(
             intent=intent,
             reason=REASON_INSUFFICIENT_FEATURES,
-            ignored_side_a=len(side_a),
+            matched_side_a=matched,
+            ignored_side_a=ignored,
         )
     if limit <= 0:
         return SideBResult(
             intent=intent,
             profile=profile.as_dict(),
-            ignored_side_a=profile.ignored,
+            matched_side_a=matched,
+            ignored_side_a=ignored,
             last_tempo=profile.last_tempo,
         )
 
@@ -269,7 +299,8 @@ def recommend_side_b(
             intent=intent,
             entries=selection,
             profile=summary,
-            ignored_side_a=profile.ignored,
+            matched_side_a=matched,
+            ignored_side_a=ignored,
             last_tempo=profile.last_tempo,
         )
     ordered = smooth_bpm(selection, profile.last_tempo)
@@ -283,6 +314,7 @@ def recommend_side_b(
         intent=intent,
         entries=entries,
         profile=summary,
-        ignored_side_a=profile.ignored,
+        matched_side_a=matched,
+        ignored_side_a=ignored,
         last_tempo=profile.last_tempo,
     )
