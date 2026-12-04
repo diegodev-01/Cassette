@@ -659,7 +659,7 @@ The app is one console that is as tall as the screen. The layout depends on the 
 
 | | Desktop (1024px and up) | Tablet (768 to 1023px) | Mobile (below 768px) |
 | --- | --- | --- | --- |
-| Page | Exactly the screen height, **no page scroll**. | Stacked, the page scrolls, and the header is sticky so New, Save, Library and Share stay in reach. | Exactly the screen height, no page scroll. The header and the bottom bar stay put, and the area between them (`main`) scrolls inside itself: the Deck, then the Workbench at its natural height. |
+| Page | Exactly the screen height, **no page scroll**. | Stacked, the page scrolls, and the header and the share bar under it are sticky so New, Save, Library, Copy link and Share… stay in reach. | Exactly the screen height, no page scroll. The header and the bottom bar stay put, and the area between them (`main`) scrolls inside itself: the Deck, then the Workbench at its natural height. |
 | Header | Wordmark, tape title with an unsaved marker, and New, Save and Library. Share is not a header button: the share link bar under the header has it. | Same. | Wordmark, New and Save only. |
 | Share link bar | 34px strip under the header: status LED, link, size, **Copy link**, **Share…**. | Same. | 28px strip: LED and label, size and **Copy link**. Share is in the bottom bar. |
 | Deck | Left column: the player in two columns (cassette with its time bar, and the VFD telemetry with the flip and hiss controls and a short equalizer), with the transport in one row under both. It scrolls inside itself if it is taller than the screen. | Above the Workbench: one compact VFD line, a compact cassette with its time bar, and no equalizer. | Compact, as on tablet. |
