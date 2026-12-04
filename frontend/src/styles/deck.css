@@ -1,0 +1,307 @@
+/*
+ * The cassette deck: a brushed aluminium faceplate with screws and bevels, a dark bay for the
+ * display and controls, a phosphor VFD, LEDs and mechanical transport keys. Pure CSS, with no
+ * runtime filters. Small text never sits on the metal: it is engraved in dark ink at a size and
+ * contrast that the token test covers, and every control sits in the dark bay.
+ */
+@layer components {
+  /* The drop shadow of a cassette is a static box-shadow under it, so the drawing needs no filter. */
+  .cassette-stage {
+    position: relative;
+    isolation: isolate;
+  }
+  .cassette-stage::before {
+    content: "";
+    position: absolute;
+    inset: 10% 4% 0;
+    z-index: -1;
+    border-radius: 14px;
+    box-shadow: 0 18px 26px -10px rgb(0 0 0 / 0.75);
+  }
+
+  /* ---------------------------------------------------------------- faceplate */
+  .deck {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+    border: 1px solid var(--color-metal-edge);
+    border-radius: 0.75rem;
+    padding: 1.25rem 0.75rem 0.75rem;
+    color: var(--color-on-metal);
+    box-shadow:
+      inset 0 1px 0 rgb(255 255 255 / 0.7),
+      inset 0 -2px 0 rgb(0 0 0 / 0.35),
+      0 14px 30px -14px rgb(0 0 0 / 0.9);
+  }
+
+  /* Screws in the four corners of the faceplate. */
+  .deck-screw {
+    position: absolute;
+    width: 0.625rem;
+    height: 0.625rem;
+    border-radius: 999px;
+    background:
+      linear-gradient(35deg, transparent 44%, rgb(0 0 0 / 0.55) 44% 56%, transparent 56%),
+      radial-gradient(circle at 35% 30%, var(--color-metal-hi), var(--color-metal-lo) 70%);
+    box-shadow:
+      0 0 0 1px rgb(0 0 0 / 0.45),
+      0 1px 0 rgb(255 255 255 / 0.5);
+    pointer-events: none;
+  }
+  .deck-screw[data-pos="tl"] {
+    left: 0.4rem;
+    top: 0.4rem;
+  }
+  .deck-screw[data-pos="tr"] {
+    right: 0.4rem;
+    top: 0.4rem;
+    transform: rotate(70deg);
+  }
+  .deck-screw[data-pos="bl"] {
+    left: 0.4rem;
+    bottom: 0.4rem;
+    transform: rotate(130deg);
+  }
+  .deck-screw[data-pos="br"] {
+    right: 0.4rem;
+    bottom: 0.4rem;
+    transform: rotate(20deg);
+  }
+
+  /* The strip along the top: engraving on the metal, LEDs in a dark well. */
+  .deck-strip {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    padding-inline: 0.75rem;
+  }
+  .deck-engraving {
+    font-family: var(--font-display);
+    font-size: 0.8125rem;
+    letter-spacing: 0.2em;
+    color: var(--color-on-metal);
+    text-shadow: 0 1px 0 rgb(255 255 255 / 0.55);
+    white-space: nowrap;
+  }
+
+  .deck-leds {
+    display: flex;
+    align-items: center;
+    gap: 0.625rem;
+    border: 1px solid #000;
+    border-radius: 999px;
+    background: var(--color-surface-inset);
+    padding: 0.25rem 0.75rem;
+    box-shadow: var(--shadow-inset);
+  }
+  .deck-led {
+    --led: var(--color-accent);
+    --led-glow: rgb(255 176 46 / 0.75);
+    display: inline-flex;
+    align-items: center;
+    gap: 0.25rem;
+    font-family: ui-monospace, "SFMono-Regular", Menlo, monospace;
+    font-size: 0.6875rem;
+    line-height: 1;
+    color: var(--color-ink-muted);
+  }
+  .deck-led[data-tone="red"] {
+    --led: var(--color-rec);
+    --led-glow: rgb(255 77 64 / 0.75);
+  }
+  /* Unlit: an empty ring. Lit: a filled disc with a glow. The shape differs, not only the colour. */
+  .deck-led-lamp {
+    box-sizing: border-box;
+    width: 0.625rem;
+    height: 0.625rem;
+    border: 2px solid var(--color-ink-faint);
+    border-radius: 999px;
+    background: transparent;
+  }
+  .deck-led[data-lit="true"] {
+    color: var(--color-ink);
+  }
+  .deck-led[data-lit="true"] .deck-led-lamp {
+    border-color: var(--led);
+    background: var(--led);
+    box-shadow:
+      0 0 6px 1px var(--led-glow),
+      inset 0 -1px 1px rgb(0 0 0 / 0.3);
+  }
+
+  /* ---------------------------------------------------------------- bay */
+  .deck-bay {
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+    border: 1px solid #000;
+    border-radius: 0.5rem;
+    background: linear-gradient(180deg, #17191c, #101214);
+    padding: 0.75rem;
+    color: var(--color-ink);
+    box-shadow: var(--shadow-inset);
+  }
+
+  /* The window the cassette sits in: dark glass. */
+  .deck-window {
+    border: 1px solid #000;
+    border-radius: 0.5rem;
+    background: radial-gradient(ellipse at 50% 0%, #20252a, #0b0c0e 75%);
+    padding: 0.625rem;
+    box-shadow: var(--shadow-inset);
+  }
+
+  /* ---------------------------------------------------------------- VFD */
+  .deck-vfd {
+    border: 1px solid #000;
+    border-radius: 0.375rem;
+    background: var(--color-vfd-bg);
+    padding: 0.5rem 0.75rem;
+    box-shadow:
+      inset 0 2px 8px rgb(0 0 0 / 0.9),
+      0 1px 0 rgb(255 255 255 / 0.08);
+  }
+  .vfd-glass {
+    position: relative;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    gap: 0.25rem 1rem;
+    font-family: var(--font-vfd);
+  }
+  /* Faint scan lines over the glass. They carry no text, and are too light to cost contrast. */
+  .vfd-glass::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: repeating-linear-gradient(0deg, rgb(0 0 0 / 0.1) 0 1px, transparent 1px 3px);
+    pointer-events: none;
+  }
+  .vfd-cell {
+    display: flex;
+    flex-direction: column;
+    gap: 0.125rem;
+  }
+  .vfd-caption {
+    font-size: 1rem;
+    letter-spacing: 0.12em;
+    line-height: 1;
+    color: var(--color-vfd-label);
+  }
+  .vfd-value {
+    position: relative;
+    isolation: isolate;
+    font-size: 2rem;
+    letter-spacing: 0.04em;
+    line-height: 1;
+    white-space: nowrap;
+    color: var(--color-vfd);
+    /* A static phosphor glow. */
+    text-shadow:
+      0 0 5px rgb(109 255 207 / 0.7),
+      0 0 14px rgb(109 255 207 / 0.3);
+  }
+  /* Unlit segments behind the lit ones. Decorative: it comes from an attribute, not from text. */
+  .vfd-value::before {
+    content: attr(data-ghost);
+    position: absolute;
+    inset: 0 auto auto 0;
+    z-index: -1;
+    color: var(--color-vfd-dim);
+    text-shadow: none;
+  }
+
+  /* ---------------------------------------------------------------- transport keys */
+  .deck-keywell {
+    display: flex;
+    gap: 0.375rem;
+    border: 1px solid #000;
+    border-radius: 0.5rem;
+    background: #07080a;
+    padding: 0.5rem 0.5rem 0.75rem;
+    box-shadow: var(--shadow-inset);
+  }
+
+  /*
+   * A piano key: raised at rest, pushed down 3px on :active, and latched down while `aria-pressed`
+   * is true. A latched key also lights the bar on its top edge, so the state is a shape and a
+   * position, not only a colour. At least 44px each way.
+   */
+  .deck-key {
+    position: relative;
+    display: inline-flex;
+    flex: 1 1 0;
+    min-width: 2.75rem;
+    min-height: 3rem;
+    align-items: center;
+    justify-content: center;
+    border: 1px solid #000;
+    border-radius: 0.375rem 0.375rem 0.5rem 0.5rem;
+    background: linear-gradient(180deg, #3d4046 0%, #26282c 45%, #17181b 100%);
+    padding-inline: 0.5rem;
+    font-family: ui-monospace, "SFMono-Regular", Menlo, monospace;
+    font-size: 0.875rem;
+    color: var(--color-ink);
+    box-shadow:
+      inset 0 1px 0 rgb(255 255 255 / 0.2),
+      inset 0 -3px 0 rgb(0 0 0 / 0.5),
+      0 4px 0 #050506,
+      0 8px 8px -2px rgb(0 0 0 / 0.7);
+    cursor: pointer;
+    touch-action: manipulation;
+  }
+  .deck-key[data-wide="true"] {
+    flex-grow: 1.5;
+  }
+  .deck-key::after {
+    content: "";
+    position: absolute;
+    top: 0.3125rem;
+    left: 50%;
+    width: 40%;
+    height: 3px;
+    border-radius: 2px;
+    background: var(--color-line);
+    transform: translateX(-50%);
+  }
+  .deck-key:hover:not(:disabled) {
+    color: var(--color-accent-strong);
+  }
+  .deck-key:active:not(:disabled),
+  .deck-key[aria-pressed="true"] {
+    transform: translateY(3px);
+    background: linear-gradient(180deg, #17181b, #202226 60%, #1b1d20);
+    box-shadow:
+      inset 0 3px 7px rgb(0 0 0 / 0.75),
+      inset 0 -1px 0 rgb(255 255 255 / 0.06),
+      0 1px 0 #050506;
+  }
+  .deck-key[aria-pressed="true"] {
+    color: var(--color-accent);
+  }
+  .deck-key[aria-pressed="true"]::after {
+    background: var(--color-accent);
+    box-shadow: 0 0 6px rgb(255 176 46 / 0.85);
+  }
+  .deck-key:disabled {
+    cursor: not-allowed;
+    color: var(--color-ink-faint);
+  }
+
+  @media (max-width: 767.98px) {
+    .deck {
+      padding-inline: 0.5rem;
+    }
+    .deck-strip {
+      padding-inline: 0.5rem;
+    }
+    .deck-engraving {
+      letter-spacing: 0.12em;
+    }
+    .vfd-value {
+      font-size: 1.75rem;
+    }
+  }
+}

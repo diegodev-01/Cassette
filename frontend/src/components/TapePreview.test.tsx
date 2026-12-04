@@ -23,7 +23,7 @@ describe("TapePreview", () => {
     );
     const text = screen.getByText("Side A");
     expect(text).toHaveStyle({ fontFamily: TYPOGRAPHIES.typewriter.fontFamily, color: INKS.red.hex });
-    expect(text.parentElement).toHaveStyle({ backgroundColor: PAPERS.sticker });
+    expect(document.querySelector("[data-part='label-paper']")).toHaveAttribute("fill", PAPERS.sticker);
     expect(screen.getByText(/reads: Side A, in Typewriter typography, Red ink/)).toBeInTheDocument();
   });
 
@@ -39,9 +39,9 @@ describe("TapePreview", () => {
     expect(container.querySelector("img")).toBeNull();
     expect(container.querySelector("b")).toBeNull();
     expect(screen.getAllByText(hostile, { exact: false }).length).toBeGreaterThan(0);
-    const span = container.querySelector("span.truncate")!;
-    expect(span.textContent).toBe(hostile);
-    expect(span.getAttribute("style")).not.toContain("onerror");
-    expect(span.className).not.toContain("onerror");
+    const label = container.querySelector("text[data-label='sticker']")!;
+    expect(label.textContent).toBe(hostile);
+    expect(label.getAttribute("style")).not.toContain("onerror");
+    expect(label.getAttribute("class") ?? "").not.toContain("onerror");
   });
 });

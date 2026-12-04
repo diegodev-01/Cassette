@@ -5,6 +5,7 @@ import { HUB_RADIUS, reelAngle, reelRadii } from "../player/reels";
 import { flush, makeHarness, type PlayerHarness } from "../test/fakeAudio";
 import { makeDesign, makeTrack } from "../test/fixtures";
 import type { Track } from "../types/track";
+import { REEL_RADIUS } from "./cassette/geometry";
 import { TapePreview } from "./TapePreview";
 import { TapeReels } from "./TapeReels";
 
@@ -178,7 +179,8 @@ describe("TapeReels with a player", () => {
   it("sizes the hub from the hub radius", async () => {
     const { engine } = await loadedEngine();
     render(<TapeReels accent="x" engine={engine} />);
-    expect(hubs()[0].style.width).toBe(`${HUB_RADIUS * 100}%`);
+    const disc = hubs()[0].querySelector("circle")!;
+    expect(Number(disc.getAttribute("r"))).toBeCloseTo(HUB_RADIUS * REEL_RADIUS, 5);
   });
 
   it("runs while scrubbing a paused tape, and turns back when rewinding", async () => {
@@ -240,7 +242,7 @@ describe("TapeReels with a player", () => {
       expect(screen.getByTestId("reel-progress")).toBeInTheDocument();
       expect(rotation(hubs()[0])).toBe("");
       const bar = screen.getByTestId("reel-progress").firstElementChild as HTMLElement;
-      expect(bar.style.width).toBe("25%");
+      expect(bar.style.transform).toBe("scaleX(0.25)");
     });
 
     it("moves the bar with the playhead through player updates, not frames", async () => {
@@ -250,7 +252,7 @@ describe("TapeReels with a player", () => {
       const bar = screen.getByTestId("reel-progress").firstElementChild as HTMLElement;
 
       act(() => h.cors.tick(100));
-      expect(bar.style.width).toBe("50%");
+      expect(bar.style.transform).toBe("scaleX(0.5)");
       expect(requestFrame).not.toHaveBeenCalled();
     });
 

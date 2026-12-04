@@ -1,4 +1,5 @@
 @import "tailwindcss";
+@import "./styles/deck.css";
 
 /*
  * Hardware design tokens. Every colour is a plain #rrggbb so the contrast unit test
@@ -58,9 +59,8 @@
   --color-vfd-dim: #17493b;
   --color-vfd-bg: #031210;
 
-  /* Focus ring: on the dark chassis, and on the aluminium faceplate. */
+  /* Focus ring. Every control sits on a dark surface, so one ring colour serves them all. */
   --color-focus: #66d2ff;
-  --color-focus-dark: #0b0c0e;
 
   /* Paper that labels and the dedication are written on, and the ink for it. */
   --color-paper: #e9e4d6;

@@ -78,7 +78,7 @@ describe("LabelEditor", () => {
     await user.type(field("Sticker text"), "Road trip");
     await user.click(radio("Typewriter"));
     await user.click(radio("Blue"));
-    const text = screen.getAllByText("Road trip", { selector: "span.truncate" })[0];
+    const text = screen.getAllByText("Road trip", { selector: "text[data-label='sticker']" })[0];
     expect(text).toHaveStyle({ fontFamily: TYPOGRAPHIES.typewriter.fontFamily, color: INKS.blue.hex });
     expect(screen.getByText(/reads: Road trip, in Typewriter typography, Blue ink/)).toBeInTheDocument();
   });

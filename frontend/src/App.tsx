@@ -215,7 +215,7 @@ function Console({ playerDeps }: AppProps) {
 
       <main className="flex min-h-0 flex-1 flex-col gap-3 p-3 md:gap-4 md:p-4 lg:grid lg:grid-cols-[minmax(0,11fr)_minmax(0,9fr)] lg:gap-6 lg:p-6">
         <div className="flex flex-col gap-4 lg:min-h-0 lg:overflow-y-auto lg:pr-1">
-          <Player player={player} design={design} compact={mode !== "desktop"} />
+          <Player player={player} design={design} format={state.format} compact={mode !== "desktop"} />
           {!mobile && capacityBar}
           <ShareSizeMeter tape={shareTape} contact={shareContact} />
         </div>

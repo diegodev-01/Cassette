@@ -49,10 +49,9 @@ const pairs: Pair[] = [
   // Paper (J-Card, back case).
   ["on-paper", "paper", TEXT],
   ["on-paper-muted", "paper", TEXT],
-  // UI components: control borders, LED outlines, the REC LED and the focus rings.
+  // UI components: control borders, LED outlines, the REC LED and the focus ring.
   ...["surface", "surface-raised", "surface-inset", "chassis"].map((bg): Pair => ["line-strong", bg, UI]),
   ...["surface", "surface-raised", "surface-inset", "chassis"].map((bg): Pair => ["focus", bg, UI]),
-  ...METAL_SURFACES.map((bg): Pair => ["focus-dark", bg, UI]),
   ["accent", "surface-inset", UI],
   ["rec", "surface-inset", UI],
   ["ink-faint", "surface-inset", UI],
@@ -62,6 +61,27 @@ const pairs: Pair[] = [
 describe("design token contrast", () => {
   it.each(pairs)("%s on %s is at least %s:1", (foreground, background, min) => {
     expect(contrastRatio(color(foreground), color(background))).toBeGreaterThanOrEqual(min);
+  });
+
+  // Colours of the deck that are not tokens: the lightest and darkest parts of a key face and of the bay.
+  describe("deck colours written in deck.css", () => {
+    const KEY_TOP = "#3d4046";
+    const KEY_LATCHED = "#202226";
+    const BAY_TOP = "#17191c";
+    const BAY_BOTTOM = "#101214";
+    it.each<[string, string, string, number]>([
+      ["ink", "ink", KEY_TOP, TEXT],
+      ["accent-strong (hover)", "accent-strong", KEY_TOP, TEXT],
+      ["accent (latched label)", "accent", KEY_LATCHED, TEXT],
+      ["ink-faint (disabled)", "ink-faint", "#26282c", UI],
+      ["ink", "ink", BAY_TOP, TEXT],
+      ["ink-muted", "ink-muted", BAY_TOP, TEXT],
+      ["ink-muted", "ink-muted", BAY_BOTTOM, TEXT],
+      ["accent", "accent", BAY_BOTTOM, TEXT],
+      ["danger", "danger", BAY_TOP, TEXT],
+    ])("%s on %s is at least the minimum", (_name, foreground, background, min) => {
+      expect(contrastRatio(color(foreground), background)).toBeGreaterThanOrEqual(min);
+    });
   });
 
   it("covers the focus ring against the dark button faces it is drawn next to", () => {
