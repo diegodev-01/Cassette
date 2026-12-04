@@ -82,6 +82,14 @@ Tracks longer than ``MAX_DURATION_SEC`` (1200 s, override with
 ``--max-duration``) are skipped and counted in the summary. They are mixes,
 DJ sets or podcasts, and they would not fit a tape side as a single song.
 
+PER-GENRE LIMITS
+----------------
+By default each genre accepts ``per_genre_cap(target, share, genres)`` tracks
+(Deezer gets 75 percent of the target, Audius 25, both oversampled by 10
+percent). ``--per-genre-deezer N`` and ``--per-genre-audius N`` set that cap
+directly, to build a deeper dataset. ``--max`` is at most ``MAX_ROWS_LIMIT``
+(1500). The artist cap (``MAX_TRACKS_PER_ARTIST``) still applies.
+
 POPULARITY
 ----------
 ``round(100 * (ln(1 + x) - ln(1 + min)) / (ln(1 + max) - ln(1 + min)))`` with
@@ -251,6 +259,8 @@ CHART_LIMIT = 300
 AUDIUS_TRENDING_LIMIT = 100
 # Tracks longer than this are mixes, DJ sets and podcasts, not songs for a tape side.
 MAX_DURATION_SEC = 1200
+# Upper bound of `--max`: a larger file is not what the local tools are sized for.
+MAX_ROWS_LIMIT = 1500
 
 # --------------------------------------------------------------------------
 # Politeness
@@ -717,7 +727,12 @@ async def collect_deezer(
     fallback: str,
     stats: Counter[str],
     max_duration: int = MAX_DURATION_SEC,
+    per_genre: int | None = None,
 ) -> list[Candidate]:
+    """Deezer candidates, at most `per_genre` per genre.
+
+    `per_genre` defaults to the cap derived from `target` (`per_genre_cap`).
+    """
     genre_list = await fetcher.get_json(f"{DEEZER_API}/genre")
     available = {
         g.get("id")
@@ -731,7 +746,7 @@ async def collect_deezer(
     }
     for gid in DEEZER_GENRES.keys() - genres.keys():
         log.warning("deezer genre id %s not in /genre; skipped", gid)
-    cap = per_genre_cap(target, DEEZER_SHARE, len(genres))
+    cap = per_genre or per_genre_cap(target, DEEZER_SHARE, len(genres))
 
     out: list[Candidate] = []
     attempted: set[int] = set()
@@ -781,8 +796,10 @@ async def collect_audius(
     fallback: str,
     stats: Counter[str],
     max_duration: int = MAX_DURATION_SEC,
+    per_genre: int | None = None,
 ) -> list[Candidate]:
-    cap = per_genre_cap(target, 1 - DEEZER_SHARE, len(AUDIUS_GENRES))
+    """Audius candidates, at most `per_genre` per genre (default: derived from `target`)."""
+    cap = per_genre or per_genre_cap(target, 1 - DEEZER_SHARE, len(AUDIUS_GENRES))
     out: list[Candidate] = []
     seen: set[str] = set()
     artists: Counter[str] = Counter()
@@ -1041,7 +1058,27 @@ def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
     )
     parser.add_argument("--out", type=Path, default=Path(DEFAULT_OUT))
     parser.add_argument("--target", type=int, default=400, help="rows to aim for")
-    parser.add_argument("--max", type=int, default=500, dest="max_rows", help="hard row cap")
+    parser.add_argument(
+        "--max",
+        type=int,
+        default=500,
+        dest="max_rows",
+        help=f"hard row cap, at most {MAX_ROWS_LIMIT} (default: 500)",
+    )
+    parser.add_argument(
+        "--per-genre-deezer",
+        type=int,
+        default=None,
+        metavar="N",
+        help="accept at most N tracks per Deezer genre (default: derived from --target)",
+    )
+    parser.add_argument(
+        "--per-genre-audius",
+        type=int,
+        default=None,
+        metavar="N",
+        help="accept at most N tracks per Audius genre (default: derived from --target)",
+    )
     parser.add_argument(
         "--dry-run", action="store_true", help="fetch and print the summary only"
     )
@@ -1062,6 +1099,12 @@ def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
     args = parser.parse_args(argv)
     if args.target < 1 or args.max_rows < args.target:
         parser.error("--target must be >= 1 and --max must be >= --target")
+    if args.max_rows > MAX_ROWS_LIMIT:
+        parser.error(f"--max must be <= {MAX_ROWS_LIMIT}")
+    for flag in ("per_genre_deezer", "per_genre_audius"):
+        value = getattr(args, flag)
+        if value is not None and value < 1:
+            parser.error(f"--{flag.replace('_', '-')} must be >= 1")
     if args.max_duration < 1:
         parser.error("--max-duration must be >= 1")
     return args
@@ -1077,10 +1120,20 @@ async def run(args: argparse.Namespace) -> int:
         # Deezer is the slow, rate-limited source; Audius runs alongside it.
         deezer_c, audius_c = await asyncio.gather(
             collect_deezer(
-                deezer, args.target, args.tempo_fallback, stats, args.max_duration
+                deezer,
+                args.target,
+                args.tempo_fallback,
+                stats,
+                args.max_duration,
+                args.per_genre_deezer,
             ),
             collect_audius(
-                audius, args.target, args.tempo_fallback, stats, args.max_duration
+                audius,
+                args.target,
+                args.tempo_fallback,
+                stats,
+                args.max_duration,
+                args.per_genre_audius,
             ),
         )
 

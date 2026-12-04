@@ -829,3 +829,136 @@ def test_the_builder_shares_the_heuristic_tables_with_the_engine_module():
     assert bd.GENRE_BPM_RANGE is heuristics.GENRE_BPM_RANGE
     assert bd.MOOD_ENERGY_DELTA is heuristics.MOOD_ENERGY_DELTA
     assert bd.estimate_energy is heuristics.estimate_energy
+
+
+# --- per-genre limits and the --max bound -------------------------------------
+
+
+def test_per_genre_flags_default_to_the_derived_cap():
+    args = bd.parse_args([])
+    assert args.per_genre_deezer is None
+    assert args.per_genre_audius is None
+    assert (args.target, args.max_rows) == (400, 500)
+
+
+def test_per_genre_flags_are_parsed():
+    args = bd.parse_args(
+        ["--target", "1000", "--max", "1200", "--per-genre-deezer", "75", "--per-genre-audius", "20"]
+    )
+    assert (args.target, args.max_rows) == (1000, 1200)
+    assert (args.per_genre_deezer, args.per_genre_audius) == (75, 20)
+
+
+@pytest.mark.parametrize("flag", ["--per-genre-deezer", "--per-genre-audius"])
+@pytest.mark.parametrize("value", ["0", "-3", "x"])
+def test_per_genre_flags_reject_non_positive_values(flag, value):
+    with pytest.raises(SystemExit):
+        bd.parse_args([flag, value])
+
+
+def test_max_accepts_the_upper_bound_and_rejects_more():
+    assert bd.MAX_ROWS_LIMIT == 1500
+    assert bd.parse_args(["--max", "1500"]).max_rows == 1500
+    assert bd.parse_args(["--target", "1500", "--max", "1500"]).target == 1500
+    with pytest.raises(SystemExit):
+        bd.parse_args(["--max", "1501"])
+    with pytest.raises(SystemExit):
+        bd.parse_args(["--target", "100", "--max", "50"])
+
+
+class GenreFetcher:
+    """Fake Deezer and Audius answers with many tracks per genre, each by its own artist."""
+
+    def __init__(self, per_chart: int = 40):
+        self.per_chart = per_chart
+
+    async def get_json(self, url, params=None):
+        if url.endswith("/genre"):
+            return {"data": []}
+        if "/chart/" in url:
+            gid = int(url.split("/chart/")[1].split("/")[0])
+            return {"data": [self._deezer(gid, i) for i in range(self.per_chart)]}
+        if "/track/" in url:
+            native = int(url.rsplit("/", 1)[1])
+            return {**self._deezer(native // 1000, native % 1000), "readable": True, "bpm": 120.0}
+        genre = params["genre"]
+        return {
+            "data": [
+                {
+                    **AUDIUS_ITEM,
+                    "id": f"{genre}-{i}",
+                    "title": f"Song {genre} {i}",
+                    "genre": genre,
+                    "user": {"name": f"Audius {genre} {i}"},
+                }
+                for i in range(self.per_chart)
+            ]
+        }
+
+    @staticmethod
+    def _deezer(gid: int, i: int) -> dict:
+        return {
+            "id": gid * 1000 + i,
+            "title": f"Song {gid} {i}",
+            "duration": 200,
+            "rank": 1000 + i,
+            "artist": {"id": gid * 1000 + i, "name": f"Artist {gid} {i}"},
+        }
+
+
+def per_genre_counts(candidates) -> Counter[str]:
+    return Counter(c.genre for c in candidates)
+
+
+async def test_deezer_per_genre_flag_sets_the_cap():
+    out = await bd.collect_deezer(GenreFetcher(), 400, "skip", Counter(), per_genre=3)
+    counts = per_genre_counts(out)
+    assert set(counts.values()) == {3}
+    assert len(counts) == len(bd.DEEZER_GENRES)
+
+
+async def test_deezer_default_cap_is_unchanged():
+    out = await bd.collect_deezer(GenreFetcher(), 400, "skip", Counter())
+    cap = bd.per_genre_cap(400, bd.DEEZER_SHARE, len(bd.DEEZER_GENRES))
+    assert cap == 28
+    assert set(per_genre_counts(out).values()) == {cap}
+
+
+async def test_deezer_per_genre_flag_can_exceed_the_default_cap():
+    out = await bd.collect_deezer(GenreFetcher(), 400, "skip", Counter(), per_genre=35)
+    assert set(per_genre_counts(out).values()) == {35}
+
+
+async def test_audius_per_genre_flag_sets_the_cap():
+    out = await bd.collect_audius(GenreFetcher(), 400, "skip", Counter(), per_genre=4)
+    counts = per_genre_counts(out)
+    assert set(counts.values()) == {4}
+    assert len(counts) == len(set(bd.AUDIUS_GENRES.values()))
+
+
+async def test_audius_default_cap_is_unchanged():
+    out = await bd.collect_audius(GenreFetcher(), 400, "skip", Counter())
+    cap = bd.per_genre_cap(400, 1 - bd.DEEZER_SHARE, len(bd.AUDIUS_GENRES))
+    assert cap == 10
+    assert set(per_genre_counts(out).values()) == {cap}
+
+
+async def test_run_passes_the_per_genre_flags_to_the_collectors(monkeypatch):
+    seen: dict[str, object] = {}
+
+    async def fake_deezer(fetcher, target, fallback, stats, max_duration, per_genre):
+        seen["deezer"] = (target, per_genre)
+        return []
+
+    async def fake_audius(fetcher, target, fallback, stats, max_duration, per_genre):
+        seen["audius"] = (target, per_genre)
+        return []
+
+    monkeypatch.setattr(bd, "collect_deezer", fake_deezer)
+    monkeypatch.setattr(bd, "collect_audius", fake_audius)
+    args = bd.parse_args(
+        ["--dry-run", "--target", "1000", "--max", "1200",
+         "--per-genre-deezer", "75", "--per-genre-audius", "20"]
+    )
+    assert await bd.run(args) == 1  # nothing collected, nothing written
+    assert seen == {"deezer": (1000, 75), "audius": (1000, 20)}
