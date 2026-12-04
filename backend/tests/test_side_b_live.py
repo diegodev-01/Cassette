@@ -946,7 +946,7 @@ def test_the_info_line_pattern_matches_the_documented_format():
         "side b: intent=SAME_VIBE side_a=1 exact=1 estimated=0 (artist=0 genre=0 default=0) "
         "ignored=0 reason=none fitted=9 genres=metal:1.00 same=0 related=0 other=0 quota=none "
         "live=enabled pool=40 live_fitted=9 catalog_fitted=0 fallback=none cache_hits=3 "
-        "live_requests=12 languages=en,es lang_in=7 lang_unknown=2 lang_out=0"
+        "live_requests=12 catalog=available languages=en,es lang_in=7 lang_unknown=2 lang_out=0"
     )
     assert SIDE_B_LINE.match(line)
 

@@ -12,6 +12,10 @@ The same live-first pipeline as `build_side_b`, for a single slot:
    resolved to playable tracks, and the first one that is allowed and fits wins.
 4. Nothing fitting is not an error: `entry` is None.
 
+Without a dataset (`catalog_available` is False) only steps 1, 2 and 4 run: the
+profile comes from the cascade without the dataset tiers (see
+`app.recommender.estimate`) and there is no catalog fallback.
+
 Language pool: a restricted pool makes the pick prefer, in order, a live `in`
 track, a live `unknown` one, a dataset `in`, a dataset `unknown`, and only when
 none of those fits, an `out` track (live first, then the dataset). There is no
@@ -48,7 +52,12 @@ from app.models.side_b import (
 )
 from app.models.track import Track
 from app.recommender.discovery import DiscoveryProvider
-from app.recommender.engine import per_artist_cap, recommend_side_b
+from app.recommender.engine import (
+    NO_DATASET_INDEX,
+    catalog_available,
+    per_artist_cap,
+    recommend_side_b,
+)
 from app.recommender.estimate import Tier, resolve_side_a_track
 from app.recommender.genres import GenreProfile
 from app.recommender.index import VectorIndex, artist_key
@@ -77,6 +86,7 @@ from app.recommender.resolve import (
     _usable,
     fallback_reason,
     profile_match,
+    catalog_label,
     provider_counts,
     resolve_candidates,
     run_live,
@@ -108,7 +118,7 @@ def neighbour_factor(tempo: float, neighbour_tempos: Sequence[float]) -> float:
 
 
 def _tempo_of(
-    track: Track, feature_index: FeatureIndex, vector_index: VectorIndex
+    track: Track, feature_index: FeatureIndex | None, vector_index: VectorIndex
 ) -> tuple[float | None, bool]:
     """(tempo, whether it is an estimate) of a Side B track, from the Side A cascade."""
     resolved = resolve_side_a_track(track, feature_index, vector_index)
@@ -127,12 +137,17 @@ def _respond(
     cache_hits: int,
     live_requests: int,
     languages: LanguagePool = ANY_LANGUAGE,
+    catalog: bool = True,
 ) -> ReplaceSideBResponse:
-    """The response, plus the one INFO line per request. Counts and codes only."""
+    """The response, plus the one INFO line per request. Counts and codes only.
+
+    `catalog` says whether the dataset was available (`catalog=available` or
+    `unavailable` in the line).
+    """
     mix = count_tiers([entry.language] if entry is not None else [], languages)
     logger.info(
         "side b replace: intent=%s index=%d budget=%d %s fallback=%s "
-        "cache_hits=%d live_requests=%d "
+        "cache_hits=%d live_requests=%d catalog=%s "
         "languages=%s lang_in=%d lang_unknown=%d lang_out=%d",
         intent.value,
         index,
@@ -141,6 +156,7 @@ def _respond(
         fallback.value,
         cache_hits,
         live_requests,
+        catalog_label(catalog),
         languages.label(),
         mix.in_pool,
         mix.unknown,
@@ -205,6 +221,10 @@ async def build_replacement(
     pool = LanguagePool.of(languages)
     budget = replace_budget(max_side_sec, side_b, replace_index)
     use_live = live is not None and settings.side_b_live_enabled
+    catalog = catalog_available(vector_index)
+    # Without a dataset: the empty index, and no feature index for the profile.
+    index = vector_index if catalog and vector_index is not None else NO_DATASET_INDEX
+    profile_features = feature_index if catalog else None
     # Engine: the Side A profile, and the dataset candidates for the fallback.
     result = await asyncio.to_thread(
         recommend_side_b,
@@ -216,12 +236,12 @@ async def build_replacement(
         False,
         pool,
     )
-    if result.reason is not None or budget <= 0 or vector_index is None:
+    if result.reason is not None or budget <= 0:
         # No profile to score with, or no room.
         return _respond(
             intent, replace_index, budget, result, None,
             FallbackReason.NONE if use_live else FallbackReason.LIVE_DISABLED,
-            0, 0, pool,
+            0, 0, pool, catalog,
         )
 
     rng = rng if rng is not None else random.Random(secrets.randbits(64))
@@ -243,7 +263,7 @@ async def build_replacement(
     neighbours: list[float] = []
     if replace_index > 0:
         previous_tempo, previous_estimated = _tempo_of(
-            side_b[replace_index - 1], feature_index, vector_index
+            side_b[replace_index - 1], profile_features, index
         )
     if previous_tempo is not None:
         neighbours.append(previous_tempo)
@@ -251,7 +271,7 @@ async def build_replacement(
         # First on the tape: smoothing starts from the Side A's last tempo.
         neighbours.append(result.last_tempo)
     if replace_index + 1 < len(side_b):
-        next_tempo, _ = _tempo_of(side_b[replace_index + 1], feature_index, vector_index)
+        next_tempo, _ = _tempo_of(side_b[replace_index + 1], profile_features, index)
         if next_tempo is not None:
             neighbours.append(next_tempo)
 
@@ -269,7 +289,7 @@ async def build_replacement(
         assert live is not None
         try:
             outcome = await run_live(
-                intent, side_a, live, rng, result, vector_index, feature_index, settings,
+                intent, side_a, live, rng, result, index, profile_features, settings,
                 fitter(), LIVE_OVERFETCH, blocked_ids, blocked_keys,
                 genre_profile=GenreProfile.empty(),
                 factor=lambda pick: tempo_weight(pick.candidate.row.tempo),
@@ -285,7 +305,8 @@ async def build_replacement(
             raise
         except Exception as exc:  # noqa: BLE001 - live must never fail the request
             logger.warning(
-                "side b replace: live failed, using the catalog only live_error=%s",
+                "side b replace: live failed, %s live_error=%s",
+                "using the catalog only" if catalog else "no catalog to fall back on",
                 type(exc).__name__,
             )
             outcome = LiveOutcome(failed=True)
@@ -335,7 +356,9 @@ async def build_replacement(
                 chosen = entry = None
 
     hits, requests = provider_counts(live if use_live else None)
-    return _respond(intent, replace_index, budget, result, entry, fallback, hits, requests, pool)
+    return _respond(
+        intent, replace_index, budget, result, entry, fallback, hits, requests, pool, catalog
+    )
 
 
 async def _from_catalog(

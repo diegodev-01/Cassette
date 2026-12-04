@@ -901,16 +901,18 @@ def test_unknown_tracks_get_a_side_b_instead_of_insufficient_audio_features(
     assert body["profile_match"] == pm(default=1)
 
 
-def test_reason_dataset_unavailable_when_there_is_no_vector_index(
+def test_no_vector_index_and_no_live_gives_no_candidates_not_dataset_unavailable(
     make_client, small_rows, small_side_a
 ):
+    # Live-only mode: without a dataset the catalog adapters are never asked to
+    # resolve candidates, and there are no dataset candidates to resolve.
     adapter = CatalogAdapter(small_catalog(small_rows))
     client = make_client([adapter], None, FeatureIndex.from_rows(small_rows))
     response = client.post("/recommend-side-b", json=payload(small_side_a))
     assert response.status_code == 200
     assert response.json() == {
         "side_b_tracks": [],
-        "reason": "dataset_unavailable",
+        "reason": "no_candidates",
         "profile_match": pm(exact=1),
         "source_mix": {"live": 0, "catalog": 0},
         "fallback_reason": "live_disabled",
@@ -1091,10 +1093,11 @@ def test_profile_match_counts_dataset_lookups_as_exact(
     assert body["profile_match"] == pm(exact=2, default=1)
 
 
-def test_profile_match_for_dataset_unavailable_counts_own_features_only(
+def test_profile_match_without_a_dataset_counts_own_features_as_exact_only(
     make_client, small_rows, small_side_a
 ):
-    # Side A: 1 track with features, 2 that the feature index knows.
+    # Side A: 1 track with features, 2 that the feature index knows. Without a
+    # dataset the lookup is not used, so those two are `default` (the static prior).
     known = [as_track(small_rows[0]), as_track(small_rows[1])]
     client = make_client(
         [CatalogAdapter(small_catalog(small_rows))],
@@ -1102,8 +1105,8 @@ def test_profile_match_for_dataset_unavailable_counts_own_features_only(
         FeatureIndex.from_rows(small_rows),
     )
     body = client.post("/recommend-side-b", json=payload([*small_side_a, *known])).json()
-    assert body["reason"] == "dataset_unavailable"
-    assert body["profile_match"] == pm(exact=1, ignored=2)
+    assert body["reason"] == "no_candidates"
+    assert body["profile_match"] == pm(exact=1, default=2)
 
 
 def test_profile_match_for_insufficient_audio_features(make_client, small_rows):
@@ -1287,7 +1290,8 @@ async def test_logs_only_counts(caplog, small_rows, small_side_a):
         "(artist=0 genre=0 default=0) ignored=0 reason=none fitted=5 "
         "genres=none same=0 related=0 other=0 quota=none "
         "live=disabled pool=0 live_fitted=0 catalog_fitted=5 fallback=live_disabled "
-        "cache_hits=0 live_requests=0 languages=any lang_in=0 lang_unknown=5 lang_out=0",
+        "cache_hits=0 live_requests=0 catalog=available "
+        "languages=any lang_in=0 lang_unknown=5 lang_out=0",
     ]
     assert "http" not in caplog.text
     assert "Artist r1" not in caplog.text
@@ -1302,6 +1306,7 @@ SIDE_B_LINE = re.compile(
     r"quota=(none|[\w&-]+:\d+(?:,[\w&-]+:\d+)*) "
     r"live=(enabled|disabled) pool=(\d+) live_fitted=(\d+) catalog_fitted=(\d+) "
     r"fallback=(\w+) cache_hits=(\d+) live_requests=(\d+) "
+    r"catalog=(available|unavailable) "
     r"languages=(any|[a-z]{2}(?:,[a-z]{2}){0,11}) "
     r"lang_in=(\d+) lang_unknown=(\d+) lang_out=(\d+)$"
 )
@@ -1327,7 +1332,7 @@ async def test_one_info_line_per_request_with_counts(caplog, small_rows, small_s
     assert match.groups() == (
         "DEEP_CUT_DISCOVERY", "2", "1", "1", "0", "0", "1", "0", "none", "5",
         "none", "0", "0", "0", "none", "disabled", "0", "0", "5", "live_disabled", "0", "0",
-        "any", "0", "5", "0",
+        "available", "any", "0", "5", "0",
     )
     record = next(r for r in caplog.records if SIDE_B_LINE.match(r.getMessage()))
     assert record.levelno == logging.INFO
@@ -1337,7 +1342,7 @@ async def test_one_info_line_per_request_with_counts(caplog, small_rows, small_s
     "case,expected_reason,counts",
     [
         ("insufficient", "insufficient_audio_features", (0, 0, 2)),
-        ("no_dataset", "dataset_unavailable", (1, 0, 1)),
+        ("no_dataset", "no_candidates", (1, 1, 0)),
         ("no_candidates", "no_candidates", (1, 1, 0)),
         ("no_matches", "no_playable_matches", (1, 1, 0)),
     ],

@@ -1,0 +1,3461 @@
+{
+ "replace/DEEP_CUT_DISCOVERY/live": {
+  "entry": {
+   "explainability_note": "Deep Cut: a metal track from an artist not on your Side A.",
+   "language": null,
+   "origin": "live",
+   "track": {
+    "album_art_url": null,
+    "artist": "AM Band 3",
+    "audio_features": null,
+    "duration_sec": 200,
+    "playback": {
+     "type": "stream",
+     "url": "https://cdn.example.com/live.mp3"
+    },
+    "source": "Audius",
+    "source_badge": "via Audius",
+    "tags": [],
+    "title": "AM Song 3",
+    "track_id": "au_am3"
+   }
+  },
+  "fallback_reason": "none",
+  "profile_match": {
+   "estimated": 0,
+   "estimated_by": {
+    "artist": 0,
+    "default": 0,
+    "genre": 0
+   },
+   "exact": 1,
+   "ignored": 0
+  },
+  "reason": null
+ },
+ "replace/DEEP_CUT_DISCOVERY/none": {
+  "entry": {
+   "explainability_note": "Deep Cut: metal from an artist not on your Side A. Smooth transition from 130 to 134 BPM. (from our mood catalog)",
+   "language": null,
+   "origin": "catalog",
+   "track": {
+    "album_art_url": null,
+    "artist": "Metal C",
+    "audio_features": {
+     "energy": 0.9,
+     "tempo": 134.0,
+     "valence": 0.3
+    },
+    "duration_sec": 200,
+    "playback": {
+     "type": "preview",
+     "url": "https://cdn.example.com/a.mp3"
+    },
+    "source": "Deezer",
+    "source_badge": "via Deezer",
+    "tags": [
+     "metal"
+    ],
+    "title": "Title m3",
+    "track_id": "dz_m3"
+   }
+  },
+  "fallback_reason": "live_disabled",
+  "profile_match": {
+   "estimated": 0,
+   "estimated_by": {
+    "artist": 0,
+    "default": 0,
+    "genre": 0
+   },
+   "exact": 1,
+   "ignored": 0
+  },
+  "reason": null
+ },
+ "replace/PLOT_TWIST/live": {
+  "entry": {
+   "explainability_note": "Plot Twist: jumps from metal to latin \u2014 keeps the energy but flips the mood (estimated).",
+   "language": null,
+   "origin": "live",
+   "track": {
+    "album_art_url": null,
+    "artist": "AL Band 0",
+    "audio_features": null,
+    "duration_sec": 200,
+    "playback": {
+     "type": "stream",
+     "url": "https://cdn.example.com/live.mp3"
+    },
+    "source": "Audius",
+    "source_badge": "via Audius",
+    "tags": [],
+    "title": "AL Song 0",
+    "track_id": "au_al0"
+   }
+  },
+  "fallback_reason": "none",
+  "profile_match": {
+   "estimated": 0,
+   "estimated_by": {
+    "artist": 0,
+    "default": 0,
+    "genre": 0
+   },
+   "exact": 1,
+   "ignored": 0
+  },
+  "reason": null
+ },
+ "replace/PLOT_TWIST/none": {
+  "entry": {
+   "explainability_note": "Plot Twist: jumps from metal to latin \u2014 keeps the energy (0.80) but flips the mood from valence 0.30 to 0.85. (from our mood catalog)",
+   "language": "es",
+   "origin": "catalog",
+   "track": {
+    "album_art_url": null,
+    "artist": "Happy 4",
+    "audio_features": {
+     "energy": 0.8,
+     "tempo": 112.0,
+     "valence": 0.85
+    },
+    "duration_sec": 200,
+    "playback": {
+     "type": "preview",
+     "url": "https://cdn.example.com/a.mp3"
+    },
+    "source": "Deezer",
+    "source_badge": "via Deezer",
+    "tags": [
+     "latin"
+    ],
+    "title": "Title h4",
+    "track_id": "dz_h4"
+   }
+  },
+  "fallback_reason": "live_disabled",
+  "profile_match": {
+   "estimated": 0,
+   "estimated_by": {
+    "artist": 0,
+    "default": 0,
+    "genre": 0
+   },
+   "exact": 1,
+   "ignored": 0
+  },
+  "reason": null
+ },
+ "replace/SAME_VIBE/live": {
+  "entry": {
+   "explainability_note": "Same Vibe: metal like your Side A \u2014 mood estimated from genre.",
+   "language": null,
+   "origin": "live",
+   "track": {
+    "album_art_url": null,
+    "artist": "M Band 12",
+    "audio_features": null,
+    "duration_sec": 200,
+    "playback": {
+     "type": "preview",
+     "url": "https://cdn.example.com/live.mp3"
+    },
+    "source": "Deezer",
+    "source_badge": "via Deezer",
+    "tags": [],
+    "title": "M Song 12",
+    "track_id": "dz_m12"
+   }
+  },
+  "fallback_reason": "none",
+  "profile_match": {
+   "estimated": 0,
+   "estimated_by": {
+    "artist": 0,
+    "default": 0,
+    "genre": 0
+   },
+   "exact": 1,
+   "ignored": 0
+  },
+  "reason": null
+ },
+ "replace/SAME_VIBE/no_replacement": {
+  "entry": null,
+  "fallback_reason": "too_few_live",
+  "profile_match": {
+   "estimated": 0,
+   "estimated_by": {
+    "artist": 0,
+    "default": 0,
+    "genre": 0
+   },
+   "exact": 1,
+   "ignored": 0
+  },
+  "reason": "no_replacement"
+ },
+ "replace/SAME_VIBE/none": {
+  "entry": {
+   "explainability_note": "Same Vibe: metal like your Side A \u2014 energy 0.90 and valence 0.30 match (0.90 / 0.30) at 134 BPM. Smooth transition from 130 to 134 BPM. (from our mood catalog)",
+   "language": null,
+   "origin": "catalog",
+   "track": {
+    "album_art_url": null,
+    "artist": "Metal C",
+    "audio_features": {
+     "energy": 0.9,
+     "tempo": 134.0,
+     "valence": 0.3
+    },
+    "duration_sec": 200,
+    "playback": {
+     "type": "preview",
+     "url": "https://cdn.example.com/a.mp3"
+    },
+    "source": "Deezer",
+    "source_badge": "via Deezer",
+    "tags": [
+     "metal"
+    ],
+    "title": "Title m3",
+    "track_id": "dz_m3"
+   }
+  },
+  "fallback_reason": "live_disabled",
+  "profile_match": {
+   "estimated": 0,
+   "estimated_by": {
+    "artist": 0,
+    "default": 0,
+    "genre": 0
+   },
+   "exact": 1,
+   "ignored": 0
+  },
+  "reason": null
+ },
+ "side_b/DEEP_CUT_DISCOVERY/empty": {
+  "fallback_reason": "too_few_live",
+  "language_fallback": false,
+  "language_mix": {
+   "in_pool": 3,
+   "out_of_pool": 0,
+   "unknown": 6
+  },
+  "profile_match": {
+   "estimated": 0,
+   "estimated_by": {
+    "artist": 0,
+    "default": 0,
+    "genre": 0
+   },
+   "exact": 1,
+   "ignored": 0
+  },
+  "reason": null,
+  "side_b_tracks": [
+   {
+    "explainability_note": "Deep Cut: metal from an artist not on your Side A. (from our mood catalog)",
+    "language": null,
+    "origin": "catalog",
+    "track": {
+     "album_art_url": null,
+     "artist": "Metal E",
+     "audio_features": {
+      "energy": 0.9,
+      "tempo": 138.0,
+      "valence": 0.3
+     },
+     "duration_sec": 200,
+     "playback": {
+      "type": "preview",
+      "url": "https://cdn.example.com/a.mp3"
+     },
+     "source": "Deezer",
+     "source_badge": "via Deezer",
+     "tags": [
+      "metal"
+     ],
+     "title": "Title m5",
+     "track_id": "dz_m5"
+    }
+   },
+   {
+    "explainability_note": "Deep Cut: metal from an artist not on your Side A. Smooth transition from 138 to 136 BPM. (from our mood catalog)",
+    "language": null,
+    "origin": "catalog",
+    "track": {
+     "album_art_url": null,
+     "artist": "Metal D",
+     "audio_features": {
+      "energy": 0.9,
+      "tempo": 136.0,
+      "valence": 0.3
+     },
+     "duration_sec": 200,
+     "playback": {
+      "type": "preview",
+      "url": "https://cdn.example.com/a.mp3"
+     },
+     "source": "Deezer",
+     "source_badge": "via Deezer",
+     "tags": [
+      "metal"
+     ],
+     "title": "Title m4",
+     "track_id": "dz_m4"
+    }
+   },
+   {
+    "explainability_note": "Deep Cut: metal from an artist not on your Side A. Smooth transition from 136 to 134 BPM. (from our mood catalog)",
+    "language": null,
+    "origin": "catalog",
+    "track": {
+     "album_art_url": null,
+     "artist": "Metal C",
+     "audio_features": {
+      "energy": 0.9,
+      "tempo": 134.0,
+      "valence": 0.3
+     },
+     "duration_sec": 200,
+     "playback": {
+      "type": "preview",
+      "url": "https://cdn.example.com/a.mp3"
+     },
+     "source": "Deezer",
+     "source_badge": "via Deezer",
+     "tags": [
+      "metal"
+     ],
+     "title": "Title m3",
+     "track_id": "dz_m3"
+    }
+   },
+   {
+    "explainability_note": "Deep Cut: metal from an artist not on your Side A. Smooth transition from 134 to 132 BPM. (from our mood catalog)",
+    "language": null,
+    "origin": "catalog",
+    "track": {
+     "album_art_url": null,
+     "artist": "Metal B",
+     "audio_features": {
+      "energy": 0.9,
+      "tempo": 132.0,
+      "valence": 0.3
+     },
+     "duration_sec": 200,
+     "playback": {
+      "type": "preview",
+      "url": "https://cdn.example.com/a.mp3"
+     },
+     "source": "Deezer",
+     "source_badge": "via Deezer",
+     "tags": [
+      "metal"
+     ],
+     "title": "Title m2",
+     "track_id": "dz_m2"
+    }
+   },
+   {
+    "explainability_note": "Deep Cut: metal from an artist not on your Side A. Smooth transition from 132 to 130 BPM. (from our mood catalog)",
+    "language": null,
+    "origin": "catalog",
+    "track": {
+     "album_art_url": null,
+     "artist": "Metal A",
+     "audio_features": {
+      "energy": 0.9,
+      "tempo": 130.0,
+      "valence": 0.3
+     },
+     "duration_sec": 200,
+     "playback": {
+      "type": "preview",
+      "url": "https://cdn.example.com/a.mp3"
+     },
+     "source": "Deezer",
+     "source_badge": "via Deezer",
+     "tags": [
+      "metal"
+     ],
+     "title": "Title m1",
+     "track_id": "dz_m1"
+    }
+   },
+   {
+    "explainability_note": "Deep Cut: alternative, close to your Side A's metal, from an artist not on it. (from our mood catalog)",
+    "language": null,
+    "origin": "catalog",
+    "track": {
+     "album_art_url": null,
+     "artist": "Korn",
+     "audio_features": {
+      "energy": 0.8,
+      "tempo": 120.0,
+      "valence": 0.35
+     },
+     "duration_sec": 200,
+     "playback": {
+      "type": "preview",
+      "url": "https://cdn.example.com/a.mp3"
+     },
+     "source": "Deezer",
+     "source_badge": "via Deezer",
+     "tags": [
+      "alternative"
+     ],
+     "title": "Freak on a Leash",
+     "track_id": "dz_k1"
+    }
+   },
+   {
+    "explainability_note": "Deep Cut: similar mood to your Side A (no metal tracks left) from an artist not on it. Smooth transition from 120 to 115 BPM. (from our mood catalog)",
+    "language": "es",
+    "origin": "catalog",
+    "track": {
+     "album_art_url": null,
+     "artist": "Happy 5",
+     "audio_features": {
+      "energy": 0.8,
+      "tempo": 115.0,
+      "valence": 0.85
+     },
+     "duration_sec": 200,
+     "playback": {
+      "type": "preview",
+      "url": "https://cdn.example.com/a.mp3"
+     },
+     "source": "Deezer",
+     "source_badge": "via Deezer",
+     "tags": [
+      "latin"
+     ],
+     "title": "Title h5",
+     "track_id": "dz_h5"
+    }
+   },
+   {
+    "explainability_note": "Deep Cut: similar mood to your Side A (no metal tracks left) from an artist not on it. Smooth transition from 115 to 112 BPM. (from our mood catalog)",
+    "language": "es",
+    "origin": "catalog",
+    "track": {
+     "album_art_url": null,
+     "artist": "Happy 4",
+     "audio_features": {
+      "energy": 0.8,
+      "tempo": 112.0,
+      "valence": 0.85
+     },
+     "duration_sec": 200,
+     "playback": {
+      "type": "preview",
+      "url": "https://cdn.example.com/a.mp3"
+     },
+     "source": "Deezer",
+     "source_badge": "via Deezer",
+     "tags": [
+      "latin"
+     ],
+     "title": "Title h4",
+     "track_id": "dz_h4"
+    }
+   },
+   {
+    "explainability_note": "Deep Cut: similar mood to your Side A (no metal tracks left) from an artist not on it. Smooth transition from 112 to 109 BPM. (from our mood catalog)",
+    "language": "es",
+    "origin": "catalog",
+    "track": {
+     "album_art_url": null,
+     "artist": "Happy 3",
+     "audio_features": {
+      "energy": 0.8,
+      "tempo": 109.0,
+      "valence": 0.85
+     },
+     "duration_sec": 200,
+     "playback": {
+      "type": "preview",
+      "url": "https://cdn.example.com/a.mp3"
+     },
+     "source": "Deezer",
+     "source_badge": "via Deezer",
+     "tags": [
+      "latin"
+     ],
+     "title": "Title h3",
+     "track_id": "dz_h3"
+    }
+   }
+  ],
+  "source_mix": {
+   "catalog": 9,
+   "live": 0
+  }
+ },
+ "side_b/DEEP_CUT_DISCOVERY/languages": {
+  "fallback_reason": "none",
+  "language_fallback": false,
+  "language_mix": {
+   "in_pool": 0,
+   "out_of_pool": 0,
+   "unknown": 9
+  },
+  "profile_match": {
+   "estimated": 0,
+   "estimated_by": {
+    "artist": 0,
+    "default": 0,
+    "genre": 0
+   },
+   "exact": 1,
+   "ignored": 0
+  },
+  "reason": null,
+  "side_b_tracks": [
+   {
+    "explainability_note": "Deep Cut: a lesser-heard metal track from an artist not on your Side A.",
+    "language": null,
+    "origin": "live",
+    "track": {
+     "album_art_url": null,
+     "artist": "M Band 0",
+     "audio_features": null,
+     "duration_sec": 200,
+     "playback": {
+      "type": "preview",
+      "url": "https://cdn.example.com/live.mp3"
+     },
+     "source": "Deezer",
+     "source_badge": "via Deezer",
+     "tags": [],
+     "title": "M Song 0",
+     "track_id": "dz_m0"
+    }
+   },
+   {
+    "explainability_note": "Deep Cut: a lesser-heard metal track from an artist not on your Side A. Smooth transition from 140 to 140 BPM (estimated).",
+    "language": null,
+    "origin": "live",
+    "track": {
+     "album_art_url": null,
+     "artist": "AM Band 0",
+     "audio_features": null,
+     "duration_sec": 200,
+     "playback": {
+      "type": "stream",
+      "url": "https://cdn.example.com/live.mp3"
+     },
+     "source": "Audius",
+     "source_badge": "via Audius",
+     "tags": [],
+     "title": "AM Song 0",
+     "track_id": "au_am0"
+    }
+   },
+   {
+    "explainability_note": "Deep Cut: a lesser-heard metal track from an artist not on your Side A. Smooth transition from 140 to 140 BPM (estimated).",
+    "language": null,
+    "origin": "live",
+    "track": {
+     "album_art_url": null,
+     "artist": "M Band 2",
+     "audio_features": null,
+     "duration_sec": 200,
+     "playback": {
+      "type": "preview",
+      "url": "https://cdn.example.com/live.mp3"
+     },
+     "source": "Deezer",
+     "source_badge": "via Deezer",
+     "tags": [],
+     "title": "M Song 2",
+     "track_id": "dz_m2"
+    }
+   },
+   {
+    "explainability_note": "Deep Cut: a lesser-heard metal track from an artist not on your Side A. Smooth transition from 140 to 140 BPM (estimated).",
+    "language": null,
+    "origin": "live",
+    "track": {
+     "album_art_url": null,
+     "artist": "M Band 5",
+     "audio_features": null,
+     "duration_sec": 200,
+     "playback": {
+      "type": "preview",
+      "url": "https://cdn.example.com/live.mp3"
+     },
+     "source": "Deezer",
+     "source_badge": "via Deezer",
+     "tags": [],
+     "title": "M Song 5",
+     "track_id": "dz_m5"
+    }
+   },
+   {
+    "explainability_note": "Deep Cut: a metal track from an artist not on your Side A. Smooth transition from 140 to 140 BPM (estimated).",
+    "language": null,
+    "origin": "live",
+    "track": {
+     "album_art_url": null,
+     "artist": "AM Band 3",
+     "audio_features": null,
+     "duration_sec": 200,
+     "playback": {
+      "type": "stream",
+      "url": "https://cdn.example.com/live.mp3"
+     },
+     "source": "Audius",
+     "source_badge": "via Audius",
+     "tags": [],
+     "title": "AM Song 3",
+     "track_id": "au_am3"
+    }
+   },
+   {
+    "explainability_note": "Deep Cut: a metal track from an artist not on your Side A. Smooth transition from 140 to 140 BPM (estimated).",
+    "language": null,
+    "origin": "live",
+    "track": {
+     "album_art_url": null,
+     "artist": "M Band 8",
+     "audio_features": null,
+     "duration_sec": 200,
+     "playback": {
+      "type": "preview",
+      "url": "https://cdn.example.com/live.mp3"
+     },
+     "source": "Deezer",
+     "source_badge": "via Deezer",
+     "tags": [],
+     "title": "M Song 8",
+     "track_id": "dz_m8"
+    }
+   },
+   {
+    "explainability_note": "Deep Cut: a metal track from an artist not on your Side A. Smooth transition from 140 to 140 BPM (estimated).",
+    "language": null,
+    "origin": "live",
+    "track": {
+     "album_art_url": null,
+     "artist": "AM Band 4",
+     "audio_features": null,
+     "duration_sec": 200,
+     "playback": {
+      "type": "stream",
+      "url": "https://cdn.example.com/live.mp3"
+     },
+     "source": "Audius",
+     "source_badge": "via Audius",
+     "tags": [],
+     "title": "AM Song 4",
+     "track_id": "au_am4"
+    }
+   },
+   {
+    "explainability_note": "Deep Cut: a metal track from an artist not on your Side A. Smooth transition from 140 to 140 BPM (estimated).",
+    "language": null,
+    "origin": "live",
+    "track": {
+     "album_art_url": null,
+     "artist": "M Band 13",
+     "audio_features": null,
+     "duration_sec": 200,
+     "playback": {
+      "type": "preview",
+      "url": "https://cdn.example.com/live.mp3"
+     },
+     "source": "Deezer",
+     "source_badge": "via Deezer",
+     "tags": [],
+     "title": "M Song 13",
+     "track_id": "dz_m13"
+    }
+   },
+   {
+    "explainability_note": "Deep Cut: a metal track from an artist not on your Side A. Smooth transition from 140 to 140 BPM (estimated).",
+    "language": null,
+    "origin": "live",
+    "track": {
+     "album_art_url": null,
+     "artist": "M Band 14",
+     "audio_features": null,
+     "duration_sec": 200,
+     "playback": {
+      "type": "preview",
+      "url": "https://cdn.example.com/live.mp3"
+     },
+     "source": "Deezer",
+     "source_badge": "via Deezer",
+     "tags": [],
+     "title": "M Song 14",
+     "track_id": "dz_m14"
+    }
+   }
+  ],
+  "source_mix": {
+   "catalog": 0,
+   "live": 9
+  }
+ },
+ "side_b/DEEP_CUT_DISCOVERY/live": {
+  "fallback_reason": "none",
+  "language_fallback": false,
+  "language_mix": {
+   "in_pool": 0,
+   "out_of_pool": 0,
+   "unknown": 9
+  },
+  "profile_match": {
+   "estimated": 0,
+   "estimated_by": {
+    "artist": 0,
+    "default": 0,
+    "genre": 0
+   },
+   "exact": 1,
+   "ignored": 0
+  },
+  "reason": null,
+  "side_b_tracks": [
+   {
+    "explainability_note": "Deep Cut: a lesser-heard metal track from an artist not on your Side A.",
+    "language": null,
+    "origin": "live",
+    "track": {
+     "album_art_url": null,
+     "artist": "M Band 0",
+     "audio_features": null,
+     "duration_sec": 200,
+     "playback": {
+      "type": "preview",
+      "url": "https://cdn.example.com/live.mp3"
+     },
+     "source": "Deezer",
+     "source_badge": "via Deezer",
+     "tags": [],
+     "title": "M Song 0",
+     "track_id": "dz_m0"
+    }
+   },
+   {
+    "explainability_note": "Deep Cut: a lesser-heard metal track from an artist not on your Side A. Smooth transition from 140 to 140 BPM (estimated).",
+    "language": null,
+    "origin": "live",
+    "track": {
+     "album_art_url": null,
+     "artist": "M Band 4",
+     "audio_features": null,
+     "duration_sec": 200,
+     "playback": {
+      "type": "preview",
+      "url": "https://cdn.example.com/live.mp3"
+     },
+     "source": "Deezer",
+     "source_badge": "via Deezer",
+     "tags": [],
+     "title": "M Song 4",
+     "track_id": "dz_m4"
+    }
+   },
+   {
+    "explainability_note": "Deep Cut: a lesser-heard metal track from an artist not on your Side A. Smooth transition from 140 to 140 BPM (estimated).",
+    "language": null,
+    "origin": "live",
+    "track": {
+     "album_art_url": null,
+     "artist": "AM Band 1",
+     "audio_features": null,
+     "duration_sec": 200,
+     "playback": {
+      "type": "stream",
+      "url": "https://cdn.example.com/live.mp3"
+     },
+     "source": "Audius",
+     "source_badge": "via Audius",
+     "tags": [],
+     "title": "AM Song 1",
+     "track_id": "au_am1"
+    }
+   },
+   {
+    "explainability_note": "Deep Cut: a lesser-heard metal track from an artist not on your Side A. Smooth transition from 140 to 140 BPM (estimated).",
+    "language": null,
+    "origin": "live",
+    "track": {
+     "album_art_url": null,
+     "artist": "M Band 5",
+     "audio_features": null,
+     "duration_sec": 200,
+     "playback": {
+      "type": "preview",
+      "url": "https://cdn.example.com/live.mp3"
+     },
+     "source": "Deezer",
+     "source_badge": "via Deezer",
+     "tags": [],
+     "title": "M Song 5",
+     "track_id": "dz_m5"
+    }
+   },
+   {
+    "explainability_note": "Deep Cut: a lesser-heard metal track from an artist not on your Side A. Smooth transition from 140 to 140 BPM (estimated).",
+    "language": null,
+    "origin": "live",
+    "track": {
+     "album_art_url": null,
+     "artist": "M Band 8",
+     "audio_features": null,
+     "duration_sec": 200,
+     "playback": {
+      "type": "preview",
+      "url": "https://cdn.example.com/live.mp3"
+     },
+     "source": "Deezer",
+     "source_badge": "via Deezer",
+     "tags": [],
+     "title": "M Song 8",
+     "track_id": "dz_m8"
+    }
+   },
+   {
+    "explainability_note": "Deep Cut: a metal track from an artist not on your Side A. Smooth transition from 140 to 140 BPM (estimated).",
+    "language": null,
+    "origin": "live",
+    "track": {
+     "album_art_url": null,
+     "artist": "AM Band 3",
+     "audio_features": null,
+     "duration_sec": 200,
+     "playback": {
+      "type": "stream",
+      "url": "https://cdn.example.com/live.mp3"
+     },
+     "source": "Audius",
+     "source_badge": "via Audius",
+     "tags": [],
+     "title": "AM Song 3",
+     "track_id": "au_am3"
+    }
+   },
+   {
+    "explainability_note": "Deep Cut: a metal track from an artist not on your Side A. Smooth transition from 140 to 140 BPM (estimated).",
+    "language": null,
+    "origin": "live",
+    "track": {
+     "album_art_url": null,
+     "artist": "M Band 14",
+     "audio_features": null,
+     "duration_sec": 200,
+     "playback": {
+      "type": "preview",
+      "url": "https://cdn.example.com/live.mp3"
+     },
+     "source": "Deezer",
+     "source_badge": "via Deezer",
+     "tags": [],
+     "title": "M Song 14",
+     "track_id": "dz_m14"
+    }
+   },
+   {
+    "explainability_note": "Deep Cut: a metal track from an artist related to Slipknot. Smooth transition from 140 to 140 BPM (estimated).",
+    "language": null,
+    "origin": "live",
+    "track": {
+     "album_art_url": null,
+     "artist": "Drowning Pool",
+     "audio_features": null,
+     "duration_sec": 200,
+     "playback": {
+      "type": "preview",
+      "url": "https://cdn.example.com/live.mp3"
+     },
+     "source": "Deezer",
+     "source_badge": "via Deezer",
+     "tags": [],
+     "title": "Pool Song 4",
+     "track_id": "dz_p4"
+    }
+   },
+   {
+    "explainability_note": "Deep Cut: a metal track from an artist not on your Side A. Smooth transition from 140 to 140 BPM (estimated).",
+    "language": null,
+    "origin": "live",
+    "track": {
+     "album_art_url": null,
+     "artist": "AM Band 5",
+     "audio_features": null,
+     "duration_sec": 200,
+     "playback": {
+      "type": "stream",
+      "url": "https://cdn.example.com/live.mp3"
+     },
+     "source": "Audius",
+     "source_badge": "via Audius",
+     "tags": [],
+     "title": "AM Song 5",
+     "track_id": "au_am5"
+    }
+   }
+  ],
+  "source_mix": {
+   "catalog": 0,
+   "live": 9
+  }
+ },
+ "side_b/DEEP_CUT_DISCOVERY/none": {
+  "fallback_reason": "live_disabled",
+  "language_fallback": false,
+  "language_mix": {
+   "in_pool": 3,
+   "out_of_pool": 0,
+   "unknown": 6
+  },
+  "profile_match": {
+   "estimated": 0,
+   "estimated_by": {
+    "artist": 0,
+    "default": 0,
+    "genre": 0
+   },
+   "exact": 1,
+   "ignored": 0
+  },
+  "reason": null,
+  "side_b_tracks": [
+   {
+    "explainability_note": "Deep Cut: metal from an artist not on your Side A. (from our mood catalog)",
+    "language": null,
+    "origin": "catalog",
+    "track": {
+     "album_art_url": null,
+     "artist": "Metal E",
+     "audio_features": {
+      "energy": 0.9,
+      "tempo": 138.0,
+      "valence": 0.3
+     },
+     "duration_sec": 200,
+     "playback": {
+      "type": "preview",
+      "url": "https://cdn.example.com/a.mp3"
+     },
+     "source": "Deezer",
+     "source_badge": "via Deezer",
+     "tags": [
+      "metal"
+     ],
+     "title": "Title m5",
+     "track_id": "dz_m5"
+    }
+   },
+   {
+    "explainability_note": "Deep Cut: metal from an artist not on your Side A. Smooth transition from 138 to 136 BPM. (from our mood catalog)",
+    "language": null,
+    "origin": "catalog",
+    "track": {
+     "album_art_url": null,
+     "artist": "Metal D",
+     "audio_features": {
+      "energy": 0.9,
+      "tempo": 136.0,
+      "valence": 0.3
+     },
+     "duration_sec": 200,
+     "playback": {
+      "type": "preview",
+      "url": "https://cdn.example.com/a.mp3"
+     },
+     "source": "Deezer",
+     "source_badge": "via Deezer",
+     "tags": [
+      "metal"
+     ],
+     "title": "Title m4",
+     "track_id": "dz_m4"
+    }
+   },
+   {
+    "explainability_note": "Deep Cut: metal from an artist not on your Side A. Smooth transition from 136 to 134 BPM. (from our mood catalog)",
+    "language": null,
+    "origin": "catalog",
+    "track": {
+     "album_art_url": null,
+     "artist": "Metal C",
+     "audio_features": {
+      "energy": 0.9,
+      "tempo": 134.0,
+      "valence": 0.3
+     },
+     "duration_sec": 200,
+     "playback": {
+      "type": "preview",
+      "url": "https://cdn.example.com/a.mp3"
+     },
+     "source": "Deezer",
+     "source_badge": "via Deezer",
+     "tags": [
+      "metal"
+     ],
+     "title": "Title m3",
+     "track_id": "dz_m3"
+    }
+   },
+   {
+    "explainability_note": "Deep Cut: metal from an artist not on your Side A. Smooth transition from 134 to 132 BPM. (from our mood catalog)",
+    "language": null,
+    "origin": "catalog",
+    "track": {
+     "album_art_url": null,
+     "artist": "Metal B",
+     "audio_features": {
+      "energy": 0.9,
+      "tempo": 132.0,
+      "valence": 0.3
+     },
+     "duration_sec": 200,
+     "playback": {
+      "type": "preview",
+      "url": "https://cdn.example.com/a.mp3"
+     },
+     "source": "Deezer",
+     "source_badge": "via Deezer",
+     "tags": [
+      "metal"
+     ],
+     "title": "Title m2",
+     "track_id": "dz_m2"
+    }
+   },
+   {
+    "explainability_note": "Deep Cut: metal from an artist not on your Side A. Smooth transition from 132 to 130 BPM. (from our mood catalog)",
+    "language": null,
+    "origin": "catalog",
+    "track": {
+     "album_art_url": null,
+     "artist": "Metal A",
+     "audio_features": {
+      "energy": 0.9,
+      "tempo": 130.0,
+      "valence": 0.3
+     },
+     "duration_sec": 200,
+     "playback": {
+      "type": "preview",
+      "url": "https://cdn.example.com/a.mp3"
+     },
+     "source": "Deezer",
+     "source_badge": "via Deezer",
+     "tags": [
+      "metal"
+     ],
+     "title": "Title m1",
+     "track_id": "dz_m1"
+    }
+   },
+   {
+    "explainability_note": "Deep Cut: alternative, close to your Side A's metal, from an artist not on it. (from our mood catalog)",
+    "language": null,
+    "origin": "catalog",
+    "track": {
+     "album_art_url": null,
+     "artist": "Korn",
+     "audio_features": {
+      "energy": 0.8,
+      "tempo": 120.0,
+      "valence": 0.35
+     },
+     "duration_sec": 200,
+     "playback": {
+      "type": "preview",
+      "url": "https://cdn.example.com/a.mp3"
+     },
+     "source": "Deezer",
+     "source_badge": "via Deezer",
+     "tags": [
+      "alternative"
+     ],
+     "title": "Freak on a Leash",
+     "track_id": "dz_k1"
+    }
+   },
+   {
+    "explainability_note": "Deep Cut: similar mood to your Side A (no metal tracks left) from an artist not on it. Smooth transition from 120 to 115 BPM. (from our mood catalog)",
+    "language": "es",
+    "origin": "catalog",
+    "track": {
+     "album_art_url": null,
+     "artist": "Happy 5",
+     "audio_features": {
+      "energy": 0.8,
+      "tempo": 115.0,
+      "valence": 0.85
+     },
+     "duration_sec": 200,
+     "playback": {
+      "type": "preview",
+      "url": "https://cdn.example.com/a.mp3"
+     },
+     "source": "Deezer",
+     "source_badge": "via Deezer",
+     "tags": [
+      "latin"
+     ],
+     "title": "Title h5",
+     "track_id": "dz_h5"
+    }
+   },
+   {
+    "explainability_note": "Deep Cut: similar mood to your Side A (no metal tracks left) from an artist not on it. Smooth transition from 115 to 112 BPM. (from our mood catalog)",
+    "language": "es",
+    "origin": "catalog",
+    "track": {
+     "album_art_url": null,
+     "artist": "Happy 4",
+     "audio_features": {
+      "energy": 0.8,
+      "tempo": 112.0,
+      "valence": 0.85
+     },
+     "duration_sec": 200,
+     "playback": {
+      "type": "preview",
+      "url": "https://cdn.example.com/a.mp3"
+     },
+     "source": "Deezer",
+     "source_badge": "via Deezer",
+     "tags": [
+      "latin"
+     ],
+     "title": "Title h4",
+     "track_id": "dz_h4"
+    }
+   },
+   {
+    "explainability_note": "Deep Cut: similar mood to your Side A (no metal tracks left) from an artist not on it. Smooth transition from 112 to 109 BPM. (from our mood catalog)",
+    "language": "es",
+    "origin": "catalog",
+    "track": {
+     "album_art_url": null,
+     "artist": "Happy 3",
+     "audio_features": {
+      "energy": 0.8,
+      "tempo": 109.0,
+      "valence": 0.85
+     },
+     "duration_sec": 200,
+     "playback": {
+      "type": "preview",
+      "url": "https://cdn.example.com/a.mp3"
+     },
+     "source": "Deezer",
+     "source_badge": "via Deezer",
+     "tags": [
+      "latin"
+     ],
+     "title": "Title h3",
+     "track_id": "dz_h3"
+    }
+   }
+  ],
+  "source_mix": {
+   "catalog": 9,
+   "live": 0
+  }
+ },
+ "side_b/DEEP_CUT_DISCOVERY/partial": {
+  "fallback_reason": "too_few_live",
+  "language_fallback": false,
+  "language_mix": {
+   "in_pool": 2,
+   "out_of_pool": 0,
+   "unknown": 7
+  },
+  "profile_match": {
+   "estimated": 0,
+   "estimated_by": {
+    "artist": 0,
+    "default": 0,
+    "genre": 0
+   },
+   "exact": 1,
+   "ignored": 0
+  },
+  "reason": null,
+  "side_b_tracks": [
+   {
+    "explainability_note": "Deep Cut: a lesser-heard metal track from an artist not on your Side A.",
+    "language": null,
+    "origin": "live",
+    "track": {
+     "album_art_url": null,
+     "artist": "M Band 0",
+     "audio_features": null,
+     "duration_sec": 200,
+     "playback": {
+      "type": "preview",
+      "url": "https://cdn.example.com/live.mp3"
+     },
+     "source": "Deezer",
+     "source_badge": "via Deezer",
+     "tags": [],
+     "title": "M Song 0",
+     "track_id": "dz_m0"
+    }
+   },
+   {
+    "explainability_note": "Deep Cut: a metal track from an artist not on your Side A. Smooth transition from 140 to 140 BPM (estimated).",
+    "language": null,
+    "origin": "live",
+    "track": {
+     "album_art_url": null,
+     "artist": "M Band 1",
+     "audio_features": null,
+     "duration_sec": 200,
+     "playback": {
+      "type": "preview",
+      "url": "https://cdn.example.com/live.mp3"
+     },
+     "source": "Deezer",
+     "source_badge": "via Deezer",
+     "tags": [],
+     "title": "M Song 1",
+     "track_id": "dz_m1"
+    }
+   },
+   {
+    "explainability_note": "Deep Cut: metal from an artist not on your Side A. Smooth transition from 140 to 138 BPM (estimated). (from our mood catalog)",
+    "language": null,
+    "origin": "catalog",
+    "track": {
+     "album_art_url": null,
+     "artist": "Metal E",
+     "audio_features": {
+      "energy": 0.9,
+      "tempo": 138.0,
+      "valence": 0.3
+     },
+     "duration_sec": 200,
+     "playback": {
+      "type": "preview",
+      "url": "https://cdn.example.com/a.mp3"
+     },
+     "source": "Deezer",
+     "source_badge": "via Deezer",
+     "tags": [
+      "metal"
+     ],
+     "title": "Title m5",
+     "track_id": "dz_m5"
+    }
+   },
+   {
+    "explainability_note": "Deep Cut: metal from an artist not on your Side A. Smooth transition from 138 to 136 BPM. (from our mood catalog)",
+    "language": null,
+    "origin": "catalog",
+    "track": {
+     "album_art_url": null,
+     "artist": "Metal D",
+     "audio_features": {
+      "energy": 0.9,
+      "tempo": 136.0,
+      "valence": 0.3
+     },
+     "duration_sec": 200,
+     "playback": {
+      "type": "preview",
+      "url": "https://cdn.example.com/a.mp3"
+     },
+     "source": "Deezer",
+     "source_badge": "via Deezer",
+     "tags": [
+      "metal"
+     ],
+     "title": "Title m4",
+     "track_id": "dz_m4"
+    }
+   },
+   {
+    "explainability_note": "Deep Cut: metal from an artist not on your Side A. Smooth transition from 136 to 134 BPM. (from our mood catalog)",
+    "language": null,
+    "origin": "catalog",
+    "track": {
+     "album_art_url": null,
+     "artist": "Metal C",
+     "audio_features": {
+      "energy": 0.9,
+      "tempo": 134.0,
+      "valence": 0.3
+     },
+     "duration_sec": 200,
+     "playback": {
+      "type": "preview",
+      "url": "https://cdn.example.com/a.mp3"
+     },
+     "source": "Deezer",
+     "source_badge": "via Deezer",
+     "tags": [
+      "metal"
+     ],
+     "title": "Title m3",
+     "track_id": "dz_m3"
+    }
+   },
+   {
+    "explainability_note": "Deep Cut: metal from an artist not on your Side A. Smooth transition from 134 to 132 BPM. (from our mood catalog)",
+    "language": null,
+    "origin": "catalog",
+    "track": {
+     "album_art_url": null,
+     "artist": "Metal B",
+     "audio_features": {
+      "energy": 0.9,
+      "tempo": 132.0,
+      "valence": 0.3
+     },
+     "duration_sec": 200,
+     "playback": {
+      "type": "preview",
+      "url": "https://cdn.example.com/a.mp3"
+     },
+     "source": "Deezer",
+     "source_badge": "via Deezer",
+     "tags": [
+      "metal"
+     ],
+     "title": "Title m2",
+     "track_id": "dz_m2"
+    }
+   },
+   {
+    "explainability_note": "Deep Cut: alternative, close to your Side A's metal, from an artist not on it. (from our mood catalog)",
+    "language": null,
+    "origin": "catalog",
+    "track": {
+     "album_art_url": null,
+     "artist": "Korn",
+     "audio_features": {
+      "energy": 0.8,
+      "tempo": 120.0,
+      "valence": 0.35
+     },
+     "duration_sec": 200,
+     "playback": {
+      "type": "preview",
+      "url": "https://cdn.example.com/a.mp3"
+     },
+     "source": "Deezer",
+     "source_badge": "via Deezer",
+     "tags": [
+      "alternative"
+     ],
+     "title": "Freak on a Leash",
+     "track_id": "dz_k1"
+    }
+   },
+   {
+    "explainability_note": "Deep Cut: similar mood to your Side A (no metal tracks left) from an artist not on it. Smooth transition from 120 to 115 BPM. (from our mood catalog)",
+    "language": "es",
+    "origin": "catalog",
+    "track": {
+     "album_art_url": null,
+     "artist": "Happy 5",
+     "audio_features": {
+      "energy": 0.8,
+      "tempo": 115.0,
+      "valence": 0.85
+     },
+     "duration_sec": 200,
+     "playback": {
+      "type": "preview",
+      "url": "https://cdn.example.com/a.mp3"
+     },
+     "source": "Deezer",
+     "source_badge": "via Deezer",
+     "tags": [
+      "latin"
+     ],
+     "title": "Title h5",
+     "track_id": "dz_h5"
+    }
+   },
+   {
+    "explainability_note": "Deep Cut: similar mood to your Side A (no metal tracks left) from an artist not on it. Smooth transition from 115 to 112 BPM. (from our mood catalog)",
+    "language": "es",
+    "origin": "catalog",
+    "track": {
+     "album_art_url": null,
+     "artist": "Happy 4",
+     "audio_features": {
+      "energy": 0.8,
+      "tempo": 112.0,
+      "valence": 0.85
+     },
+     "duration_sec": 200,
+     "playback": {
+      "type": "preview",
+      "url": "https://cdn.example.com/a.mp3"
+     },
+     "source": "Deezer",
+     "source_badge": "via Deezer",
+     "tags": [
+      "latin"
+     ],
+     "title": "Title h4",
+     "track_id": "dz_h4"
+    }
+   }
+  ],
+  "source_mix": {
+   "catalog": 7,
+   "live": 2
+  }
+ },
+ "side_b/PLOT_TWIST/empty": {
+  "fallback_reason": "too_few_live",
+  "language_fallback": false,
+  "language_mix": {
+   "in_pool": 5,
+   "out_of_pool": 0,
+   "unknown": 0
+  },
+  "profile_match": {
+   "estimated": 0,
+   "estimated_by": {
+    "artist": 0,
+    "default": 0,
+    "genre": 0
+   },
+   "exact": 1,
+   "ignored": 0
+  },
+  "reason": null,
+  "side_b_tracks": [
+   {
+    "explainability_note": "Plot Twist: jumps from metal to latin \u2014 keeps the energy (0.80) but flips the mood from valence 0.30 to 0.85. (from our mood catalog)",
+    "language": "es",
+    "origin": "catalog",
+    "track": {
+     "album_art_url": null,
+     "artist": "Happy 5",
+     "audio_features": {
+      "energy": 0.8,
+      "tempo": 115.0,
+      "valence": 0.85
+     },
+     "duration_sec": 200,
+     "playback": {
+      "type": "preview",
+      "url": "https://cdn.example.com/a.mp3"
+     },
+     "source": "Deezer",
+     "source_badge": "via Deezer",
+     "tags": [
+      "latin"
+     ],
+     "title": "Title h5",
+     "track_id": "dz_h5"
+    }
+   },
+   {
+    "explainability_note": "Plot Twist: jumps from metal to latin \u2014 keeps the energy (0.80) but flips the mood from valence 0.30 to 0.85. Smooth transition from 115 to 112 BPM. (from our mood catalog)",
+    "language": "es",
+    "origin": "catalog",
+    "track": {
+     "album_art_url": null,
+     "artist": "Happy 4",
+     "audio_features": {
+      "energy": 0.8,
+      "tempo": 112.0,
+      "valence": 0.85
+     },
+     "duration_sec": 200,
+     "playback": {
+      "type": "preview",
+      "url": "https://cdn.example.com/a.mp3"
+     },
+     "source": "Deezer",
+     "source_badge": "via Deezer",
+     "tags": [
+      "latin"
+     ],
+     "title": "Title h4",
+     "track_id": "dz_h4"
+    }
+   },
+   {
+    "explainability_note": "Plot Twist: jumps from metal to latin \u2014 keeps the energy (0.80) but flips the mood from valence 0.30 to 0.85. Smooth transition from 112 to 109 BPM. (from our mood catalog)",
+    "language": "es",
+    "origin": "catalog",
+    "track": {
+     "album_art_url": null,
+     "artist": "Happy 3",
+     "audio_features": {
+      "energy": 0.8,
+      "tempo": 109.0,
+      "valence": 0.85
+     },
+     "duration_sec": 200,
+     "playback": {
+      "type": "preview",
+      "url": "https://cdn.example.com/a.mp3"
+     },
+     "source": "Deezer",
+     "source_badge": "via Deezer",
+     "tags": [
+      "latin"
+     ],
+     "title": "Title h3",
+     "track_id": "dz_h3"
+    }
+   },
+   {
+    "explainability_note": "Plot Twist: jumps from metal to latin \u2014 keeps the energy (0.80) but flips the mood from valence 0.30 to 0.85. Smooth transition from 109 to 106 BPM. (from our mood catalog)",
+    "language": "es",
+    "origin": "catalog",
+    "track": {
+     "album_art_url": null,
+     "artist": "Happy 2",
+     "audio_features": {
+      "energy": 0.8,
+      "tempo": 106.0,
+      "valence": 0.85
+     },
+     "duration_sec": 200,
+     "playback": {
+      "type": "preview",
+      "url": "https://cdn.example.com/a.mp3"
+     },
+     "source": "Deezer",
+     "source_badge": "via Deezer",
+     "tags": [
+      "latin"
+     ],
+     "title": "Title h2",
+     "track_id": "dz_h2"
+    }
+   },
+   {
+    "explainability_note": "Plot Twist: jumps from metal to latin \u2014 keeps the energy (0.80) but flips the mood from valence 0.30 to 0.85. Smooth transition from 106 to 103 BPM. (from our mood catalog)",
+    "language": "es",
+    "origin": "catalog",
+    "track": {
+     "album_art_url": null,
+     "artist": "Happy 1",
+     "audio_features": {
+      "energy": 0.8,
+      "tempo": 103.0,
+      "valence": 0.85
+     },
+     "duration_sec": 200,
+     "playback": {
+      "type": "preview",
+      "url": "https://cdn.example.com/a.mp3"
+     },
+     "source": "Deezer",
+     "source_badge": "via Deezer",
+     "tags": [
+      "latin"
+     ],
+     "title": "Title h1",
+     "track_id": "dz_h1"
+    }
+   }
+  ],
+  "source_mix": {
+   "catalog": 5,
+   "live": 0
+  }
+ },
+ "side_b/PLOT_TWIST/languages": {
+  "fallback_reason": "none",
+  "language_fallback": false,
+  "language_mix": {
+   "in_pool": 0,
+   "out_of_pool": 0,
+   "unknown": 9
+  },
+  "profile_match": {
+   "estimated": 0,
+   "estimated_by": {
+    "artist": 0,
+    "default": 0,
+    "genre": 0
+   },
+   "exact": 1,
+   "ignored": 0
+  },
+  "reason": null,
+  "side_b_tracks": [
+   {
+    "explainability_note": "Plot Twist: jumps from metal to reggae \u2014 keeps the energy but flips the mood (estimated).",
+    "language": null,
+    "origin": "live",
+    "track": {
+     "album_art_url": null,
+     "artist": "AR Band 1",
+     "audio_features": null,
+     "duration_sec": 200,
+     "playback": {
+      "type": "stream",
+      "url": "https://cdn.example.com/live.mp3"
+     },
+     "source": "Audius",
+     "source_badge": "via Audius",
+     "tags": [],
+     "title": "AR Song 1",
+     "track_id": "au_ar1"
+    }
+   },
+   {
+    "explainability_note": "Plot Twist: jumps from metal to reggae \u2014 keeps the energy but flips the mood (estimated). Smooth transition from 85 to 85 BPM (estimated).",
+    "language": null,
+    "origin": "live",
+    "track": {
+     "album_art_url": null,
+     "artist": "R Band 12",
+     "audio_features": null,
+     "duration_sec": 200,
+     "playback": {
+      "type": "preview",
+      "url": "https://cdn.example.com/live.mp3"
+     },
+     "source": "Deezer",
+     "source_badge": "via Deezer",
+     "tags": [],
+     "title": "R Song 12",
+     "track_id": "dz_r12"
+    }
+   },
+   {
+    "explainability_note": "Plot Twist: jumps from metal to reggae \u2014 keeps the energy but flips the mood (estimated). Smooth transition from 85 to 85 BPM (estimated).",
+    "language": null,
+    "origin": "live",
+    "track": {
+     "album_art_url": null,
+     "artist": "R Band 13",
+     "audio_features": null,
+     "duration_sec": 200,
+     "playback": {
+      "type": "preview",
+      "url": "https://cdn.example.com/live.mp3"
+     },
+     "source": "Deezer",
+     "source_badge": "via Deezer",
+     "tags": [],
+     "title": "R Song 13",
+     "track_id": "dz_r13"
+    }
+   },
+   {
+    "explainability_note": "Plot Twist: jumps from metal to latin \u2014 keeps the energy but flips the mood (estimated).",
+    "language": null,
+    "origin": "live",
+    "track": {
+     "album_art_url": null,
+     "artist": "AL Band 0",
+     "audio_features": null,
+     "duration_sec": 200,
+     "playback": {
+      "type": "stream",
+      "url": "https://cdn.example.com/live.mp3"
+     },
+     "source": "Audius",
+     "source_badge": "via Audius",
+     "tags": [],
+     "title": "AL Song 0",
+     "track_id": "au_al0"
+    }
+   },
+   {
+    "explainability_note": "Plot Twist: jumps from metal to latin \u2014 keeps the energy but flips the mood (estimated). Smooth transition from 100 to 100 BPM (estimated).",
+    "language": null,
+    "origin": "live",
+    "track": {
+     "album_art_url": null,
+     "artist": "AL Band 3",
+     "audio_features": null,
+     "duration_sec": 200,
+     "playback": {
+      "type": "stream",
+      "url": "https://cdn.example.com/live.mp3"
+     },
+     "source": "Audius",
+     "source_badge": "via Audius",
+     "tags": [],
+     "title": "AL Song 3",
+     "track_id": "au_al3"
+    }
+   },
+   {
+    "explainability_note": "Plot Twist: jumps from metal to latin \u2014 keeps the energy but flips the mood (estimated). Smooth transition from 100 to 100 BPM (estimated).",
+    "language": null,
+    "origin": "live",
+    "track": {
+     "album_art_url": null,
+     "artist": "AL Band 5",
+     "audio_features": null,
+     "duration_sec": 200,
+     "playback": {
+      "type": "stream",
+      "url": "https://cdn.example.com/live.mp3"
+     },
+     "source": "Audius",
+     "source_badge": "via Audius",
+     "tags": [],
+     "title": "AL Song 5",
+     "track_id": "au_al5"
+    }
+   },
+   {
+    "explainability_note": "Plot Twist: jumps from metal to latin \u2014 keeps the energy but flips the mood (estimated). Smooth transition from 100 to 100 BPM (estimated).",
+    "language": null,
+    "origin": "live",
+    "track": {
+     "album_art_url": null,
+     "artist": "L Band 2",
+     "audio_features": null,
+     "duration_sec": 200,
+     "playback": {
+      "type": "preview",
+      "url": "https://cdn.example.com/live.mp3"
+     },
+     "source": "Deezer",
+     "source_badge": "via Deezer",
+     "tags": [],
+     "title": "L Song 2",
+     "track_id": "dz_l2"
+    }
+   },
+   {
+    "explainability_note": "Plot Twist: jumps from metal to latin \u2014 keeps the energy but flips the mood (estimated). Smooth transition from 100 to 100 BPM (estimated).",
+    "language": null,
+    "origin": "live",
+    "track": {
+     "album_art_url": null,
+     "artist": "L Band 5",
+     "audio_features": null,
+     "duration_sec": 200,
+     "playback": {
+      "type": "preview",
+      "url": "https://cdn.example.com/live.mp3"
+     },
+     "source": "Deezer",
+     "source_badge": "via Deezer",
+     "tags": [],
+     "title": "L Song 5",
+     "track_id": "dz_l5"
+    }
+   },
+   {
+    "explainability_note": "Plot Twist: jumps from metal to latin \u2014 keeps the energy but flips the mood (estimated). Smooth transition from 100 to 100 BPM (estimated).",
+    "language": null,
+    "origin": "live",
+    "track": {
+     "album_art_url": null,
+     "artist": "L Band 6",
+     "audio_features": null,
+     "duration_sec": 200,
+     "playback": {
+      "type": "preview",
+      "url": "https://cdn.example.com/live.mp3"
+     },
+     "source": "Deezer",
+     "source_badge": "via Deezer",
+     "tags": [],
+     "title": "L Song 6",
+     "track_id": "dz_l6"
+    }
+   }
+  ],
+  "source_mix": {
+   "catalog": 0,
+   "live": 9
+  }
+ },
+ "side_b/PLOT_TWIST/live": {
+  "fallback_reason": "none",
+  "language_fallback": false,
+  "language_mix": {
+   "in_pool": 0,
+   "out_of_pool": 0,
+   "unknown": 9
+  },
+  "profile_match": {
+   "estimated": 0,
+   "estimated_by": {
+    "artist": 0,
+    "default": 0,
+    "genre": 0
+   },
+   "exact": 1,
+   "ignored": 0
+  },
+  "reason": null,
+  "side_b_tracks": [
+   {
+    "explainability_note": "Plot Twist: jumps from metal to reggae \u2014 keeps the energy but flips the mood (estimated).",
+    "language": null,
+    "origin": "live",
+    "track": {
+     "album_art_url": null,
+     "artist": "AR Band 0",
+     "audio_features": null,
+     "duration_sec": 200,
+     "playback": {
+      "type": "stream",
+      "url": "https://cdn.example.com/live.mp3"
+     },
+     "source": "Audius",
+     "source_badge": "via Audius",
+     "tags": [],
+     "title": "AR Song 0",
+     "track_id": "au_ar0"
+    }
+   },
+   {
+    "explainability_note": "Plot Twist: jumps from metal to reggae \u2014 keeps the energy but flips the mood (estimated). Smooth transition from 85 to 85 BPM (estimated).",
+    "language": null,
+    "origin": "live",
+    "track": {
+     "album_art_url": null,
+     "artist": "AR Band 4",
+     "audio_features": null,
+     "duration_sec": 200,
+     "playback": {
+      "type": "stream",
+      "url": "https://cdn.example.com/live.mp3"
+     },
+     "source": "Audius",
+     "source_badge": "via Audius",
+     "tags": [],
+     "title": "AR Song 4",
+     "track_id": "au_ar4"
+    }
+   },
+   {
+    "explainability_note": "Plot Twist: jumps from metal to latin \u2014 keeps the energy but flips the mood (estimated).",
+    "language": null,
+    "origin": "live",
+    "track": {
+     "album_art_url": null,
+     "artist": "AL Band 0",
+     "audio_features": null,
+     "duration_sec": 200,
+     "playback": {
+      "type": "stream",
+      "url": "https://cdn.example.com/live.mp3"
+     },
+     "source": "Audius",
+     "source_badge": "via Audius",
+     "tags": [],
+     "title": "AL Song 0",
+     "track_id": "au_al0"
+    }
+   },
+   {
+    "explainability_note": "Plot Twist: jumps from metal to latin \u2014 keeps the energy but flips the mood (estimated). Smooth transition from 100 to 100 BPM (estimated).",
+    "language": null,
+    "origin": "live",
+    "track": {
+     "album_art_url": null,
+     "artist": "AL Band 2",
+     "audio_features": null,
+     "duration_sec": 200,
+     "playback": {
+      "type": "stream",
+      "url": "https://cdn.example.com/live.mp3"
+     },
+     "source": "Audius",
+     "source_badge": "via Audius",
+     "tags": [],
+     "title": "AL Song 2",
+     "track_id": "au_al2"
+    }
+   },
+   {
+    "explainability_note": "Plot Twist: jumps from metal to latin \u2014 keeps the energy but flips the mood (estimated). Smooth transition from 100 to 100 BPM (estimated).",
+    "language": null,
+    "origin": "live",
+    "track": {
+     "album_art_url": null,
+     "artist": "AL Band 5",
+     "audio_features": null,
+     "duration_sec": 200,
+     "playback": {
+      "type": "stream",
+      "url": "https://cdn.example.com/live.mp3"
+     },
+     "source": "Audius",
+     "source_badge": "via Audius",
+     "tags": [],
+     "title": "AL Song 5",
+     "track_id": "au_al5"
+    }
+   },
+   {
+    "explainability_note": "Plot Twist: jumps from metal to latin \u2014 keeps the energy but flips the mood (estimated). Smooth transition from 100 to 100 BPM (estimated).",
+    "language": null,
+    "origin": "live",
+    "track": {
+     "album_art_url": null,
+     "artist": "L Band 11",
+     "audio_features": null,
+     "duration_sec": 200,
+     "playback": {
+      "type": "preview",
+      "url": "https://cdn.example.com/live.mp3"
+     },
+     "source": "Deezer",
+     "source_badge": "via Deezer",
+     "tags": [],
+     "title": "L Song 11",
+     "track_id": "dz_l11"
+    }
+   },
+   {
+    "explainability_note": "Plot Twist: jumps from metal to latin \u2014 keeps the energy but flips the mood (estimated). Smooth transition from 100 to 100 BPM (estimated).",
+    "language": null,
+    "origin": "live",
+    "track": {
+     "album_art_url": null,
+     "artist": "L Band 13",
+     "audio_features": null,
+     "duration_sec": 200,
+     "playback": {
+      "type": "preview",
+      "url": "https://cdn.example.com/live.mp3"
+     },
+     "source": "Deezer",
+     "source_badge": "via Deezer",
+     "tags": [],
+     "title": "L Song 13",
+     "track_id": "dz_l13"
+    }
+   },
+   {
+    "explainability_note": "Plot Twist: jumps from metal to latin \u2014 keeps the energy but flips the mood (estimated). Smooth transition from 100 to 100 BPM (estimated).",
+    "language": null,
+    "origin": "live",
+    "track": {
+     "album_art_url": null,
+     "artist": "L Band 2",
+     "audio_features": null,
+     "duration_sec": 200,
+     "playback": {
+      "type": "preview",
+      "url": "https://cdn.example.com/live.mp3"
+     },
+     "source": "Deezer",
+     "source_badge": "via Deezer",
+     "tags": [],
+     "title": "L Song 2",
+     "track_id": "dz_l2"
+    }
+   },
+   {
+    "explainability_note": "Plot Twist: jumps from metal to latin \u2014 keeps the energy but flips the mood (estimated). Smooth transition from 100 to 100 BPM (estimated).",
+    "language": null,
+    "origin": "live",
+    "track": {
+     "album_art_url": null,
+     "artist": "L Band 4",
+     "audio_features": null,
+     "duration_sec": 200,
+     "playback": {
+      "type": "preview",
+      "url": "https://cdn.example.com/live.mp3"
+     },
+     "source": "Deezer",
+     "source_badge": "via Deezer",
+     "tags": [],
+     "title": "L Song 4",
+     "track_id": "dz_l4"
+    }
+   }
+  ],
+  "source_mix": {
+   "catalog": 0,
+   "live": 9
+  }
+ },
+ "side_b/PLOT_TWIST/none": {
+  "fallback_reason": "live_disabled",
+  "language_fallback": false,
+  "language_mix": {
+   "in_pool": 5,
+   "out_of_pool": 0,
+   "unknown": 0
+  },
+  "profile_match": {
+   "estimated": 0,
+   "estimated_by": {
+    "artist": 0,
+    "default": 0,
+    "genre": 0
+   },
+   "exact": 1,
+   "ignored": 0
+  },
+  "reason": null,
+  "side_b_tracks": [
+   {
+    "explainability_note": "Plot Twist: jumps from metal to latin \u2014 keeps the energy (0.80) but flips the mood from valence 0.30 to 0.85. (from our mood catalog)",
+    "language": "es",
+    "origin": "catalog",
+    "track": {
+     "album_art_url": null,
+     "artist": "Happy 5",
+     "audio_features": {
+      "energy": 0.8,
+      "tempo": 115.0,
+      "valence": 0.85
+     },
+     "duration_sec": 200,
+     "playback": {
+      "type": "preview",
+      "url": "https://cdn.example.com/a.mp3"
+     },
+     "source": "Deezer",
+     "source_badge": "via Deezer",
+     "tags": [
+      "latin"
+     ],
+     "title": "Title h5",
+     "track_id": "dz_h5"
+    }
+   },
+   {
+    "explainability_note": "Plot Twist: jumps from metal to latin \u2014 keeps the energy (0.80) but flips the mood from valence 0.30 to 0.85. Smooth transition from 115 to 112 BPM. (from our mood catalog)",
+    "language": "es",
+    "origin": "catalog",
+    "track": {
+     "album_art_url": null,
+     "artist": "Happy 4",
+     "audio_features": {
+      "energy": 0.8,
+      "tempo": 112.0,
+      "valence": 0.85
+     },
+     "duration_sec": 200,
+     "playback": {
+      "type": "preview",
+      "url": "https://cdn.example.com/a.mp3"
+     },
+     "source": "Deezer",
+     "source_badge": "via Deezer",
+     "tags": [
+      "latin"
+     ],
+     "title": "Title h4",
+     "track_id": "dz_h4"
+    }
+   },
+   {
+    "explainability_note": "Plot Twist: jumps from metal to latin \u2014 keeps the energy (0.80) but flips the mood from valence 0.30 to 0.85. Smooth transition from 112 to 109 BPM. (from our mood catalog)",
+    "language": "es",
+    "origin": "catalog",
+    "track": {
+     "album_art_url": null,
+     "artist": "Happy 3",
+     "audio_features": {
+      "energy": 0.8,
+      "tempo": 109.0,
+      "valence": 0.85
+     },
+     "duration_sec": 200,
+     "playback": {
+      "type": "preview",
+      "url": "https://cdn.example.com/a.mp3"
+     },
+     "source": "Deezer",
+     "source_badge": "via Deezer",
+     "tags": [
+      "latin"
+     ],
+     "title": "Title h3",
+     "track_id": "dz_h3"
+    }
+   },
+   {
+    "explainability_note": "Plot Twist: jumps from metal to latin \u2014 keeps the energy (0.80) but flips the mood from valence 0.30 to 0.85. Smooth transition from 109 to 106 BPM. (from our mood catalog)",
+    "language": "es",
+    "origin": "catalog",
+    "track": {
+     "album_art_url": null,
+     "artist": "Happy 2",
+     "audio_features": {
+      "energy": 0.8,
+      "tempo": 106.0,
+      "valence": 0.85
+     },
+     "duration_sec": 200,
+     "playback": {
+      "type": "preview",
+      "url": "https://cdn.example.com/a.mp3"
+     },
+     "source": "Deezer",
+     "source_badge": "via Deezer",
+     "tags": [
+      "latin"
+     ],
+     "title": "Title h2",
+     "track_id": "dz_h2"
+    }
+   },
+   {
+    "explainability_note": "Plot Twist: jumps from metal to latin \u2014 keeps the energy (0.80) but flips the mood from valence 0.30 to 0.85. Smooth transition from 106 to 103 BPM. (from our mood catalog)",
+    "language": "es",
+    "origin": "catalog",
+    "track": {
+     "album_art_url": null,
+     "artist": "Happy 1",
+     "audio_features": {
+      "energy": 0.8,
+      "tempo": 103.0,
+      "valence": 0.85
+     },
+     "duration_sec": 200,
+     "playback": {
+      "type": "preview",
+      "url": "https://cdn.example.com/a.mp3"
+     },
+     "source": "Deezer",
+     "source_badge": "via Deezer",
+     "tags": [
+      "latin"
+     ],
+     "title": "Title h1",
+     "track_id": "dz_h1"
+    }
+   }
+  ],
+  "source_mix": {
+   "catalog": 5,
+   "live": 0
+  }
+ },
+ "side_b/PLOT_TWIST/partial": {
+  "fallback_reason": "too_few_live",
+  "language_fallback": false,
+  "language_mix": {
+   "in_pool": 5,
+   "out_of_pool": 0,
+   "unknown": 0
+  },
+  "profile_match": {
+   "estimated": 0,
+   "estimated_by": {
+    "artist": 0,
+    "default": 0,
+    "genre": 0
+   },
+   "exact": 1,
+   "ignored": 0
+  },
+  "reason": null,
+  "side_b_tracks": [
+   {
+    "explainability_note": "Plot Twist: jumps from metal to latin \u2014 keeps the energy (0.80) but flips the mood from valence 0.30 to 0.85. (from our mood catalog)",
+    "language": "es",
+    "origin": "catalog",
+    "track": {
+     "album_art_url": null,
+     "artist": "Happy 5",
+     "audio_features": {
+      "energy": 0.8,
+      "tempo": 115.0,
+      "valence": 0.85
+     },
+     "duration_sec": 200,
+     "playback": {
+      "type": "preview",
+      "url": "https://cdn.example.com/a.mp3"
+     },
+     "source": "Deezer",
+     "source_badge": "via Deezer",
+     "tags": [
+      "latin"
+     ],
+     "title": "Title h5",
+     "track_id": "dz_h5"
+    }
+   },
+   {
+    "explainability_note": "Plot Twist: jumps from metal to latin \u2014 keeps the energy (0.80) but flips the mood from valence 0.30 to 0.85. Smooth transition from 115 to 112 BPM. (from our mood catalog)",
+    "language": "es",
+    "origin": "catalog",
+    "track": {
+     "album_art_url": null,
+     "artist": "Happy 4",
+     "audio_features": {
+      "energy": 0.8,
+      "tempo": 112.0,
+      "valence": 0.85
+     },
+     "duration_sec": 200,
+     "playback": {
+      "type": "preview",
+      "url": "https://cdn.example.com/a.mp3"
+     },
+     "source": "Deezer",
+     "source_badge": "via Deezer",
+     "tags": [
+      "latin"
+     ],
+     "title": "Title h4",
+     "track_id": "dz_h4"
+    }
+   },
+   {
+    "explainability_note": "Plot Twist: jumps from metal to latin \u2014 keeps the energy (0.80) but flips the mood from valence 0.30 to 0.85. Smooth transition from 112 to 109 BPM. (from our mood catalog)",
+    "language": "es",
+    "origin": "catalog",
+    "track": {
+     "album_art_url": null,
+     "artist": "Happy 3",
+     "audio_features": {
+      "energy": 0.8,
+      "tempo": 109.0,
+      "valence": 0.85
+     },
+     "duration_sec": 200,
+     "playback": {
+      "type": "preview",
+      "url": "https://cdn.example.com/a.mp3"
+     },
+     "source": "Deezer",
+     "source_badge": "via Deezer",
+     "tags": [
+      "latin"
+     ],
+     "title": "Title h3",
+     "track_id": "dz_h3"
+    }
+   },
+   {
+    "explainability_note": "Plot Twist: jumps from metal to latin \u2014 keeps the energy (0.80) but flips the mood from valence 0.30 to 0.85. Smooth transition from 109 to 106 BPM. (from our mood catalog)",
+    "language": "es",
+    "origin": "catalog",
+    "track": {
+     "album_art_url": null,
+     "artist": "Happy 2",
+     "audio_features": {
+      "energy": 0.8,
+      "tempo": 106.0,
+      "valence": 0.85
+     },
+     "duration_sec": 200,
+     "playback": {
+      "type": "preview",
+      "url": "https://cdn.example.com/a.mp3"
+     },
+     "source": "Deezer",
+     "source_badge": "via Deezer",
+     "tags": [
+      "latin"
+     ],
+     "title": "Title h2",
+     "track_id": "dz_h2"
+    }
+   },
+   {
+    "explainability_note": "Plot Twist: jumps from metal to latin \u2014 keeps the energy (0.80) but flips the mood from valence 0.30 to 0.85. Smooth transition from 106 to 103 BPM. (from our mood catalog)",
+    "language": "es",
+    "origin": "catalog",
+    "track": {
+     "album_art_url": null,
+     "artist": "Happy 1",
+     "audio_features": {
+      "energy": 0.8,
+      "tempo": 103.0,
+      "valence": 0.85
+     },
+     "duration_sec": 200,
+     "playback": {
+      "type": "preview",
+      "url": "https://cdn.example.com/a.mp3"
+     },
+     "source": "Deezer",
+     "source_badge": "via Deezer",
+     "tags": [
+      "latin"
+     ],
+     "title": "Title h1",
+     "track_id": "dz_h1"
+    }
+   }
+  ],
+  "source_mix": {
+   "catalog": 5,
+   "live": 0
+  }
+ },
+ "side_b/SAME_VIBE/empty": {
+  "fallback_reason": "too_few_live",
+  "language_fallback": false,
+  "language_mix": {
+   "in_pool": 3,
+   "out_of_pool": 0,
+   "unknown": 6
+  },
+  "profile_match": {
+   "estimated": 0,
+   "estimated_by": {
+    "artist": 0,
+    "default": 0,
+    "genre": 0
+   },
+   "exact": 1,
+   "ignored": 0
+  },
+  "reason": null,
+  "side_b_tracks": [
+   {
+    "explainability_note": "Same Vibe: metal like your Side A \u2014 energy 0.90 and valence 0.30 match (0.90 / 0.30) at 138 BPM. (from our mood catalog)",
+    "language": null,
+    "origin": "catalog",
+    "track": {
+     "album_art_url": null,
+     "artist": "Metal E",
+     "audio_features": {
+      "energy": 0.9,
+      "tempo": 138.0,
+      "valence": 0.3
+     },
+     "duration_sec": 200,
+     "playback": {
+      "type": "preview",
+      "url": "https://cdn.example.com/a.mp3"
+     },
+     "source": "Deezer",
+     "source_badge": "via Deezer",
+     "tags": [
+      "metal"
+     ],
+     "title": "Title m5",
+     "track_id": "dz_m5"
+    }
+   },
+   {
+    "explainability_note": "Same Vibe: metal like your Side A \u2014 energy 0.90 and valence 0.30 match (0.90 / 0.30) at 136 BPM. Smooth transition from 138 to 136 BPM. (from our mood catalog)",
+    "language": null,
+    "origin": "catalog",
+    "track": {
+     "album_art_url": null,
+     "artist": "Metal D",
+     "audio_features": {
+      "energy": 0.9,
+      "tempo": 136.0,
+      "valence": 0.3
+     },
+     "duration_sec": 200,
+     "playback": {
+      "type": "preview",
+      "url": "https://cdn.example.com/a.mp3"
+     },
+     "source": "Deezer",
+     "source_badge": "via Deezer",
+     "tags": [
+      "metal"
+     ],
+     "title": "Title m4",
+     "track_id": "dz_m4"
+    }
+   },
+   {
+    "explainability_note": "Same Vibe: metal like your Side A \u2014 energy 0.90 and valence 0.30 match (0.90 / 0.30) at 134 BPM. Smooth transition from 136 to 134 BPM. (from our mood catalog)",
+    "language": null,
+    "origin": "catalog",
+    "track": {
+     "album_art_url": null,
+     "artist": "Metal C",
+     "audio_features": {
+      "energy": 0.9,
+      "tempo": 134.0,
+      "valence": 0.3
+     },
+     "duration_sec": 200,
+     "playback": {
+      "type": "preview",
+      "url": "https://cdn.example.com/a.mp3"
+     },
+     "source": "Deezer",
+     "source_badge": "via Deezer",
+     "tags": [
+      "metal"
+     ],
+     "title": "Title m3",
+     "track_id": "dz_m3"
+    }
+   },
+   {
+    "explainability_note": "Same Vibe: metal like your Side A \u2014 energy 0.90 and valence 0.30 match (0.90 / 0.30) at 132 BPM. Smooth transition from 134 to 132 BPM. (from our mood catalog)",
+    "language": null,
+    "origin": "catalog",
+    "track": {
+     "album_art_url": null,
+     "artist": "Metal B",
+     "audio_features": {
+      "energy": 0.9,
+      "tempo": 132.0,
+      "valence": 0.3
+     },
+     "duration_sec": 200,
+     "playback": {
+      "type": "preview",
+      "url": "https://cdn.example.com/a.mp3"
+     },
+     "source": "Deezer",
+     "source_badge": "via Deezer",
+     "tags": [
+      "metal"
+     ],
+     "title": "Title m2",
+     "track_id": "dz_m2"
+    }
+   },
+   {
+    "explainability_note": "Same Vibe: metal like your Side A \u2014 energy 0.90 and valence 0.30 match (0.90 / 0.30) at 130 BPM. Smooth transition from 132 to 130 BPM. (from our mood catalog)",
+    "language": null,
+    "origin": "catalog",
+    "track": {
+     "album_art_url": null,
+     "artist": "Metal A",
+     "audio_features": {
+      "energy": 0.9,
+      "tempo": 130.0,
+      "valence": 0.3
+     },
+     "duration_sec": 200,
+     "playback": {
+      "type": "preview",
+      "url": "https://cdn.example.com/a.mp3"
+     },
+     "source": "Deezer",
+     "source_badge": "via Deezer",
+     "tags": [
+      "metal"
+     ],
+     "title": "Title m1",
+     "track_id": "dz_m1"
+    }
+   },
+   {
+    "explainability_note": "Same Vibe: alternative, close to your Side A's metal \u2014 energy 0.80 and valence 0.35 match (0.90 / 0.30) at 120 BPM. (from our mood catalog)",
+    "language": null,
+    "origin": "catalog",
+    "track": {
+     "album_art_url": null,
+     "artist": "Korn",
+     "audio_features": {
+      "energy": 0.8,
+      "tempo": 120.0,
+      "valence": 0.35
+     },
+     "duration_sec": 200,
+     "playback": {
+      "type": "preview",
+      "url": "https://cdn.example.com/a.mp3"
+     },
+     "source": "Deezer",
+     "source_badge": "via Deezer",
+     "tags": [
+      "alternative"
+     ],
+     "title": "Freak on a Leash",
+     "track_id": "dz_k1"
+    }
+   },
+   {
+    "explainability_note": "Same Vibe: closest mood in the catalog (no metal tracks left) \u2014 energy 0.80 and valence 0.85 match (0.90 / 0.30) at 115 BPM. Smooth transition from 120 to 115 BPM. (from our mood catalog)",
+    "language": "es",
+    "origin": "catalog",
+    "track": {
+     "album_art_url": null,
+     "artist": "Happy 5",
+     "audio_features": {
+      "energy": 0.8,
+      "tempo": 115.0,
+      "valence": 0.85
+     },
+     "duration_sec": 200,
+     "playback": {
+      "type": "preview",
+      "url": "https://cdn.example.com/a.mp3"
+     },
+     "source": "Deezer",
+     "source_badge": "via Deezer",
+     "tags": [
+      "latin"
+     ],
+     "title": "Title h5",
+     "track_id": "dz_h5"
+    }
+   },
+   {
+    "explainability_note": "Same Vibe: closest mood in the catalog (no metal tracks left) \u2014 energy 0.80 and valence 0.85 match (0.90 / 0.30) at 112 BPM. Smooth transition from 115 to 112 BPM. (from our mood catalog)",
+    "language": "es",
+    "origin": "catalog",
+    "track": {
+     "album_art_url": null,
+     "artist": "Happy 4",
+     "audio_features": {
+      "energy": 0.8,
+      "tempo": 112.0,
+      "valence": 0.85
+     },
+     "duration_sec": 200,
+     "playback": {
+      "type": "preview",
+      "url": "https://cdn.example.com/a.mp3"
+     },
+     "source": "Deezer",
+     "source_badge": "via Deezer",
+     "tags": [
+      "latin"
+     ],
+     "title": "Title h4",
+     "track_id": "dz_h4"
+    }
+   },
+   {
+    "explainability_note": "Same Vibe: closest mood in the catalog (no metal tracks left) \u2014 energy 0.80 and valence 0.85 match (0.90 / 0.30) at 109 BPM. Smooth transition from 112 to 109 BPM. (from our mood catalog)",
+    "language": "es",
+    "origin": "catalog",
+    "track": {
+     "album_art_url": null,
+     "artist": "Happy 3",
+     "audio_features": {
+      "energy": 0.8,
+      "tempo": 109.0,
+      "valence": 0.85
+     },
+     "duration_sec": 200,
+     "playback": {
+      "type": "preview",
+      "url": "https://cdn.example.com/a.mp3"
+     },
+     "source": "Deezer",
+     "source_badge": "via Deezer",
+     "tags": [
+      "latin"
+     ],
+     "title": "Title h3",
+     "track_id": "dz_h3"
+    }
+   }
+  ],
+  "source_mix": {
+   "catalog": 9,
+   "live": 0
+  }
+ },
+ "side_b/SAME_VIBE/languages": {
+  "fallback_reason": "none",
+  "language_fallback": false,
+  "language_mix": {
+   "in_pool": 1,
+   "out_of_pool": 0,
+   "unknown": 8
+  },
+  "profile_match": {
+   "estimated": 0,
+   "estimated_by": {
+    "artist": 0,
+    "default": 0,
+    "genre": 0
+   },
+   "exact": 1,
+   "ignored": 0
+  },
+  "reason": null,
+  "side_b_tracks": [
+   {
+    "explainability_note": "Same Vibe: more from Slipknot \u2014 mood estimated from the artist.",
+    "language": "en",
+    "origin": "live",
+    "track": {
+     "album_art_url": null,
+     "artist": "Slipknot",
+     "audio_features": null,
+     "duration_sec": 200,
+     "playback": {
+      "type": "preview",
+      "url": "https://cdn.example.com/live.mp3"
+     },
+     "source": "Deezer",
+     "source_badge": "via Deezer",
+     "tags": [],
+     "title": "Own One",
+     "track_id": "dz_o1"
+    }
+   },
+   {
+    "explainability_note": "Same Vibe: metal like your Side A \u2014 mood estimated from genre. Smooth transition from 140 to 140 BPM (estimated).",
+    "language": null,
+    "origin": "live",
+    "track": {
+     "album_art_url": null,
+     "artist": "AM Band 0",
+     "audio_features": null,
+     "duration_sec": 200,
+     "playback": {
+      "type": "stream",
+      "url": "https://cdn.example.com/live.mp3"
+     },
+     "source": "Audius",
+     "source_badge": "via Audius",
+     "tags": [],
+     "title": "AM Song 0",
+     "track_id": "au_am0"
+    }
+   },
+   {
+    "explainability_note": "Same Vibe: metal like your Side A \u2014 mood estimated from genre. Smooth transition from 140 to 140 BPM (estimated).",
+    "language": null,
+    "origin": "live",
+    "track": {
+     "album_art_url": null,
+     "artist": "AM Band 5",
+     "audio_features": null,
+     "duration_sec": 200,
+     "playback": {
+      "type": "stream",
+      "url": "https://cdn.example.com/live.mp3"
+     },
+     "source": "Audius",
+     "source_badge": "via Audius",
+     "tags": [],
+     "title": "AM Song 5",
+     "track_id": "au_am5"
+    }
+   },
+   {
+    "explainability_note": "Same Vibe: metal like your Side A \u2014 mood estimated from genre. Smooth transition from 140 to 140 BPM (estimated).",
+    "language": null,
+    "origin": "live",
+    "track": {
+     "album_art_url": null,
+     "artist": "M Band 2",
+     "audio_features": null,
+     "duration_sec": 200,
+     "playback": {
+      "type": "preview",
+      "url": "https://cdn.example.com/live.mp3"
+     },
+     "source": "Deezer",
+     "source_badge": "via Deezer",
+     "tags": [],
+     "title": "M Song 2",
+     "track_id": "dz_m2"
+    }
+   },
+   {
+    "explainability_note": "Same Vibe: metal like your Side A \u2014 mood estimated from genre. Smooth transition from 140 to 140 BPM (estimated).",
+    "language": null,
+    "origin": "live",
+    "track": {
+     "album_art_url": null,
+     "artist": "M Band 25",
+     "audio_features": null,
+     "duration_sec": 200,
+     "playback": {
+      "type": "preview",
+      "url": "https://cdn.example.com/live.mp3"
+     },
+     "source": "Deezer",
+     "source_badge": "via Deezer",
+     "tags": [],
+     "title": "M Song 25",
+     "track_id": "dz_m25"
+    }
+   },
+   {
+    "explainability_note": "Same Vibe: metal like your Side A \u2014 mood estimated from genre. Smooth transition from 140 to 140 BPM (estimated).",
+    "language": null,
+    "origin": "live",
+    "track": {
+     "album_art_url": null,
+     "artist": "M Band 27",
+     "audio_features": null,
+     "duration_sec": 200,
+     "playback": {
+      "type": "preview",
+      "url": "https://cdn.example.com/live.mp3"
+     },
+     "source": "Deezer",
+     "source_badge": "via Deezer",
+     "tags": [],
+     "title": "M Song 27",
+     "track_id": "dz_m27"
+    }
+   },
+   {
+    "explainability_note": "Same Vibe: metal like your Side A \u2014 mood estimated from genre. Smooth transition from 140 to 140 BPM (estimated).",
+    "language": null,
+    "origin": "live",
+    "track": {
+     "album_art_url": null,
+     "artist": "M Band 5",
+     "audio_features": null,
+     "duration_sec": 200,
+     "playback": {
+      "type": "preview",
+      "url": "https://cdn.example.com/live.mp3"
+     },
+     "source": "Deezer",
+     "source_badge": "via Deezer",
+     "tags": [],
+     "title": "M Song 5",
+     "track_id": "dz_m5"
+    }
+   },
+   {
+    "explainability_note": "Same Vibe: metal from an artist related to Slipknot \u2014 mood estimated from genre. Smooth transition from 140 to 140 BPM (estimated).",
+    "language": null,
+    "origin": "live",
+    "track": {
+     "album_art_url": null,
+     "artist": "Drowning Pool",
+     "audio_features": null,
+     "duration_sec": 200,
+     "playback": {
+      "type": "preview",
+      "url": "https://cdn.example.com/live.mp3"
+     },
+     "source": "Deezer",
+     "source_badge": "via Deezer",
+     "tags": [],
+     "title": "Pool Song 2",
+     "track_id": "dz_p2"
+    }
+   },
+   {
+    "explainability_note": "Same Vibe: metal from an artist related to Slipknot \u2014 mood estimated from genre. Smooth transition from 140 to 140 BPM (estimated).",
+    "language": null,
+    "origin": "live",
+    "track": {
+     "album_art_url": null,
+     "artist": "Drowning Pool",
+     "audio_features": null,
+     "duration_sec": 200,
+     "playback": {
+      "type": "preview",
+      "url": "https://cdn.example.com/live.mp3"
+     },
+     "source": "Deezer",
+     "source_badge": "via Deezer",
+     "tags": [],
+     "title": "Pool Song 3",
+     "track_id": "dz_p3"
+    }
+   }
+  ],
+  "source_mix": {
+   "catalog": 0,
+   "live": 9
+  }
+ },
+ "side_b/SAME_VIBE/live": {
+  "fallback_reason": "none",
+  "language_fallback": false,
+  "language_mix": {
+   "in_pool": 1,
+   "out_of_pool": 0,
+   "unknown": 8
+  },
+  "profile_match": {
+   "estimated": 0,
+   "estimated_by": {
+    "artist": 0,
+    "default": 0,
+    "genre": 0
+   },
+   "exact": 1,
+   "ignored": 0
+  },
+  "reason": null,
+  "side_b_tracks": [
+   {
+    "explainability_note": "Same Vibe: more from Slipknot \u2014 mood estimated from the artist.",
+    "language": "en",
+    "origin": "live",
+    "track": {
+     "album_art_url": null,
+     "artist": "Slipknot",
+     "audio_features": null,
+     "duration_sec": 200,
+     "playback": {
+      "type": "preview",
+      "url": "https://cdn.example.com/live.mp3"
+     },
+     "source": "Deezer",
+     "source_badge": "via Deezer",
+     "tags": [],
+     "title": "Own One",
+     "track_id": "dz_o1"
+    }
+   },
+   {
+    "explainability_note": "Same Vibe: metal like your Side A \u2014 mood estimated from genre. Smooth transition from 140 to 140 BPM (estimated).",
+    "language": null,
+    "origin": "live",
+    "track": {
+     "album_art_url": null,
+     "artist": "AM Band 3",
+     "audio_features": null,
+     "duration_sec": 200,
+     "playback": {
+      "type": "stream",
+      "url": "https://cdn.example.com/live.mp3"
+     },
+     "source": "Audius",
+     "source_badge": "via Audius",
+     "tags": [],
+     "title": "AM Song 3",
+     "track_id": "au_am3"
+    }
+   },
+   {
+    "explainability_note": "Same Vibe: metal like your Side A \u2014 mood estimated from genre. Smooth transition from 140 to 140 BPM (estimated).",
+    "language": null,
+    "origin": "live",
+    "track": {
+     "album_art_url": null,
+     "artist": "M Band 10",
+     "audio_features": null,
+     "duration_sec": 200,
+     "playback": {
+      "type": "preview",
+      "url": "https://cdn.example.com/live.mp3"
+     },
+     "source": "Deezer",
+     "source_badge": "via Deezer",
+     "tags": [],
+     "title": "M Song 10",
+     "track_id": "dz_m10"
+    }
+   },
+   {
+    "explainability_note": "Same Vibe: metal like your Side A \u2014 mood estimated from genre. Smooth transition from 140 to 140 BPM (estimated).",
+    "language": null,
+    "origin": "live",
+    "track": {
+     "album_art_url": null,
+     "artist": "M Band 12",
+     "audio_features": null,
+     "duration_sec": 200,
+     "playback": {
+      "type": "preview",
+      "url": "https://cdn.example.com/live.mp3"
+     },
+     "source": "Deezer",
+     "source_badge": "via Deezer",
+     "tags": [],
+     "title": "M Song 12",
+     "track_id": "dz_m12"
+    }
+   },
+   {
+    "explainability_note": "Same Vibe: metal like your Side A \u2014 mood estimated from genre. Smooth transition from 140 to 140 BPM (estimated).",
+    "language": null,
+    "origin": "live",
+    "track": {
+     "album_art_url": null,
+     "artist": "M Band 15",
+     "audio_features": null,
+     "duration_sec": 200,
+     "playback": {
+      "type": "preview",
+      "url": "https://cdn.example.com/live.mp3"
+     },
+     "source": "Deezer",
+     "source_badge": "via Deezer",
+     "tags": [],
+     "title": "M Song 15",
+     "track_id": "dz_m15"
+    }
+   },
+   {
+    "explainability_note": "Same Vibe: metal like your Side A \u2014 mood estimated from genre. Smooth transition from 140 to 140 BPM (estimated).",
+    "language": null,
+    "origin": "live",
+    "track": {
+     "album_art_url": null,
+     "artist": "M Band 20",
+     "audio_features": null,
+     "duration_sec": 200,
+     "playback": {
+      "type": "preview",
+      "url": "https://cdn.example.com/live.mp3"
+     },
+     "source": "Deezer",
+     "source_badge": "via Deezer",
+     "tags": [],
+     "title": "M Song 20",
+     "track_id": "dz_m20"
+    }
+   },
+   {
+    "explainability_note": "Same Vibe: metal like your Side A \u2014 mood estimated from genre. Smooth transition from 140 to 140 BPM (estimated).",
+    "language": null,
+    "origin": "live",
+    "track": {
+     "album_art_url": null,
+     "artist": "M Band 23",
+     "audio_features": null,
+     "duration_sec": 200,
+     "playback": {
+      "type": "preview",
+      "url": "https://cdn.example.com/live.mp3"
+     },
+     "source": "Deezer",
+     "source_badge": "via Deezer",
+     "tags": [],
+     "title": "M Song 23",
+     "track_id": "dz_m23"
+    }
+   },
+   {
+    "explainability_note": "Same Vibe: metal like your Side A \u2014 mood estimated from genre. Smooth transition from 140 to 140 BPM (estimated).",
+    "language": null,
+    "origin": "live",
+    "track": {
+     "album_art_url": null,
+     "artist": "M Band 7",
+     "audio_features": null,
+     "duration_sec": 200,
+     "playback": {
+      "type": "preview",
+      "url": "https://cdn.example.com/live.mp3"
+     },
+     "source": "Deezer",
+     "source_badge": "via Deezer",
+     "tags": [],
+     "title": "M Song 7",
+     "track_id": "dz_m7"
+    }
+   },
+   {
+    "explainability_note": "Same Vibe: metal like your Side A \u2014 mood estimated from genre. Smooth transition from 140 to 140 BPM (estimated).",
+    "language": null,
+    "origin": "live",
+    "track": {
+     "album_art_url": null,
+     "artist": "M Band 9",
+     "audio_features": null,
+     "duration_sec": 200,
+     "playback": {
+      "type": "preview",
+      "url": "https://cdn.example.com/live.mp3"
+     },
+     "source": "Deezer",
+     "source_badge": "via Deezer",
+     "tags": [],
+     "title": "M Song 9",
+     "track_id": "dz_m9"
+    }
+   }
+  ],
+  "source_mix": {
+   "catalog": 0,
+   "live": 9
+  }
+ },
+ "side_b/SAME_VIBE/none": {
+  "fallback_reason": "live_disabled",
+  "language_fallback": false,
+  "language_mix": {
+   "in_pool": 3,
+   "out_of_pool": 0,
+   "unknown": 6
+  },
+  "profile_match": {
+   "estimated": 0,
+   "estimated_by": {
+    "artist": 0,
+    "default": 0,
+    "genre": 0
+   },
+   "exact": 1,
+   "ignored": 0
+  },
+  "reason": null,
+  "side_b_tracks": [
+   {
+    "explainability_note": "Same Vibe: metal like your Side A \u2014 energy 0.90 and valence 0.30 match (0.90 / 0.30) at 138 BPM. (from our mood catalog)",
+    "language": null,
+    "origin": "catalog",
+    "track": {
+     "album_art_url": null,
+     "artist": "Metal E",
+     "audio_features": {
+      "energy": 0.9,
+      "tempo": 138.0,
+      "valence": 0.3
+     },
+     "duration_sec": 200,
+     "playback": {
+      "type": "preview",
+      "url": "https://cdn.example.com/a.mp3"
+     },
+     "source": "Deezer",
+     "source_badge": "via Deezer",
+     "tags": [
+      "metal"
+     ],
+     "title": "Title m5",
+     "track_id": "dz_m5"
+    }
+   },
+   {
+    "explainability_note": "Same Vibe: metal like your Side A \u2014 energy 0.90 and valence 0.30 match (0.90 / 0.30) at 136 BPM. Smooth transition from 138 to 136 BPM. (from our mood catalog)",
+    "language": null,
+    "origin": "catalog",
+    "track": {
+     "album_art_url": null,
+     "artist": "Metal D",
+     "audio_features": {
+      "energy": 0.9,
+      "tempo": 136.0,
+      "valence": 0.3
+     },
+     "duration_sec": 200,
+     "playback": {
+      "type": "preview",
+      "url": "https://cdn.example.com/a.mp3"
+     },
+     "source": "Deezer",
+     "source_badge": "via Deezer",
+     "tags": [
+      "metal"
+     ],
+     "title": "Title m4",
+     "track_id": "dz_m4"
+    }
+   },
+   {
+    "explainability_note": "Same Vibe: metal like your Side A \u2014 energy 0.90 and valence 0.30 match (0.90 / 0.30) at 134 BPM. Smooth transition from 136 to 134 BPM. (from our mood catalog)",
+    "language": null,
+    "origin": "catalog",
+    "track": {
+     "album_art_url": null,
+     "artist": "Metal C",
+     "audio_features": {
+      "energy": 0.9,
+      "tempo": 134.0,
+      "valence": 0.3
+     },
+     "duration_sec": 200,
+     "playback": {
+      "type": "preview",
+      "url": "https://cdn.example.com/a.mp3"
+     },
+     "source": "Deezer",
+     "source_badge": "via Deezer",
+     "tags": [
+      "metal"
+     ],
+     "title": "Title m3",
+     "track_id": "dz_m3"
+    }
+   },
+   {
+    "explainability_note": "Same Vibe: metal like your Side A \u2014 energy 0.90 and valence 0.30 match (0.90 / 0.30) at 132 BPM. Smooth transition from 134 to 132 BPM. (from our mood catalog)",
+    "language": null,
+    "origin": "catalog",
+    "track": {
+     "album_art_url": null,
+     "artist": "Metal B",
+     "audio_features": {
+      "energy": 0.9,
+      "tempo": 132.0,
+      "valence": 0.3
+     },
+     "duration_sec": 200,
+     "playback": {
+      "type": "preview",
+      "url": "https://cdn.example.com/a.mp3"
+     },
+     "source": "Deezer",
+     "source_badge": "via Deezer",
+     "tags": [
+      "metal"
+     ],
+     "title": "Title m2",
+     "track_id": "dz_m2"
+    }
+   },
+   {
+    "explainability_note": "Same Vibe: metal like your Side A \u2014 energy 0.90 and valence 0.30 match (0.90 / 0.30) at 130 BPM. Smooth transition from 132 to 130 BPM. (from our mood catalog)",
+    "language": null,
+    "origin": "catalog",
+    "track": {
+     "album_art_url": null,
+     "artist": "Metal A",
+     "audio_features": {
+      "energy": 0.9,
+      "tempo": 130.0,
+      "valence": 0.3
+     },
+     "duration_sec": 200,
+     "playback": {
+      "type": "preview",
+      "url": "https://cdn.example.com/a.mp3"
+     },
+     "source": "Deezer",
+     "source_badge": "via Deezer",
+     "tags": [
+      "metal"
+     ],
+     "title": "Title m1",
+     "track_id": "dz_m1"
+    }
+   },
+   {
+    "explainability_note": "Same Vibe: alternative, close to your Side A's metal \u2014 energy 0.80 and valence 0.35 match (0.90 / 0.30) at 120 BPM. (from our mood catalog)",
+    "language": null,
+    "origin": "catalog",
+    "track": {
+     "album_art_url": null,
+     "artist": "Korn",
+     "audio_features": {
+      "energy": 0.8,
+      "tempo": 120.0,
+      "valence": 0.35
+     },
+     "duration_sec": 200,
+     "playback": {
+      "type": "preview",
+      "url": "https://cdn.example.com/a.mp3"
+     },
+     "source": "Deezer",
+     "source_badge": "via Deezer",
+     "tags": [
+      "alternative"
+     ],
+     "title": "Freak on a Leash",
+     "track_id": "dz_k1"
+    }
+   },
+   {
+    "explainability_note": "Same Vibe: closest mood in the catalog (no metal tracks left) \u2014 energy 0.80 and valence 0.85 match (0.90 / 0.30) at 115 BPM. Smooth transition from 120 to 115 BPM. (from our mood catalog)",
+    "language": "es",
+    "origin": "catalog",
+    "track": {
+     "album_art_url": null,
+     "artist": "Happy 5",
+     "audio_features": {
+      "energy": 0.8,
+      "tempo": 115.0,
+      "valence": 0.85
+     },
+     "duration_sec": 200,
+     "playback": {
+      "type": "preview",
+      "url": "https://cdn.example.com/a.mp3"
+     },
+     "source": "Deezer",
+     "source_badge": "via Deezer",
+     "tags": [
+      "latin"
+     ],
+     "title": "Title h5",
+     "track_id": "dz_h5"
+    }
+   },
+   {
+    "explainability_note": "Same Vibe: closest mood in the catalog (no metal tracks left) \u2014 energy 0.80 and valence 0.85 match (0.90 / 0.30) at 112 BPM. Smooth transition from 115 to 112 BPM. (from our mood catalog)",
+    "language": "es",
+    "origin": "catalog",
+    "track": {
+     "album_art_url": null,
+     "artist": "Happy 4",
+     "audio_features": {
+      "energy": 0.8,
+      "tempo": 112.0,
+      "valence": 0.85
+     },
+     "duration_sec": 200,
+     "playback": {
+      "type": "preview",
+      "url": "https://cdn.example.com/a.mp3"
+     },
+     "source": "Deezer",
+     "source_badge": "via Deezer",
+     "tags": [
+      "latin"
+     ],
+     "title": "Title h4",
+     "track_id": "dz_h4"
+    }
+   },
+   {
+    "explainability_note": "Same Vibe: closest mood in the catalog (no metal tracks left) \u2014 energy 0.80 and valence 0.85 match (0.90 / 0.30) at 109 BPM. Smooth transition from 112 to 109 BPM. (from our mood catalog)",
+    "language": "es",
+    "origin": "catalog",
+    "track": {
+     "album_art_url": null,
+     "artist": "Happy 3",
+     "audio_features": {
+      "energy": 0.8,
+      "tempo": 109.0,
+      "valence": 0.85
+     },
+     "duration_sec": 200,
+     "playback": {
+      "type": "preview",
+      "url": "https://cdn.example.com/a.mp3"
+     },
+     "source": "Deezer",
+     "source_badge": "via Deezer",
+     "tags": [
+      "latin"
+     ],
+     "title": "Title h3",
+     "track_id": "dz_h3"
+    }
+   }
+  ],
+  "source_mix": {
+   "catalog": 9,
+   "live": 0
+  }
+ },
+ "side_b/SAME_VIBE/partial": {
+  "fallback_reason": "too_few_live",
+  "language_fallback": false,
+  "language_mix": {
+   "in_pool": 2,
+   "out_of_pool": 0,
+   "unknown": 7
+  },
+  "profile_match": {
+   "estimated": 0,
+   "estimated_by": {
+    "artist": 0,
+    "default": 0,
+    "genre": 0
+   },
+   "exact": 1,
+   "ignored": 0
+  },
+  "reason": null,
+  "side_b_tracks": [
+   {
+    "explainability_note": "Same Vibe: metal like your Side A \u2014 mood estimated from genre.",
+    "language": null,
+    "origin": "live",
+    "track": {
+     "album_art_url": null,
+     "artist": "M Band 0",
+     "audio_features": null,
+     "duration_sec": 200,
+     "playback": {
+      "type": "preview",
+      "url": "https://cdn.example.com/live.mp3"
+     },
+     "source": "Deezer",
+     "source_badge": "via Deezer",
+     "tags": [],
+     "title": "M Song 0",
+     "track_id": "dz_m0"
+    }
+   },
+   {
+    "explainability_note": "Same Vibe: metal like your Side A \u2014 mood estimated from genre. Smooth transition from 140 to 140 BPM (estimated).",
+    "language": null,
+    "origin": "live",
+    "track": {
+     "album_art_url": null,
+     "artist": "M Band 1",
+     "audio_features": null,
+     "duration_sec": 200,
+     "playback": {
+      "type": "preview",
+      "url": "https://cdn.example.com/live.mp3"
+     },
+     "source": "Deezer",
+     "source_badge": "via Deezer",
+     "tags": [],
+     "title": "M Song 1",
+     "track_id": "dz_m1"
+    }
+   },
+   {
+    "explainability_note": "Same Vibe: metal like your Side A \u2014 mood estimated from genre. Smooth transition from 140 to 140 BPM (estimated).",
+    "language": null,
+    "origin": "live",
+    "track": {
+     "album_art_url": null,
+     "artist": "M Band 2",
+     "audio_features": null,
+     "duration_sec": 200,
+     "playback": {
+      "type": "preview",
+      "url": "https://cdn.example.com/live.mp3"
+     },
+     "source": "Deezer",
+     "source_badge": "via Deezer",
+     "tags": [],
+     "title": "M Song 2",
+     "track_id": "dz_m2"
+    }
+   },
+   {
+    "explainability_note": "Same Vibe: metal like your Side A \u2014 mood estimated from genre. Smooth transition from 140 to 140 BPM (estimated).",
+    "language": null,
+    "origin": "live",
+    "track": {
+     "album_art_url": null,
+     "artist": "M Band 3",
+     "audio_features": null,
+     "duration_sec": 200,
+     "playback": {
+      "type": "preview",
+      "url": "https://cdn.example.com/live.mp3"
+     },
+     "source": "Deezer",
+     "source_badge": "via Deezer",
+     "tags": [],
+     "title": "M Song 3",
+     "track_id": "dz_m3"
+    }
+   },
+   {
+    "explainability_note": "Same Vibe: metal like your Side A \u2014 mood estimated from genre. Smooth transition from 140 to 140 BPM (estimated).",
+    "language": null,
+    "origin": "live",
+    "track": {
+     "album_art_url": null,
+     "artist": "M Band 4",
+     "audio_features": null,
+     "duration_sec": 200,
+     "playback": {
+      "type": "preview",
+      "url": "https://cdn.example.com/live.mp3"
+     },
+     "source": "Deezer",
+     "source_badge": "via Deezer",
+     "tags": [],
+     "title": "M Song 4",
+     "track_id": "dz_m4"
+    }
+   },
+   {
+    "explainability_note": "Same Vibe: metal like your Side A \u2014 energy 0.90 and valence 0.30 match (0.90 / 0.30) at 138 BPM. Smooth transition from 140 to 138 BPM (estimated). (from our mood catalog)",
+    "language": null,
+    "origin": "catalog",
+    "track": {
+     "album_art_url": null,
+     "artist": "Metal E",
+     "audio_features": {
+      "energy": 0.9,
+      "tempo": 138.0,
+      "valence": 0.3
+     },
+     "duration_sec": 200,
+     "playback": {
+      "type": "preview",
+      "url": "https://cdn.example.com/a.mp3"
+     },
+     "source": "Deezer",
+     "source_badge": "via Deezer",
+     "tags": [
+      "metal"
+     ],
+     "title": "Title m5",
+     "track_id": "dz_m5"
+    }
+   },
+   {
+    "explainability_note": "Same Vibe: alternative, close to your Side A's metal \u2014 energy 0.80 and valence 0.35 match (0.90 / 0.30) at 120 BPM. (from our mood catalog)",
+    "language": null,
+    "origin": "catalog",
+    "track": {
+     "album_art_url": null,
+     "artist": "Korn",
+     "audio_features": {
+      "energy": 0.8,
+      "tempo": 120.0,
+      "valence": 0.35
+     },
+     "duration_sec": 200,
+     "playback": {
+      "type": "preview",
+      "url": "https://cdn.example.com/a.mp3"
+     },
+     "source": "Deezer",
+     "source_badge": "via Deezer",
+     "tags": [
+      "alternative"
+     ],
+     "title": "Freak on a Leash",
+     "track_id": "dz_k1"
+    }
+   },
+   {
+    "explainability_note": "Same Vibe: closest mood in the catalog (no metal tracks left) \u2014 energy 0.80 and valence 0.85 match (0.90 / 0.30) at 115 BPM. Smooth transition from 120 to 115 BPM. (from our mood catalog)",
+    "language": "es",
+    "origin": "catalog",
+    "track": {
+     "album_art_url": null,
+     "artist": "Happy 5",
+     "audio_features": {
+      "energy": 0.8,
+      "tempo": 115.0,
+      "valence": 0.85
+     },
+     "duration_sec": 200,
+     "playback": {
+      "type": "preview",
+      "url": "https://cdn.example.com/a.mp3"
+     },
+     "source": "Deezer",
+     "source_badge": "via Deezer",
+     "tags": [
+      "latin"
+     ],
+     "title": "Title h5",
+     "track_id": "dz_h5"
+    }
+   },
+   {
+    "explainability_note": "Same Vibe: closest mood in the catalog (no metal tracks left) \u2014 energy 0.80 and valence 0.85 match (0.90 / 0.30) at 112 BPM. Smooth transition from 115 to 112 BPM. (from our mood catalog)",
+    "language": "es",
+    "origin": "catalog",
+    "track": {
+     "album_art_url": null,
+     "artist": "Happy 4",
+     "audio_features": {
+      "energy": 0.8,
+      "tempo": 112.0,
+      "valence": 0.85
+     },
+     "duration_sec": 200,
+     "playback": {
+      "type": "preview",
+      "url": "https://cdn.example.com/a.mp3"
+     },
+     "source": "Deezer",
+     "source_badge": "via Deezer",
+     "tags": [
+      "latin"
+     ],
+     "title": "Title h4",
+     "track_id": "dz_h4"
+    }
+   }
+  ],
+  "source_mix": {
+   "catalog": 4,
+   "live": 5
+  }
+ }
+}

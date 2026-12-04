@@ -14,6 +14,7 @@ from app.models.side_b import (
 )
 from app.net.rate_limit import rate_limit
 from app.recommender import VectorIndex
+from app.recommender.engine import catalog_available
 from app.recommender.discovery import LiveDiscovery
 from app.recommender.live_cache import LiveCache
 from app.recommender.replace import build_replacement
@@ -145,6 +146,7 @@ async def replace_side_b_track(
             body.side_b_tracks[body.replace_index].track_id,
             body.replace_index,
             response,
+            catalog=catalog_available(vector_index),
         ),
     )
     return response

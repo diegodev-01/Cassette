@@ -45,6 +45,7 @@ TWIST = "PLOT_TWIST"
 REPLACE_LINE = re.compile(
     r"^side b replace: intent=(\w+) index=(\d+) budget=(-?\d+) (live|catalog|none) "
     r"fallback=(\w+) cache_hits=(\d+) live_requests=(\d+) "
+    r"catalog=(available|unavailable) "
     r"languages=(any|[a-z]{2}(?:,[a-z]{2}){0,11}) "
     r"lang_in=(\d+) lang_unknown=(\d+) lang_out=(\d+)$"
 )

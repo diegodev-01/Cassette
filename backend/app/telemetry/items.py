@@ -43,6 +43,8 @@ Name   Meaning                                                    Events
 `n`    number of result tracks (before any trimming of `tr`)      side_b_generated
 `rs`   reason: why the result is empty, or `no_replacement`       side_b_generated,
                                                                   track_replaced
+`cat`  catalog (dataset) available: `1`, or `0` for live-only      side_b_generated,
+                                                                  track_replaced
 `rj`   track_id of the rejected track                             track_replaced
 `rp`   replacement, same format as one `tr` entry                 track_replaced
 `ix`   `replace_index`                                            track_replaced
@@ -98,7 +100,7 @@ EVENT_TYPES = frozenset({"side_b_generated", "track_replaced", "track_played", "
 ATTRIBUTES = frozenset(
     {
         "event",
-        "i", "lg", "ms", "rg", "g", "f", "pm", "sm", "fb", "lm", "tr", "n", "rs",
+        "i", "lg", "ms", "rg", "g", "f", "pm", "sm", "fb", "lm", "tr", "n", "rs", "cat",
         "rj", "rp", "ix",
         "ti", "sd", "o", "la", "pv",
         "mt", "fm", "na", "nb",

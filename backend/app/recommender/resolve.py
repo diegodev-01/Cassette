@@ -1,5 +1,11 @@
 """Side B assembly: live tracks first, the mood dataset as the fallback.
 
+Without a dataset (`catalog_available` is False: unset path, missing file or
+failed load) Side B runs live-only. The engine still builds the Side A profile
+(the cascade without the dataset tiers, `default` being `STATIC_PRIOR`), the
+live path is unchanged, and there is no catalog fallback: whatever live fits is
+returned, or an empty list with a `reason`. See `build_side_b_with_telemetry`.
+
 Implements design.md "Side B Engine > Resolution and fitting" and "Live
 discovery". The module has no HTTP layer: the router passes in the adapters,
 the live provider, the shared client and the indexes.
@@ -58,7 +64,12 @@ from app.recommender.discovery import (
     KIND_TIMEOUT,
     DiscoveryProvider,
 )
-from app.recommender.engine import per_artist_cap, recommend_side_b
+from app.recommender.engine import (
+    NO_DATASET_INDEX,
+    catalog_available,
+    per_artist_cap,
+    recommend_side_b,
+)
 from app.recommender.explain import explain_catalog, explain_live
 from app.recommender.genres import Bucket, GenreProfile
 from app.recommender.index import VectorIndex, artist_key
@@ -330,6 +341,7 @@ def _respond(
     fitted_candidates: Sequence[SideBCandidate] = (),
     stats: LiveStats = LiveStats(),
     languages: LanguagePool = ANY_LANGUAGE,
+    catalog: bool = True,
 ) -> tuple[RecommendSideBResponse, SideBTelemetry]:
     """The response and its telemetry values, plus the one INFO line per request.
 
@@ -339,6 +351,8 @@ def _respond(
     fitted `same` picks per assigned Side A genre. `fitted` counts every track
     on the side, live ones included. `languages` are the requested codes (or
     `any`) and `lang_*` the tracks per language tier: codes, never titles.
+    `catalog` says whether the dataset was available (`catalog=available` or
+    `unavailable` in the line).
     """
     counts = result.counts
     buckets = _bucket_counts(fitted_candidates)
@@ -348,7 +362,7 @@ def _respond(
         "(artist=%d genre=%d default=%d) ignored=%d reason=%s fitted=%d "
         "genres=%s same=%d related=%d other=%d quota=%s "
         "live=%s pool=%d live_fitted=%d catalog_fitted=%d fallback=%s "
-        "cache_hits=%d live_requests=%d "
+        "cache_hits=%d live_requests=%d catalog=%s "
         "languages=%s lang_in=%d lang_unknown=%d lang_out=%d",
         intent.value,
         side_a_count,
@@ -372,6 +386,7 @@ def _respond(
         stats.fallback.value,
         stats.cache_hits,
         stats.live_requests,
+        catalog_label(catalog),
         languages.label(),
         mix.in_pool,
         mix.unknown,
@@ -393,8 +408,14 @@ def _respond(
         languages=languages.label(),
         genres=tuple(result.genre_profile.top(3)),
         profile=dict(result.profile) if result.profile is not None else None,
+        catalog=catalog,
     )
     return response, telemetry
+
+
+def catalog_label(catalog: bool) -> str:
+    """The `catalog=` log value: `available` when the dataset can be searched."""
+    return "available" if catalog else "unavailable"
 
 
 def profile_match(result: SideBResult) -> ProfileMatch:
@@ -514,7 +535,7 @@ async def run_live(
     rng: random.Random,
     result: SideBResult,
     vector_index: VectorIndex,
-    feature_index: FeatureIndex,
+    feature_index: FeatureIndex | None,
     settings: Settings,
     fitter: "_Fitter",
     limit: int,
@@ -617,6 +638,32 @@ def fallback_reason(
     return FallbackReason.TOO_FEW_LIVE
 
 
+_LIVE_FAILURES = frozenset(
+    {FallbackReason.LIVE_TIMEOUT, FallbackReason.LIVE_RATE_LIMITED, FallbackReason.LIVE_ERROR}
+)
+
+
+def empty_reason(
+    catalog: bool, result: SideBResult, outcome: LiveOutcome, fallback: FallbackReason
+) -> SideBReason:
+    """Why nothing made it onto the side.
+
+    With a dataset: `no_playable_matches` when the engine had candidates (dataset
+    ones that did not resolve or fit), else `no_candidates`.
+
+    Live-only: the candidates are the live pool. `no_playable_matches` when live
+    ran and failed (timeout, rate limit, error) or its picks did not fit,
+    `no_candidates` when the pool was empty and nothing failed, or live is off.
+    """
+    if catalog:
+        has_candidates = bool(result.entries or result.reserve)
+    else:
+        has_candidates = (
+            outcome.pool > 0 or bool(outcome.reserve) or fallback in _LIVE_FAILURES
+        )
+    return REASON_NO_PLAYABLE_MATCHES if has_candidates else REASON_NO_CANDIDATES
+
+
 async def build_side_b_with_telemetry(
     side_a: Sequence[Track],
     intent: Intent,
@@ -648,6 +695,15 @@ async def build_side_b_with_telemetry(
     `rng` drives every random choice; production leaves it None for a fresh
     `secrets`-seeded one per request.
 
+    Without a dataset (`vector_index` None or empty) Side B is live-only: the
+    Side A profile comes from the cascade without the dataset tiers, the live
+    path is the same, and there is no catalog fallback. Whatever live fits is
+    returned. An empty result has `reason` `no_candidates` when the live pool
+    was empty and nothing failed (or live is off), and `no_playable_matches`
+    when live failed or its picks did not fit. `fallback_reason` stays truthful
+    about live, `source_mix.catalog` is 0 and the INFO line says
+    `catalog=unavailable`.
+
     `languages` restricts Side B to a pool of languages (empty: any). The fill
     prefers the `in` tier, then `unknown`, live before dataset, and only takes
     `out` tracks while the side is below `side_b_live_min_fill`. The response
@@ -659,6 +715,11 @@ async def build_side_b_with_telemetry(
     wanted = candidate_count(max_side_sec)
     use_live = live is not None and settings.side_b_live_enabled
     exclude_ids = frozenset(exclude_track_ids)
+    catalog = catalog_available(vector_index)
+    # Without a dataset the index is the empty one and no feature index is used
+    # for the profile: the cascade skips its dataset tiers.
+    index = vector_index if catalog and vector_index is not None else NO_DATASET_INDEX
+    profile_features = feature_index if catalog else None
     # FAISS search is CPU-bound: keep it off the event loop.
     result = await asyncio.to_thread(
         recommend_side_b,
@@ -683,6 +744,7 @@ async def build_side_b_with_telemetry(
                 fallback=FallbackReason.NONE if use_live else FallbackReason.LIVE_DISABLED,
             ),
             languages=language_pool,
+            catalog=catalog,
         )
 
     rng = rng if rng is not None else random.Random(secrets.randbits(64))
@@ -694,7 +756,7 @@ async def build_side_b_with_telemetry(
     fitter = new_fitter()
     outcome = LiveOutcome()
     if use_live:
-        assert live is not None and vector_index is not None
+        assert live is not None
         try:
             outcome = await run_live(
                 intent,
@@ -702,8 +764,8 @@ async def build_side_b_with_telemetry(
                 live,
                 rng,
                 result,
-                vector_index,
-                feature_index,
+                index,
+                profile_features,
                 settings,
                 fitter,
                 wanted,
@@ -716,7 +778,8 @@ async def build_side_b_with_telemetry(
         except Exception as exc:  # noqa: BLE001 - live must never fail Side B
             # Only the class: messages may carry titles or URLs.
             logger.warning(
-                "side b: live failed, using the catalog only live_error=%s",
+                "side b: live failed, %s live_error=%s",
+                "using the catalog only" if catalog else "no catalog to fall back on",
                 type(exc).__name__,
             )
             outcome = LiveOutcome(failed=True)
@@ -777,7 +840,7 @@ async def build_side_b_with_telemetry(
         return live_out, catalog_out
 
     catalog_fitted: list[Resolved] = []
-    if live_seconds < threshold or not use_live:
+    if catalog and (live_seconds < threshold or not use_live):
         catalog_fitted = await fill_from_catalog(fitter)
     live_out, catalog_out = await fill_out_of_pool(fitter, outcome.reserve)
 
@@ -792,18 +855,23 @@ async def build_side_b_with_telemetry(
         if not live_fitted and not live_out:
             raise
         logger.warning(
-            "side b: live failed, using the catalog only live_error=%s",
+            "side b: live failed, %s live_error=%s",
+            "using the catalog only" if catalog else "no catalog to fall back on",
             type(exc).__name__,
         )
         live_fitted = []
         live_out = []
         fallback = FallbackReason.LIVE_ERROR
-        retry = new_fitter()
-        catalog_fitted = await fill_from_catalog(retry)
-        _, catalog_out = await fill_out_of_pool(retry, ())
-        entries, fitted_candidates = _compose(
-            intent, result, [*catalog_fitted, *catalog_out], feature_index
-        )
+        if catalog:
+            retry = new_fitter()
+            catalog_fitted = await fill_from_catalog(retry)
+            _, catalog_out = await fill_out_of_pool(retry, ())
+            entries, fitted_candidates = _compose(
+                intent, result, [*catalog_fitted, *catalog_out], feature_index
+            )
+        else:
+            # Live-only: there is no catalog to fall back on.
+            entries, fitted_candidates = [], []
 
     if resolved is not None:
         logger.info(
@@ -824,13 +892,19 @@ async def build_side_b_with_telemetry(
         live_requests=requests,
     )
     if not entries:
-        # Nothing live and nothing from the dataset. With no dataset candidates
-        # at all the engine had nothing for this intent.
-        has_candidates = bool(result.entries or result.reserve)
-        reason = REASON_NO_PLAYABLE_MATCHES if has_candidates else REASON_NO_CANDIDATES
-        return _respond(intent, len(side_a), result, [], reason, stats=stats, languages=language_pool)
+        reason = empty_reason(catalog, result, outcome, fallback)
+        return _respond(
+            intent,
+            len(side_a),
+            result,
+            [],
+            reason,
+            stats=stats,
+            languages=language_pool,
+            catalog=catalog,
+        )
     return _respond(
-        intent, len(side_a), result, entries, None, fitted_candidates, stats, language_pool
+        intent, len(side_a), result, entries, None, fitted_candidates, stats, language_pool, catalog
     )
 
 

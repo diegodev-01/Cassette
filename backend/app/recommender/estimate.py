@@ -8,12 +8,18 @@ a cascade. The first tier that succeeds wins:
 2. `artist`: the dataset has rows by the same normalized artist. Use their mean.
 3. `genre`: the tags map to genres (`GENRE_ALIASES`) or moods. Build the
    features with the shared heuristics (`app.dataset.heuristics`).
-4. `default`: the dataset centroid.
+4. `default`: the dataset centroid, or `STATIC_PRIOR` when there is no dataset.
 
 Everything here works on data the backend already has: the `Track` fields and
 the loaded dataset. It makes no network call.
+
+Without a dataset (live-only mode) the same cascade runs on an empty
+`VectorIndex`: `artist` never matches, `exact` is only a track's own
+`audio_features`, `genre` is unchanged (it needs no dataset) and `default` is
+`STATIC_PRIOR`.
 """
 
+import math
 from collections.abc import Sequence
 from dataclasses import dataclass
 from enum import StrEnum
@@ -58,6 +64,35 @@ TIER_WEIGHTS: dict[Tier, float] = {
     Tier.GENRE: GENRE_WEIGHT,
     Tier.DEFAULT: DEFAULT_WEIGHT,
 }
+
+
+def _mean_prior(field: str) -> float:
+    priors = GENRE_PRIORS.values()
+    return math.fsum(getattr(p, field) for p in priors) / len(priors)
+
+
+def _static_prior() -> FeaturePoint:
+    """Mean of `GENRE_PRIORS` over (energy, valence, danceability, typical tempo).
+
+    Computed with `math.fsum` over the dict in its fixed order, so the value is
+    the same on every run. With the current 14 genres it is energy 0.5507,
+    valence 0.505, danceability 0.5464 and tempo 108.14 BPM.
+    """
+    return FeaturePoint(
+        energy=_mean_prior("energy"),
+        valence=_mean_prior("valence"),
+        tempo=_mean_prior("tempo"),
+        danceability=_mean_prior("danceability"),
+    )
+
+
+# The `default` tier without a dataset: a neutral point (the mean of the genre
+# priors) that stands in for the dataset centroid. As with the centroid, a
+# `default` track only counts when no better tier exists (see
+# `engine._side_a_profile`).
+STATIC_PRIOR: FeaturePoint = _static_prior()
+# Its danceability, also the value imputed for a missing one without a dataset.
+STATIC_DANCEABILITY: float = _mean_prior("danceability")
 
 
 @dataclass(frozen=True)
@@ -211,7 +246,7 @@ def resolve_side_a_track(
     A track is unusable only when every tier up to `genre` failed and it has
     neither an artist nor a title to speak of (`Track` only requires them to
     be non-empty, so blank strings pass validation). Otherwise the dataset
-    centroid is the last resort. A dataset has a centroid whenever it has rows.
+    centroid is the last resort, or `STATIC_PRIOR` when the index is empty.
     """
     point = exact_point(track, feature_index)
     if point is not None:
@@ -224,7 +259,7 @@ def resolve_side_a_track(
         return _with_genres(point, Tier.GENRE, track, feature_index, vector_index)
     if _is_blank(track.artist) and _is_blank(track.title):
         return None
+    # A dataset has a centroid whenever it has rows. An empty index (no
+    # dataset) falls back to the static prior.
     centroid = vector_index.centroid
-    if centroid is None:
-        return None
-    return SideAPoint(centroid, Tier.DEFAULT)
+    return SideAPoint(centroid if centroid is not None else STATIC_PRIOR, Tier.DEFAULT)

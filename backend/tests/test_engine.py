@@ -546,9 +546,10 @@ def test_counts_without_smoothing(sample_rows):
 
 
 @pytest.mark.parametrize("vector_index", [None, VectorIndex.from_rows([])])
-def test_dataset_unavailable_counts_only_the_tracks_own_features(sample_rows, vector_index):
+def test_live_only_counts_exact_only_for_the_tracks_own_features(sample_rows, vector_index):
     # The dataset lookup is not used here: Velvet Comet is in the feature
-    # index, but only the track that sent its own features is matched.
+    # index, but only the track that sent its own features is exact. The others
+    # have no tags, so they are `default` (the static prior), not ignored.
     side_a = [
         track("Velvet Comet", "Glass Hours"),
         track("Someone", "Else", features()),
@@ -556,9 +557,11 @@ def test_dataset_unavailable_counts_only_the_tracks_own_features(sample_rows, ve
     ]
     feature_index = FeatureIndex.from_rows(sample_rows)
     result = recommend_side_b(side_a, Intent.SAME_VIBE, vector_index, feature_index)
-    assert result.reason == "dataset_unavailable"
-    assert counts(result) == (1, 0, 2)
-    assert result.counts == ProfileCounts(exact=1, ignored=2)
+    assert result.reason is None
+    assert result.entries == []
+    assert counts(result) == (1, 2, 0)
+    assert result.counts == ProfileCounts(exact=1, default=2)
+    assert result.profile is not None
 
 
 @pytest.mark.parametrize("size", [1, 2, 5])
@@ -582,20 +585,37 @@ def test_counts_always_add_up_to_side_a(sample_rows, size):
 
 
 @pytest.mark.parametrize("intent", list(Intent))
-def test_vector_index_none_returns_an_empty_result(intent):
+def test_vector_index_none_returns_a_profile_without_candidates(intent):
     side_a = [track("Side", "A", features())]
     result = recommend_side_b(side_a, intent, None, FeatureIndex.empty())
     assert result.entries == []
-    assert result.reason == "dataset_unavailable"
+    assert result.reason is None
     assert result.intent is intent
+    assert result.profile == {"energy": 0.5, "valence": 0.5, "tempo": 130.0}
+    assert result.query_vector is not None
 
 
 @pytest.mark.parametrize("intent", list(Intent))
-def test_empty_vector_index_returns_an_empty_result(intent):
+def test_empty_vector_index_returns_a_profile_without_candidates(intent):
     side_a = [track("Side", "A", features())]
     result = recommend_side_b(side_a, intent, VectorIndex.from_rows([]), FeatureIndex.empty())
     assert result.entries == []
-    assert result.reason == "dataset_unavailable"
+    assert result.reason is None
+    assert result.profile == {"energy": 0.5, "valence": 0.5, "tempo": 130.0}
+
+
+def test_live_only_has_no_usable_side_a_when_every_track_is_blank():
+    blank = Track(
+        track_id=make_track_id(Source.DEEZER, "blank"),
+        source=Source.DEEZER,
+        title=" ",
+        artist=" ",
+        duration_sec=200,
+        playback=Playback(type=PlaybackType.PREVIEW, url="https://cdn.example.com/a.mp3"),
+    )
+    result = recommend_side_b([blank], Intent.SAME_VIBE, None, None)
+    assert result.reason == "insufficient_audio_features"
+    assert result.counts == ProfileCounts(ignored=1)
 
 
 def test_feature_index_may_be_missing_when_tracks_carry_features():

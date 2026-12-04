@@ -16,9 +16,9 @@ from app.dataset.index import FeatureIndex
 from app.dataset.schema import DatasetRow
 from app.models.track import Track
 from app.recommender.estimate import (
+    STATIC_DANCEABILITY,
     SideAPoint,
     Tier,
-    exact_point,
     resolve_side_a_track,
 )
 from app.recommender.explain import explain
@@ -37,7 +37,21 @@ from app.recommender.smoothing import smooth_bpm
 from app.recommender.vectors import Vector
 
 REASON_INSUFFICIENT_FEATURES = SideBReason.INSUFFICIENT_AUDIO_FEATURES
-REASON_NO_DATASET = SideBReason.DATASET_UNAVAILABLE
+
+# The index used when there is no dataset (live-only mode): no rows, so the
+# cascade skips the `artist` tier and `default` is `STATIC_PRIOR`. Its default
+# danceability is the prior's, so a track's own features (which carry none) are
+# imputed the same neutral value.
+NO_DATASET_INDEX = VectorIndex([], STATIC_DANCEABILITY)
+
+
+def catalog_available(vector_index: VectorIndex | None) -> bool:
+    """Whether the dataset can be searched: an index with at least one row.
+
+    False for None (unset path, missing file, failed load or failed index
+    build) and for an empty index. Side B then runs live-only.
+    """
+    return vector_index is not None and len(vector_index) > 0
 
 DEFAULT_LIMIT = 20
 # Candidate pool size, as a multiple of `limit`.
@@ -117,12 +131,6 @@ def _side_a_points(
         ignored=ignored,
     )
     return points, counts
-
-
-def _own_feature_counts(side_a: Sequence[Track]) -> ProfileCounts:
-    """Counts without a dataset: only a track's own features count (exact)."""
-    exact = sum(1 for t in side_a if exact_point(t, None) is not None)
-    return ProfileCounts(exact=exact, ignored=len(side_a) - exact)
 
 
 def _side_a_profile(
@@ -403,10 +411,15 @@ def recommend_side_b(
 
     Every Side A track gets features: its own, a dataset match, or an estimate
     (see `app.recommender.estimate`), so a profile exists whatever the tracks
-    are. The result is empty with a `reason` only when there is no dataset
-    (`dataset_unavailable`; nothing to estimate from and no candidates) or when
-    no Side A track is usable (`insufficient_audio_features`). Every result
-    reports `counts`; without a dataset only a track's own features count.
+    are. The result is empty with a `reason` only when no Side A track is usable
+    (`insufficient_audio_features`). Every result reports `counts`.
+
+    Without a dataset (`vector_index` None or empty, see `catalog_available`)
+    the profile is still built, with the cascade minus the dataset tiers: `exact`
+    is a track's own `audio_features`, `artist` never matches, `genre` uses the
+    tags and `default` is `STATIC_PRIOR`. The result has a profile, counts and
+    genre profile but no entries (there are no dataset candidates), and no
+    `reason`: the caller sources the tracks live.
 
     Same Vibe and Deep Cut fill by proportional genre quota when the Side A has
     genres (see `app.recommender.quotas`): each Side A genre takes its share of
@@ -423,13 +436,11 @@ def recommend_side_b(
     `_select`). Without one nothing changes and the reserve is empty.
     """
     intent = Intent(intent)
-    # Counted before the dataset check, so every reason carries them.
-    if vector_index is None or len(vector_index) == 0:
-        return SideBResult(
-            intent=intent,
-            reason=REASON_NO_DATASET,
-            counts=_own_feature_counts(side_a),
-        )
+    catalog = catalog_available(vector_index)
+    if vector_index is None or not catalog:
+        # Live-only: nothing of the dataset is used, not even a feature index.
+        vector_index = NO_DATASET_INDEX
+        feature_index = None
     points, counts = _side_a_points(side_a, vector_index, feature_index)
     profile = _side_a_profile(points, vector_index.default_danceability)
     genre_profile = _side_a_genre_profile(points)
@@ -438,6 +449,15 @@ def recommend_side_b(
             intent=intent, reason=REASON_INSUFFICIENT_FEATURES, counts=counts
         )
     if limit <= 0:
+        return SideBResult(
+            intent=intent,
+            profile=profile.as_dict(),
+            counts=counts,
+            last_tempo=profile.last_tempo,
+            genre_profile=genre_profile,
+            query_vector=_query_vector(intent, profile),
+        )
+    if not catalog:
         return SideBResult(
             intent=intent,
             profile=profile.as_dict(),

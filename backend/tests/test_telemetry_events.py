@@ -150,14 +150,17 @@ def test_the_regenerate_flag_follows_exclude_track_ids(endpoint):
 
 
 def test_an_empty_result_is_recorded_with_its_reason(endpoint):
+    # No http client: live is off, so a live-only Side B has nothing to return.
     client = endpoint(None)
     app.dependency_overrides[get_vector_index] = lambda: None
     response = client.post(SIDE_B, json=side_b_body(), headers=HEADERS)
-    assert response.json()["reason"] == "dataset_unavailable"
+    assert response.json()["reason"] == "no_candidates"
     [event] = endpoint.store.events
-    assert event["rs"] == "dataset_unavailable"
+    assert event["rs"] == "no_candidates"
+    assert event["cat"] == 0
     assert event["tr"] == [] and event["n"] == 0
-    assert "g" not in event and "f" not in event
+    # The live-only profile exists, so the features are reported.
+    assert "f" in event
 
 
 def test_events_carry_no_identifying_data(endpoint):
@@ -219,6 +222,7 @@ def test_track_replaced_with_a_replacement(endpoint):
         "ix": 2,
         "pm": event["pm"],
         "fb": response["fallback_reason"],
+        "cat": 1,
         "rp": f"{code}:{entry['language']}" if entry["language"] else code,
     }
     assert set(event["pm"]) == {"ex", "ar", "ge", "de", "ig"}

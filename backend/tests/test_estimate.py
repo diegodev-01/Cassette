@@ -518,20 +518,51 @@ def test_one_usable_track_is_enough_and_the_blank_one_is_ignored(rows):
     assert result.counts == ProfileCounts(default=1, ignored=1)
 
 
-def test_dataset_unavailable_counts_own_features_as_exact(rows):
+def test_no_dataset_runs_the_cascade_without_the_dataset_tiers(rows):
     side_a = [
         tagged("Nobody", "Own", own=features(), n="1"),
         tagged("Other One", "Title o1", n="2"),  # in the dataset, but there is none here
-        tagged("Nobody", "Genre", ["Dance"], n="3"),  # no dataset: nothing to estimate from
+        tagged("Nobody", "Genre", ["Dance"], n="3"),  # tags still give the genre tier
     ]
     for vector_index in (None, VectorIndex.from_rows([])):
         result = recommend_side_b(
             side_a, Intent.SAME_VIBE, vector_index, FeatureIndex.from_rows(rows)
         )
-        assert result.reason == "dataset_unavailable"
+        assert result.reason is None
         assert result.entries == []
-        assert result.profile is None
-        assert result.counts == ProfileCounts(exact=1, ignored=2)
+        assert result.profile is not None
+        assert result.counts == ProfileCounts(exact=1, genre=1, default=1)
+        assert result.genre_profile.weights == {"electronic": 1.0}
+
+
+def test_static_prior_is_the_mean_of_the_genre_priors():
+    from app.dataset.heuristics import GENRE_PRIORS
+    from app.recommender.estimate import STATIC_PRIOR
+
+    priors = list(GENRE_PRIORS.values())
+    count = len(priors)
+    assert STATIC_PRIOR.energy == pytest.approx(sum(p.energy for p in priors) / count)
+    assert STATIC_PRIOR.valence == pytest.approx(sum(p.valence for p in priors) / count)
+    assert STATIC_PRIOR.tempo == pytest.approx(sum(p.tempo for p in priors) / count)
+    assert STATIC_PRIOR.danceability == pytest.approx(
+        sum(p.danceability for p in priors) / count
+    )
+    # The documented values (14 genres).
+    assert count == 14
+    assert round(STATIC_PRIOR.energy, 4) == 0.5507
+    assert round(STATIC_PRIOR.valence, 4) == 0.505
+    assert round(STATIC_PRIOR.danceability, 4) == 0.5464
+    assert round(STATIC_PRIOR.tempo, 2) == 108.14
+
+
+def test_default_tier_without_a_dataset_is_the_static_prior():
+    from app.recommender.estimate import STATIC_PRIOR, resolve_side_a_track
+    from app.recommender.index import VectorIndex as Index
+
+    resolved = resolve_side_a_track(tagged("Nobody", "Song"), None, Index([], 0.5))
+    assert resolved is not None
+    assert resolved.tier.value == "default"
+    assert resolved.point == STATIC_PRIOR
 
 
 @pytest.mark.parametrize("has_dataset", [True, False])
@@ -652,7 +683,8 @@ async def test_service_log_line_has_the_tiers_and_no_titles(caplog):
         "(artist=0 genre=1 default=1) ignored=0 reason=none fitted=3 "
         "genres=electronic:1.00 same=0 related=0 other=3 quota=none "
         "live=disabled pool=0 live_fitted=0 catalog_fitted=3 fallback=live_disabled "
-        "cache_hits=0 live_requests=0 languages=any lang_in=0 lang_unknown=3 lang_out=0"
+        "cache_hits=0 live_requests=0 catalog=available "
+        "languages=any lang_in=0 lang_unknown=3 lang_out=0"
     ]
     for fragment in ("Secret", "Hidden", "Dance", "http", "cdn.example.com"):
         assert fragment not in caplog.text

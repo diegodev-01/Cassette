@@ -35,6 +35,11 @@ def _entry(entry: SideBEntry) -> str:
     return _entry_code(entry.track.track_id, entry.origin.value, entry.language)
 
 
+def _catalog_flag(catalog: bool) -> int:
+    """`cat`: 1 when the dataset was available, 0 for live-only Side B."""
+    return 1 if catalog else 0
+
+
 def _profile_match(match: ProfileMatch) -> dict[str, int]:
     by = match.estimated_by
     return {
@@ -66,6 +71,7 @@ def side_b_generated(
         "lm": {"in": mix.in_pool, "un": mix.unknown, "out": mix.out_of_pool},
         "n": len(response.side_b_tracks),
         "tr": [_entry(e) for e in response.side_b_tracks[:MAX_EVENT_TRACKS]],
+        "cat": _catalog_flag(telemetry.catalog),
     }
     if telemetry.genres:
         event["g"] = {genre: round(weight, 2) for genre, weight in telemetry.genres}
@@ -87,8 +93,12 @@ def track_replaced(
     rejected_track_id: str,
     index: int,
     response: ReplaceSideBResponse,
+    catalog: bool = True,
 ) -> dict[str, Any]:
-    """The event of one `POST /recommend-side-b/replace`."""
+    """The event of one `POST /recommend-side-b/replace`.
+
+    `catalog` is whether the dataset was available (`cat` 1 or 0).
+    """
     event: dict[str, Any] = {
         "event": "track_replaced",
         "i": intent,
@@ -97,6 +107,7 @@ def track_replaced(
         "ix": index,
         "pm": _profile_match(response.profile_match),
         "fb": response.fallback_reason.value,
+        "cat": _catalog_flag(catalog),
     }
     if response.entry is not None:
         event["rp"] = _entry(response.entry)

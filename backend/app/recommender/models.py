@@ -37,6 +37,9 @@ class FallbackReason(StrEnum):
       live could be used.
     * `live_error`: the live path failed (an exception, or only failed lookups).
     * `live_disabled`: live discovery is switched off or has no provider.
+
+    Without a dataset (live-only) the same values say why live did not fill the
+    side, but nothing fills in after it.
     """
 
     NONE = "none"
@@ -95,7 +98,12 @@ class LiveInfo:
 
 
 class SideBReason(StrEnum):
-    """Why a Side B result is empty. The values are the API `reason` strings."""
+    """Why a Side B result is empty. The values are the API `reason` strings.
+
+    `DATASET_UNAVAILABLE` is reserved: the backend no longer returns it, because
+    Side B runs live-only without a dataset. The value stays for compatibility
+    with clients that still know it.
+    """
 
     INSUFFICIENT_AUDIO_FEATURES = "insufficient_audio_features"
     DATASET_UNAVAILABLE = "dataset_unavailable"
@@ -192,9 +200,12 @@ class SideBTelemetry:
     * `genres`: the heaviest canonical genres of the Side A as (genre, weight),
       at most 3. Empty without genre information.
     * `profile`: the Side A mood `{energy, valence, tempo}`, or None.
+    * `catalog`: whether the dataset was available (False: live-only). Reported
+      as `cat` (`1` or `0`).
     """
 
     intent: Intent
     languages: str
     genres: tuple[tuple[str, float], ...] = ()
     profile: dict[str, float] | None = None
+    catalog: bool = True
