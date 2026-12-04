@@ -17,9 +17,10 @@ Pools, by intent (the sources come from the live checks in `discovery.py`):
   genre deep cuts: the lower half by rank of a Deezer chart and the Audius
   trending list of the Side A's top genre. Every artist credited on a track is
   compared with every Side A artist (see `side_a_credit_keys`).
-* Plot Twist: the charts and trending lists of 1-2 contrasting genres, chosen by
-  valence distance with RNG tie-breaks. A track is kept only when its estimated
-  valence passes the same 0.3 contrast filter as dataset candidates.
+* Plot Twist: the charts and trending lists of the 1-2 genres whose valence
+  prior is farthest from the profile's, with RNG tie-breaks and no minimum
+  distance. A track is kept only when its estimated valence passes the same 0.3
+  contrast filter as dataset candidates, so the contrast is enforced per track.
 
 Randomness: every random choice goes through the `random.Random` the caller
 passes in. The global `random` module is never used. Production seeds that
@@ -45,7 +46,7 @@ from app.aggregator.dedup import dedup_key, is_playable
 from app.dataset import DatasetRow, FeatureIndex
 from app.dataset.deezer_genres import DEEZER_GENRE_IDS, DEEZER_GENRES
 from app.dataset.enrich import merge_tags
-from app.dataset.heuristics import GENRE_PRIORS, clip01
+from app.dataset.heuristics import GENRE_PRIORS, clip01, resolve_tempo
 from app.models.track import Source, Track
 from app.recommender.discovery import (
     AUDIUS_GENRES,
@@ -212,34 +213,25 @@ def side_a_artists(
 
 
 def _contrast_distances(profile_valence: float, exclude: Sequence[str]) -> dict[str, float]:
-    """Valence distance of every eligible genre. See `choose_contrast_genre`."""
+    """Valence distance of every genre with a live source. See `choose_contrast_genre`."""
     candidates = sorted((set(DEEZER_GENRES.values()) | set(AUDIUS_GENRES)) - set(exclude))
-    distances: dict[str, float] = {}
-    for genre in candidates:
-        prior = GENRE_PRIORS.get(genre)
-        estimate = genre_estimate([genre])
-        if prior is None or estimate is None:
-            continue
-        if not (
-            passes_valence_contrast(prior.valence, profile_valence)
-            and passes_valence_contrast(estimate.valence, profile_valence)
-        ):
-            continue
-        distances[genre] = abs(prior.valence - profile_valence)
-    return distances
+    return {
+        genre: abs(GENRE_PRIORS[genre].valence - profile_valence)
+        for genre in candidates
+        if genre in GENRE_PRIORS
+    }
 
 
 def choose_contrast_genre(
     profile_valence: float, rng: random.Random, exclude: Sequence[str] = ()
 ) -> str | None:
-    """The genre with a live source that contrasts most with `profile_valence`.
+    """The genre with a live source whose valence prior is farthest from `profile_valence`.
 
-    A genre is eligible when it has a Deezer chart or an Audius trending list,
-    and both its prior valence and the valence the cascade would estimate for
-    it (`genre_estimate`, which the contrast filter then sees) are at least 0.3
-    from the profile's. The second condition keeps the pick from being a genre
-    whose estimate is squeezed toward the middle and would be filtered out
-    entirely. Genres in `exclude` are skipped.
+    A genre is eligible when it has a Deezer chart or an Audius trending list.
+    There is no minimum distance at this level: a profile near the middle has no
+    genre 0.3 away, and the contrast that matters is per track (the 0.3 filter
+    on each track's estimated valence, see `_stand_in`). Genres in `exclude` are
+    skipped.
 
     The winner has the largest prior distance. Genres within
     `CONTRAST_TIE_WINDOW` of it tie, and `rng` picks among them (sorted by name,
@@ -491,6 +483,19 @@ def _stand_in(
     if resolved is None:
         return None
     point = resolved.point
+    genre = found.genre or _primary_genre(genres, genre_profile)
+    tempo, tempo_estimated = point.tempo, resolved.tier is not Tier.EXACT
+    if found.item.bpm is not None:
+        # An Audius BPM is a measurement: it replaces the estimated tempo after
+        # the same half/double correction and 60-200 fold the dataset uses.
+        measured = resolve_tempo(found.item.bpm, genre or "", source="audius")
+        if measured is not None:
+            tempo, tempo_estimated = measured.tempo, False
+            if resolved.tier is Tier.GENRE:
+                # A genre estimate only knew the genre's typical tempo. With the
+                # real one, the energy and valence terms that depend on tempo
+                # (and the Plot Twist filter below) vary from track to track.
+                point = genre_estimate(tagged.tags, tempo=tempo) or point
     if intent is Intent.PLOT_TWIST and not passes_valence_contrast(
         point.valence, profile_valence
     ):
@@ -502,7 +507,7 @@ def _stand_in(
             title=track.title,
             energy=clip01(point.energy),
             valence=clip01(point.valence),
-            tempo=point.tempo,
+            tempo=tempo,
             danceability=point.danceability,
             tags=sorted(genres),
             duration_sec=track.duration_sec,
@@ -513,7 +518,7 @@ def _stand_in(
         intent=intent,
         context=found.context,
         artist=found.source.name if found.source is not None else None,
-        genre=found.genre or _primary_genre(genres, genre_profile),
+        genre=genre,
         side_a_genre=genre_profile.top_genre,
         inferred_genres=genres,
         tier=resolved.tier.value,
@@ -523,7 +528,7 @@ def _stand_in(
         score=0.0,
         origin=Origin.LIVE,
         live=info,
-        tempo_estimated=resolved.tier is not Tier.EXACT,
+        tempo_estimated=tempo_estimated,
     )
     return LivePick(track, candidate, found.item.rank)
 

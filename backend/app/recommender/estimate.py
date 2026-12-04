@@ -105,13 +105,15 @@ def artist_estimate(artist: str, vector_index: VectorIndex) -> FeaturePoint | No
     return None if key is None else vector_index.artist_point(key)
 
 
-def genre_estimate(tags: Sequence[str]) -> FeaturePoint | None:
+def genre_estimate(tags: Sequence[str], tempo: float | None = None) -> FeaturePoint | None:
     """Features built from genre and mood tags, or None when no tag matches.
 
     The priors of the matched genres are averaged. Mood deltas (the mean over
     the mood tags) are added. The tempo is the genre's typical BPM, since a
-    Side A `Track` has none. No jitter, so the result is a pure function of the
-    tags. With only mood tags the neutral default prior is used.
+    Side A `Track` has none, unless the caller knows a measured `tempo`: it then
+    replaces the typical one in the tempo terms and in the result. No jitter,
+    so the result is a pure function of the arguments. With only mood tags the
+    neutral default prior is used.
     """
     genres: list[str] = []
     moods: list[str] = []
@@ -131,7 +133,7 @@ def genre_estimate(tags: Sequence[str]) -> FeaturePoint | None:
         energy=sum(p.energy for p in priors) / count,
         valence=sum(p.valence for p in priors) / count,
         danceability=sum(p.danceability for p in priors) / count,
-        tempo=sum(p.tempo for p in priors) / count,
+        tempo=tempo if tempo is not None else sum(p.tempo for p in priors) / count,
     )
     deltas = [mood_deltas(m) for m in moods]
     energy_delta = sum(d[0] for d in deltas) / len(deltas) if deltas else 0.0

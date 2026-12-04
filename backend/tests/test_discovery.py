@@ -602,6 +602,29 @@ async def test_a_missing_or_odd_play_count_is_no_popularity(plays):
     assert first.rank is None
 
 
+@pytest.mark.parametrize("raw,expected", [(125, 125.0), (98.5, 98.5), (0, None), (-3, None),
+                                          (None, None), ("fast", None), (True, None)])
+async def test_an_audius_bpm_is_kept_only_when_positive(raw, expected):
+    payload = audius_payload(bpm=raw)
+    provider, _ = provider_for(routes({"/v1/tracks/trending": payload}))
+    [first, *_] = await provider.genre_trending("metal", 10, "week")
+    assert first.bpm == expected
+
+
+async def test_the_bpm_survives_the_cache_and_the_enrichment():
+    handler = routes({"/v1/tracks/trending": audius_payload(bpm=121)})
+    provider, seen, _ = cached_provider(handler, feature_index=FeatureIndex.from_rows([]))
+    first = await provider.genre_trending("metal", 10, "week")
+    second = await provider.genre_trending("metal", 10, "week")
+    assert len(seen) == 1
+    assert first[0].bpm == second[0].bpm == 121.0
+
+
+async def test_only_audius_tracks_carry_a_bpm():
+    provider, _ = provider_for(routes({"/artist/117/top": TOP}))
+    assert all(d.bpm is None for d in await provider.artist_top_tracks("117", 10))
+
+
 async def test_the_audius_app_name_is_configurable():
     provider, seen = provider_for(
         routes({"/v1/tracks/trending": AUDIUS}), audius_app_name="my-app"

@@ -358,6 +358,78 @@ async def test_same_vibe_may_use_a_related_artist_that_is_on_side_a():
     assert "Blind" in titles(pool)
 
 
+# --- Audius BPM -------------------------------------------------------------------
+
+
+def bpm_pick(pool: LivePool, title: str) -> LivePick:
+    return next(p for p in pool.picks if p.track.title == title)
+
+
+async def audius_pool(*tracks):
+    provider = metal_provider(trending={"metal": list(tracks)}, charts={})
+    return await pool_for(SAME, provider)
+
+
+def audius(native: str, title: str, bpm=None):
+    return dtrack(native, f"Indie {native}", title, source=Source.AUDIUS, tags=["Metal"], bpm=bpm)
+
+
+async def test_an_audius_bpm_is_the_measured_tempo_and_is_not_estimated():
+    pool = await audius_pool(audius("a1", "Measured", 120), audius("a2", "Unmeasured"))
+    measured, unmeasured = bpm_pick(pool, "Measured"), bpm_pick(pool, "Unmeasured")
+    assert measured.candidate.row.tempo == 120.0
+    assert measured.candidate.tempo_estimated is False
+    # Without a BPM the genre's typical tempo stays, flagged as an estimate.
+    assert unmeasured.candidate.row.tempo == GENRE_PRIORS["metal"].tempo
+    assert unmeasured.candidate.tempo_estimated is True
+
+
+@pytest.mark.parametrize(
+    "raw,expected",
+    [
+        (300, 150.0),  # metal runs 65-190: half of 300 is inside, so it is halved
+        (35, 70.0),  # doubled into the range
+        (30, 60.0),  # doubling still falls outside the range: folded into 60-200
+        (400, 200.0),  # plausible raw BPM, halving lands outside: folded down to 200
+    ],
+)
+async def test_an_audius_bpm_gets_the_genre_range_correction_and_the_fold(raw, expected):
+    pool = await audius_pool(audius("a1", "Odd", raw))
+    pick = bpm_pick(pool, "Odd")
+    assert pick.candidate.row.tempo == expected
+    assert pick.candidate.tempo_estimated is False
+
+
+@pytest.mark.parametrize("raw", [10, 1000])
+async def test_an_implausible_audius_bpm_is_ignored(raw):
+    pool = await audius_pool(audius("a1", "Bad", raw))
+    pick = bpm_pick(pool, "Bad")
+    assert pick.candidate.row.tempo == GENRE_PRIORS["metal"].tempo
+    assert pick.candidate.tempo_estimated is True
+
+
+async def test_the_bpm_feeds_the_genre_estimate_of_energy_and_valence():
+    pool = await audius_pool(audius("a1", "Slow", 70), audius("a2", "Fast", 180))
+    slow, fast = bpm_pick(pool, "Slow").candidate.row, bpm_pick(pool, "Fast").candidate.row
+    assert slow.valence < fast.valence and slow.energy < fast.energy
+
+
+async def test_a_deezer_track_never_gets_a_measured_tempo():
+    pool = await pool_for(SAME, metal_provider())
+    chart = bpm_pick(pool, "Chart One")
+    assert chart.candidate.tempo_estimated is True
+
+
+async def test_an_exact_dataset_match_keeps_its_row_features_but_takes_the_audius_tempo():
+    data = [*rows(), drow("x2", artist="Indie a1", title="Known", tags=["metal"], valence=0.2, tempo=150.0)]
+    provider = metal_provider(trending={"metal": [audius("a1", "Known", 100)]}, charts={})
+    pool = await pool_for(SAME, provider, data_rows=data)
+    pick = bpm_pick(pool, "Known")
+    assert pick.candidate.live.tier == "exact"
+    assert pick.candidate.row.valence == 0.2
+    assert pick.candidate.row.tempo == 100.0
+
+
 # --- Plot Twist -------------------------------------------------------------------
 
 
@@ -414,10 +486,69 @@ async def test_plot_twist_note_info_has_both_genres():
     assert (info.side_a_genre, info.genre) == ("metal", "latin")
 
 
-async def test_plot_twist_with_no_contrasting_genre_is_empty_and_asks_nothing():
+class PickGenre(ScriptedRandom):
+    """A `ScriptedRandom` whose tie-break `choice` prefers one named genre."""
+
+    def __init__(self, genre: str, ints: tuple[int, ...] = ()) -> None:
+        super().__init__(ints)
+        self.genre = genre
+
+    def choice(self, seq):  # type: ignore[override]
+        self.calls.append("choice")
+        return self.genre if self.genre in seq else seq[0]
+
+
+MID_PROFILE = {"energy": 0.5, "valence": 0.54, "tempo": 120.0}
+
+
+def mid_valence_provider(**overrides) -> FakeProvider:
+    """Metal tracks seen from a mid-valence profile (0.54): only some contrast.
+
+    Estimated valence by track: with BPM 120 and the Aggressive mood 0.204 (0.336
+    from the profile, passes), without a BPM 0.244 (0.296, fails), and a plain
+    chart track 0.364 (fails).
+    """
+    config = dict(
+        charts={"metal": [dtrack("c1", "Chart Band", "Plain Chart Song")]},
+        trending={
+            "metal": [
+                dtrack("a1", "Indie A", "Aggressive With Tempo", source=Source.AUDIUS,
+                       tags=["Metal", "Aggressive"], bpm=120),
+                dtrack("a2", "Indie B", "Aggressive No Tempo", source=Source.AUDIUS,
+                       tags=["Metal", "Aggressive"]),
+            ]
+        },
+    )
+    config.update(overrides)
+    return FakeProvider(**config)
+
+
+async def test_plot_twist_from_a_mid_valence_profile_builds_a_live_pool():
+    provider = mid_valence_provider()
+    pool = await pool_for(
+        TWIST, provider, rng=PickGenre("metal", ints=(1,)), profile=MID_PROFILE
+    )
+    assert pool.contrast_genres == ("metal",)
+    assert titles(pool) == ["Aggressive With Tempo"]
+    assert provider.kinds()["chart"] == 1 and provider.kinds()["trending"] == 1
+
+
+async def test_plot_twist_keeps_the_track_level_contrast_filter_at_a_mid_profile():
+    pool = await pool_for(
+        TWIST, mid_valence_provider(), rng=PickGenre("metal", ints=(1,)), profile=MID_PROFILE
+    )
+    for pick in pool.picks:
+        assert abs(pick.candidate.row.valence - MID_PROFILE["valence"]) >= 0.3 - 1e-9
+    assert not {"Plain Chart Song", "Aggressive No Tempo"} & set(titles(pool))
+
+
+async def test_plot_twist_asks_for_genres_even_when_no_track_will_contrast():
+    # Nothing in the chart passes, so the pool is empty, and the caller's
+    # catalog fallback takes over (see test_side_b_live).
     provider = contrast_provider()
-    pool = await pool_for(TWIST, provider, profile={"energy": 0.5, "valence": 0.5, "tempo": 120.0})
-    assert len(pool) == 0 and provider.calls == []
+    pool = await pool_for(TWIST, provider, rng=PickGenre("latin", ints=(1,)), profile=MID_PROFILE)
+    assert len(pool) == 0
+    assert pool.contrast_genres == ("latin",) and provider.kinds()["chart"] == 1
 
 
 def test_choose_contrast_genre_takes_the_farthest_valence():
@@ -455,13 +586,25 @@ def test_choose_contrast_genre_excludes_given_genres():
     )
 
 
-def test_every_eligible_genre_passes_both_contrast_tests():
-    for valence in (0.05, 0.2, 0.3, 0.7, 0.85):
+def test_the_chosen_genre_has_the_largest_distance_with_no_minimum():
+    for valence in (0.05, 0.2, 0.3, 0.54, 0.7, 0.85):
         genre = choose_contrast_genre(valence, ScriptedRandom())
-        if genre is None:
-            continue
-        assert abs(GENRE_PRIORS[genre].valence - valence) >= 0.3 - 1e-9
-        assert abs(genre_estimate([genre]).valence - valence) >= 0.3 - 1e-9
+        assert genre is not None
+        live = set(DEEZER_GENRES.values()) | set(AUDIUS_GENRES)
+        best = max(abs(GENRE_PRIORS[g].valence - valence) for g in live)
+        assert abs(GENRE_PRIORS[genre].valence - valence) >= best - CONTRAST_TIE_WINDOW - 1e-9
+
+
+def test_a_mid_valence_profile_still_gets_a_contrasting_genre_below_0_3():
+    genre = choose_contrast_genre(0.54, ScriptedRandom())
+    assert genre is not None
+    assert abs(GENRE_PRIORS[genre].valence - 0.54) < 0.3
+
+
+def test_mid_valence_ties_are_broken_by_the_rng():
+    # metal (0.26), ambient (0.24), latin and reggae (0.21) are within the window.
+    picks = {choose_contrast_genre(0.54, PickGenre(g)) for g in ("metal", "reggae", "latin")}
+    assert picks == {"metal", "reggae", "latin"}
 
 
 def test_contrast_genres_have_a_live_source():

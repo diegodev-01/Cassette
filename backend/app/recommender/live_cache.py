@@ -17,6 +17,9 @@ Cached tracks keep their `playback` URLs. Some of those are signed and
 short-lived (Deezer previews last about 15 minutes), so the 10-minute freshness
 rule that the client applies to `playback` URLs still matters: the cache never
 extends the life of a URL, it only delays when the backend asks for a new one.
+The default TTL is 300 s (at most 600 s), so a URL served from the cache still
+has most of its life left, and the client's one re-resolve on a playback error
+covers the rest.
 
 The clock is injectable so tests can move time without sleeping.
 """

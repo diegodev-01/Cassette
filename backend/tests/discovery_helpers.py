@@ -21,8 +21,12 @@ def dtrack(
     duration: int = 200,
     source: Source = Source.DEEZER,
     tags: list[str] | None = None,
+    bpm: float | None = None,
 ) -> DiscoveredTrack:
-    """A playable discovered track (`dz_<native>` unless another `source`)."""
+    """A playable discovered track (`dz_<native>` unless another `source`).
+
+    `bpm` is the raw Audius BPM a discovered track may carry.
+    """
     return DiscoveredTrack(
         Track(
             track_id=make_track_id(source, native),
@@ -37,6 +41,7 @@ def dtrack(
             tags=tags or [],
         ),
         rank,
+        bpm,
     )
 
 

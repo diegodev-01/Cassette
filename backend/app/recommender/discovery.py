@@ -8,7 +8,8 @@ artists' top tracks, genre charts, and an artist's tracks on other catalogs.
 (checked live):
 
 * Deezer: artists, related artists, top tracks and genre charts.
-* Audius: trending tracks of a genre (`GET /v1/tracks/trending?genre=`). It
+* Audius: trending tracks of a genre (`GET /v1/tracks/trending?genre=`), with
+  their `bpm` when the artist set one (it is often null). It
   also has `/v1/users/search`, `/v1/users/{id}/related` and
   `/v1/users/{id}/tracks`, but a name search returns fan accounts that share
   the name (four "Slipknot" users), so an artist cannot be identified safely.
@@ -47,6 +48,7 @@ Side B assembly turns into a fallback reason.
 
 import asyncio
 import logging
+import math
 from collections import Counter
 from collections.abc import Awaitable, Callable, Hashable
 from dataclasses import dataclass
@@ -116,13 +118,17 @@ class RelatedArtist:
 
 @dataclass(frozen=True)
 class DiscoveredTrack:
-    """A playable track and its popularity `rank` (None when unknown).
+    """A playable track, its popularity `rank` and its measured `bpm`.
 
-    `rank` is Deezer's: an integer where a higher value means more popular.
+    `rank` is None when unknown. It is the Deezer `rank` or the Audius play
+    count, where a higher value means more popular. `bpm` is the raw tempo an
+    Audius track reports (None when absent or not positive). It is not
+    corrected here: see `app.dataset.heuristics.resolve_tempo`.
     """
 
     track: Track
     rank: int | None = None
+    bpm: float | None = None
 
 
 class DiscoveryProvider(Protocol):
@@ -189,6 +195,14 @@ def _plays_of(raw: Any) -> int | None:
     if isinstance(plays, bool) or not isinstance(plays, (int, float)):
         return None
     return int(plays) if plays >= 0 else None
+
+
+def _bpm_of(raw: Any) -> float | None:
+    """The Audius `bpm` when it is a positive finite number, else None."""
+    bpm = raw.get("bpm") if isinstance(raw, dict) else None
+    if isinstance(bpm, bool) or not isinstance(bpm, (int, float)):
+        return None
+    return float(bpm) if math.isfinite(bpm) and bpm > 0 else None
 
 
 def _rank_of(raw: Any) -> int | None:
@@ -349,6 +363,7 @@ class LiveDiscovery:
         parser: Any = DeezerAdapter,
         key: str = "data",
         popularity: Callable[[Any], int | None] = _rank_of,
+        tempo: Callable[[Any], float | None] | None = None,
     ) -> tuple[DiscoveredTrack, ...]:
         """Playable tracks of a track list payload, in the catalog's order.
 
@@ -360,7 +375,11 @@ class LiveDiscovery:
         for raw in self._items(payload, key):
             parsed = normalize_items(parser.source, [raw], parser.parse)
             if parsed and is_playable(parsed[0]):
-                found.append(DiscoveredTrack(parsed[0], popularity(raw)))
+                found.append(
+                    DiscoveredTrack(
+                        parsed[0], popularity(raw), tempo(raw) if tempo is not None else None
+                    )
+                )
         return tuple(found)
 
     def _enrich(self, found: tuple[DiscoveredTrack, ...]) -> list[DiscoveredTrack]:
@@ -368,7 +387,8 @@ class LiveDiscovery:
             return list(found)
         tracks = enrich_tracks([d.track for d in found], self._feature_index)
         return [
-            DiscoveredTrack(track, d.rank) for track, d in zip(tracks, found, strict=True)
+            DiscoveredTrack(track, d.rank, d.bpm)
+            for track, d in zip(tracks, found, strict=True)
         ]
 
     async def find_artist(self, name: str) -> str | None:
@@ -462,7 +482,9 @@ class LiveDiscovery:
                     "app_name": self._audius.app_name,
                 },
             )
-            return self._parse_tracks(payload, self._audius, popularity=_plays_of)
+            return self._parse_tracks(
+                payload, self._audius, popularity=_plays_of, tempo=_bpm_of
+            )
 
         found = await self._lookup(("audius", "trending", audius_genre, window, limit), fetch, ())
         return self._enrich(found)

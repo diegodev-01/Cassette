@@ -261,6 +261,15 @@ def test_genre_estimate_with_audius_lofi_and_trap():
     assert genre_estimate(["Trap"]) == expected_point(["hip-hop"])
 
 
+def test_genre_estimate_without_a_tempo_is_unchanged_and_with_one_uses_it():
+    typical = genre_estimate(["metal"])
+    assert genre_estimate(["metal"], tempo=None) == typical
+    assert genre_estimate(["metal"], tempo=typical.tempo) == typical
+    slow = genre_estimate(["metal"], tempo=70.0)
+    assert slow.tempo == 70.0
+    assert slow.energy < typical.energy and slow.valence < typical.valence
+
+
 def test_mood_delta_is_applied_on_top_of_the_genre():
     plain = genre_estimate(["Electronic"])
     moody = genre_estimate(["Electronic", "Melancholy"])

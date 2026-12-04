@@ -236,11 +236,11 @@ def test_invalid_construction_is_rejected(ttl, size):
 
 def test_cache_settings_defaults_and_bounds():
     settings = Settings(_env_file=None)
-    assert settings.side_b_live_cache_ttl_sec == 600
+    assert settings.side_b_live_cache_ttl_sec == 300
     assert settings.side_b_live_cache_max_entries == 512
     assert Settings(_env_file=None, side_b_live_cache_ttl_sec=60).side_b_live_cache_ttl_sec == 60
-    assert Settings(_env_file=None, side_b_live_cache_ttl_sec=900).side_b_live_cache_ttl_sec == 900
-    for bad in (59, 901):
+    assert Settings(_env_file=None, side_b_live_cache_ttl_sec=600).side_b_live_cache_ttl_sec == 600
+    for bad in (59, 601, 900):
         with pytest.raises(ValueError):
             Settings(_env_file=None, side_b_live_cache_ttl_sec=bad)
     with pytest.raises(ValueError):

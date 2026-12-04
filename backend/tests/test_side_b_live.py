@@ -799,6 +799,114 @@ async def test_notes_are_rebuilt_on_the_final_smoothed_order():
             assert here.group(2) == there.group(1)
 
 
+async def test_a_measured_audius_bpm_is_not_marked_estimated_in_transitions():
+    tracks = [
+        dtrack(f"b{i}", f"Indie {i}", f"Beat {i}", rank=i, source=Source.AUDIUS,
+               tags=["Metal"], bpm=136 + i)
+        for i in range(1, 10)
+    ]
+    response = await run(SAME, FakeProvider(trending={"metal": tracks}))
+    assert mix(response) == {"live": len(response.side_b_tracks)}
+    transitions = [
+        re.search(r"Smooth transition from (\d+) to (\d+) BPM( \(estimated\))?\.", n)
+        for n in notes(response)
+    ]
+    found = [m for m in transitions if m]
+    assert found
+    assert all(m.group(3) is None for m in found)
+
+
+async def test_a_bpmless_audius_track_keeps_the_estimated_transition_note():
+    tracks = [
+        dtrack(f"n{i}", f"Indie {i}", f"Beat {i}", rank=i, source=Source.AUDIUS, tags=["Metal"])
+        for i in range(1, 10)
+    ]
+    response = await run(SAME, FakeProvider(trending={"metal": tracks}))
+    found = [
+        m
+        for n in notes(response)
+        if (m := re.search(r"Smooth transition from (\d+) to (\d+) BPM( \(estimated\))?\.", n))
+    ]
+    assert found and all(m.group(3) == " (estimated)" for m in found)
+
+
+# --- Plot Twist from a mid-valence profile ------------------------------------------------------------------
+
+
+def mid_rows():
+    return [
+        drow("mid", artist="Mid Artist", title="Middle Song", tags=["pop"], valence=0.54, energy=0.6, tempo=120.0),
+        # Catalog contrast: valence 0.88 is 0.34 above the profile.
+        *[
+            drow(f"hh{i}", artist=f"Joyful {i}", tags=["latin"], energy=0.7, valence=0.88, tempo=110.0 + i)
+            for i in range(1, 9)
+        ],
+    ]
+
+
+def mid_side():
+    return [playable(Source.DEEZER, "sm1", "Mid Artist", "Middle Song")]
+
+
+class FirstGenreRandom(random.Random):
+    """A seeded RNG whose Plot Twist tie-break and genre count are fixed."""
+
+    def __init__(self, genre: str) -> None:
+        super().__init__(0)
+        self.genre = genre
+
+    def randint(self, a, b):  # type: ignore[override]
+        return 1
+
+    def choice(self, seq):  # type: ignore[override]
+        return self.genre if self.genre in seq else seq[0]
+
+
+async def run_mid(provider, genre="metal"):
+    rows = mid_rows()
+    return await build_side_b(
+        mid_side(),
+        Intent.PLOT_TWIST,
+        1800,
+        vector_index=VectorIndex.from_rows(rows),
+        feature_index=FeatureIndex.from_rows(rows),
+        adapters=[CatalogAdapter(catalog_for(rows))],
+        client=None,
+        settings=make_settings(),
+        live=provider,
+        rng=FirstGenreRandom(genre),
+    )
+
+
+def aggressive_metal(n: int, start: int = 0):
+    return [
+        dtrack(f"mm{start + i}", f"Indie {start + i}", f"Heavy {start + i}", rank=i,
+               source=Source.AUDIUS, tags=["Metal", "Aggressive"], bpm=120)
+        for i in range(n)
+    ]
+
+
+async def test_a_mid_valence_plot_twist_uses_live_tracks_and_the_catalog_fills_the_rest():
+    provider = FakeProvider(trending={"metal": aggressive_metal(4)})
+    response = await run_mid(provider)
+    counts = mix(response)
+    assert counts["live"] == 4 and counts["catalog"] >= 1
+    assert response.fallback_reason is FallbackReason.TOO_FEW_LIVE
+    live = [e for e in response.side_b_tracks if e.origin is Origin.LIVE]
+    assert {e.track.source for e in live} == {Source.AUDIUS}
+
+
+async def test_a_mid_valence_plot_twist_with_no_contrasting_track_is_all_catalog():
+    provider = FakeProvider(
+        charts={"metal": chart("m", 10)},
+        trending={"metal": chart("am", 10, 5, Source.AUDIUS)},
+    )
+    response = await run_mid(provider)
+    assert response.side_b_tracks
+    assert mix(response) == {"catalog": len(response.side_b_tracks)}
+    assert response.fallback_reason is FallbackReason.TOO_FEW_LIVE
+
+
 # --- logging --------------------------------------------------------------------------------------------------
 
 

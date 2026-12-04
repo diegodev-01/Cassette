@@ -40,9 +40,11 @@ class Settings(BaseSettings):
     side_b_live_min_fill: float = Field(default=0.85, ge=0.5, le=1.0)
 
     # In-memory cache of live discovery lookups, shared by the whole process.
-    # The TTL is capped at 15 minutes because Deezer preview URLs, which the
-    # cache keeps, are signed for about that long.
-    side_b_live_cache_ttl_sec: float = Field(default=600.0, ge=60.0, le=900.0)
+    # Deezer preview URLs, which the cache keeps, expire after about 900 s. The
+    # client treats a resolved link as fresh for 10 minutes and re-resolves it
+    # once on a playback error, so a 300 s default (600 s at most) keeps even
+    # the worst case, a link cached just before it was served, near expiry.
+    side_b_live_cache_ttl_sec: float = Field(default=300.0, ge=60.0, le=600.0)
     side_b_live_cache_max_entries: int = Field(default=512, ge=16, le=10_000)
 
     # Overall deadline for `POST /tracks/resolve` (lookups by track ID).

@@ -129,7 +129,7 @@ def test_live_defaults():
     assert s.side_b_live_artist_sample == 3
     assert s.side_b_live_request_cap == 20
     assert s.side_b_live_min_fill == 0.85
-    assert s.side_b_live_cache_ttl_sec == 600
+    assert s.side_b_live_cache_ttl_sec == 300
     assert s.side_b_live_cache_max_entries == 512
 
 
@@ -139,7 +139,7 @@ def test_live_defaults():
         ("side_b_live_artist_sample", (1, 5), (0, 6)),
         ("side_b_live_request_cap", (8, 40), (7, 41)),
         ("side_b_live_min_fill", (0.5, 1.0), (0.49, 1.01)),
-        ("side_b_live_cache_ttl_sec", (60, 900), (59, 901)),
+        ("side_b_live_cache_ttl_sec", (60, 600), (59, 601)),
     ],
 )
 def test_live_bounds(name, good, bad):
