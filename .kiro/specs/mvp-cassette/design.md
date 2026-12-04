@@ -591,7 +591,7 @@ Covers FR-05 (Phase 4). The frontend owns the player and the share payload. The 
 - **`SharePayloadV1`.** The shape is `{v:1, format, a: track_id[], b?: track_id[], d: TapeDesign, c?: contact}`. The envelope version `v` is still 1. `d` is a version 2 design when it is written, and a version 1 design in a link made earlier is still decoded and migrated (see "Tape Design Model").
   - `encodeShareUrl` builds the payload (`b` is omitted when Side B is empty, and `d` goes through `serializeTapeDesign`), compresses it with LZ-String `compressToEncodedURIComponent`, and returns `${baseUrl}#s=${encoded}`.
   - The hard cap is 1000 characters of the whole URL. Above it, generation is refused with `{ok: false, reason: "too_large", length}` and nothing is truncated. The UI says what to remove: the contact info, tracks, or label and dedication text. An invalid contact is refused with `reason: "invalid_contact"` and the failing field.
-  - The Share modal is not the only place that says so. A size meter shows the same length early, while the tape is being edited (see "Share size meter").
+  - The Share modal is not the only place that says so. The share link bar shows the same length early, while the tape is being edited (see "Share size meter" and "Share link bar").
   - `decodeSharePayload(hash)` returns `SharePayloadV1 | null` and never throws. It rejects an `s` value longer than 2000 characters before decompressing, and a decompressed text longer than 20000 characters before `JSON.parse`. It validates `v`, `format`, the ID regex `^(sc|sp|dz|it|jm|au|ds)_[A-Za-z0-9]{1,64}$`, at most 100 IDs per side, `parseTapeDesign`, and the contact. A track ID may appear once on the whole tape: a repeat inside a side or on both sides is rejected. The result is built field by field from own properties, so `__proto__` and `constructor` keys in the input have no effect. A failure shows "This tape can't be opened."
   - Side B explainability notes are not shared.
   - The recipient flow reads `#s=` at start and on `hashchange`, then removes the fragment with `history.replaceState` and never logs it. A valid payload shows a "Shared tape" card (J-Card title, format, counts) with "Open" and "Dismiss". "Open" asks for confirmation when there are unsaved changes, resolves the tracks through `POST /tracks/resolve` (cached metadata fills in tracks the backend does not return, and the rest become unavailable placeholders), and loads the format, design and tracks as a new tape with no `tapeId`. It is not saved until the user presses "Save tape".
@@ -632,11 +632,11 @@ Covers FR-05 (Phase 4). The frontend owns the player and the share payload. The 
   3. **Raise the cap.** The QR code and a link can carry far more. The NFC limit (868 bytes) is the tighter one, and it is already measured separately.
 - **Share size meter.**
   - `measureShare(mixtape, contact?, baseUrl) -> {length, limit: 1000, ok, nfcBytes, nfcOk}` (`src/share/measure.ts`) reuses `encodeShareUrl`, so it gives the same length as the Share modal. A contact that is not valid is left out of the measure, because the Share modal asks for a fix first. `nfcBytes` is the URL size in UTF-8 bytes and `nfcOk` is `nfcBytes <= 868`.
-  - The meter (`ShareSizeMeter`) sits in the Deck column, under the player and, outside mobile, under the capacity bar (see "Console and UI"), and reads "Shareable link: 742 / 1000". The contact form state lives in `App` (`useContactForm`), so the meter counts the contact typed in the Share modal. The tape is measured 250 ms after the last change (debounce), not on every keystroke.
+  - The readout lives in the share link bar under the header (see "Share link bar"), as "742 / 1000" with an icon, and as "Shareable link: 742 / 1000" for assistive technology. It replaces the former Deck meter (`ShareSizeMeter`, removed). The logic is the hook `useShareSize` (`src/share/useShareSize.ts`), the messages are in `src/share/shareMessages.ts`. The contact form state lives in `App` (`useContactForm`), so the readout counts the contact typed in the Share modal. The tape is measured 250 ms after the last change (debounce), not on every keystroke.
   - Thresholds: normal below 850 characters (85% of the cap), warning from 850 up to 1000 (the text adds "(nearly full)"), and over above 1000. Over shows "Too big to share — remove the contact info, shorten the labels, or remove tracks". Each state also has an icon, so colour is not the only cue.
   - When the tape is over, it names the biggest contributor with at most three extra measurements: the tape without the contact, and the tape with empty label and dedication text. If removing the contact is enough, it says so. If clearing the label and dedication text is enough, it says so. If both are enough, it names the one that saves more. If only both together are enough, it says that. If neither helps, it says the track list is the biggest part.
-  - With Web NFC supported, the meter also shows "NFC tag: fits" or "NFC tag: too big" (868 UTF-8 bytes). A link between 869 and 1000 characters fits in a link and a QR code, but not on an NTAG216 tag.
-  - Accessibility: the meter is not a live region. A separate `role="status"` `aria-live="polite"` region speaks only when the state changes (normal, warning, over), never on a change that keeps the state, and not for the first state shown.
+  - With Web NFC supported, the readout also says "NFC tag: fits" or "NFC tag: too big" (868 UTF-8 bytes), in its text for assistive technology. A link between 869 and 1000 characters fits in a link and a QR code, but not on an NTAG216 tag.
+  - Accessibility: the readout is not a live region. The bar's one `role="status"` `aria-live="polite"` region speaks only when the state changes (normal, warning, over), never on a change that keeps the state, and not for the first state shown. The same region says "Copied!" after Copy link.
   - It is feedback only. It never blocks editing or adding tracks, and the Share modal keeps its refusal.
 - **QR.**
   - The share URL is rendered as an SVG (`qrcode.react`, error correction level M, 4-module quiet zone, no automatic level boost) only when encoding succeeded. When the payload is too large nothing is drawn, and the reason is shown instead.
@@ -660,8 +660,9 @@ The app is one console that is as tall as the screen. The layout depends on the 
 | | Desktop (1024px and up) | Tablet (768 to 1023px) | Mobile (below 768px) |
 | --- | --- | --- | --- |
 | Page | Exactly the screen height, **no page scroll**. | Stacked, the page scrolls, and the header is sticky so New, Save, Library and Share stay in reach. | Exactly the screen height, no page scroll. The header and the bottom bar stay put, and the area between them (`main`) scrolls inside itself: the Deck, then the Workbench at its natural height. |
-| Header | Wordmark, tape title with an unsaved marker, and New, Save, Library and Share. | Same. | Wordmark, New and Save only. |
-| Deck | Left column: the player with the full cassette and the equalizer, the capacity bar and the share size meter. It scrolls inside itself if it is taller than the screen. | Above the Workbench, with a compact cassette and no equalizer. | Compact, as on tablet. The capacity bar is in the Side A panel. |
+| Header | Wordmark, tape title with an unsaved marker, and New, Save and Library. Share is not a header button: the share link bar under the header has it. | Same. | Wordmark, New and Save only. |
+| Share link bar | 34px strip under the header: status LED, link, size, **Copy link**, **Share…**. | Same. | 28px strip: LED and label, size and **Copy link**. Share is in the bottom bar. |
+| Deck | Left column: the player in two columns (cassette with its time bar, and the VFD telemetry with the flip and hiss controls and a short equalizer), with the transport in one row under both. It scrolls inside itself if it is taller than the screen. | Above the Workbench: one compact VFD line, a compact cassette with its time bar, and no equalizer. | Compact, as on tablet. |
 | Workbench | Right column. Tabs: **Side A**, **Side B**, **Studio**. The panel scrolls inside itself. | Under the Deck, at least 28rem tall, same tabs. | One panel at a time, switched from the bottom bar (no tab list). |
 | Library | A drawer from the right (28rem wide at most). | Same. | A bottom sheet. |
 | Share | A modal. | Same. | A full-height sheet. |
@@ -672,10 +673,12 @@ The app is one console that is as tall as the screen. The layout depends on the 
 - On mobile and tablet the Workbench is below the Deck and may be out of view, so choosing a panel (a bottom bar button, or a tab on tablet) scrolls the Workbench to the top of the scrolling area (an instant jump with reduced motion). From 1024px both are on screen and nothing scrolls.
 - **Scroll containers are `position: relative`.** Visually hidden (`sr-only`) text is absolutely positioned, and `overflow` clips an absolute child only when the container is its containing block. The page root, the Deck column, the Workbench, its panels and the dialog body are all `relative`; without it the hidden labels of rows below the fold stretched the page by up to 317 px at 1280 x 800.
 - A received tape (a share link) is a "Shared tape" card above the console, at most 45% of the screen tall and scrollable. It is not a modal, so it does not block editing.
-- On desktop the Deck shows the capacity of the side the Workbench is on. On mobile the Side A tab shows its own capacity bar, and the Side B tab always does.
+- **Capacity bar location.** The capacity bar is at the top of the Side A tab and of the Side B tab (when Side B has tracks), on every screen size, and not in the Deck. Reason: capacity matters while tracks are added or removed, which happens in those tabs, and the Deck is height-constrained. It also removes the rule that made the Deck follow the active tab. The bar, its rules and its messages are unchanged.
 - The Studio mounts the first time its tab is opened and stays mounted after that, so its open section and what was typed are kept. On mobile it lives in a sheet, and the sheet closes into the Studio tab if the screen widens. A Studio tab left selected on a wider screen shows Side A while the screen is narrow, and comes back when it widens.
 
 ### Library drawer and Share modal
+
+The Share modal opens from **Share…** in the share link bar (focus returns to that button when it closes), or from **Share** in the bottom bar on mobile. There is no Share button in the header, and no share trigger in the Deck.
 
 - The **Library** (saved tapes) is a `Dialog` (drawer, or bottom sheet on mobile). Loading a tape closes it. Focus returns to the Library button.
 - The **Share modal** is a `Dialog` named "Share", with the description "Send this tape as a link, a QR code or an NFC tag." Its body is the `SharePanel` component, in this order:
@@ -734,8 +737,47 @@ The look is a cassette deck: a matte black chassis, a brushed aluminium faceplat
   | System stack | `printed` | n/a | none |
 
   `printed` adds no font. A small OFL face was not needed: the system condensed sans reads well on a label, works offline, and costs nothing to load.
-- **Deck display.** The VFD shows the side, the track number, the elapsed and remaining time, the tape format and the status in VT323 (ASCII only: digits, A to Z, ":" and "-"). The glass is `aria-hidden`. The same information is in an **`sr-only` sentence** (`deckSummary`, for example "Deck display: side A, track 2, C-60, playing, 01:12 elapsed, 02:48 remaining.") that is **not** a live region, so the clock ticking every second is never announced. Live announcements stay with the toast region and the player notices.
+- **Deck display.** The VFD shows the side, the track number, the elapsed and remaining time, the tape format and the status in VT323 (ASCII only: digits, A to Z, ":" and "-"). The glass is `aria-hidden`. (The layout of the display is described in "Deck layout and time bar".) The same information is in an **`sr-only` sentence** (`deckSummary`, for example "Deck display: side A, track 2, C-60, playing, 01:12 elapsed, 02:48 remaining.") that is **not** a live region, so the clock ticking every second is never announced. Live announcements stay with the toast region and the player notices.
 - **Controls.** Keys (`ui-button`), tabs, choices (`ui-choice`), fields (`ui-field`) and paper (`ui-paper`) are shared classes in `index.css`. With a mouse a button is 40px tall (32px for the small ones) and a field 42px. Below 768px wide, and on touch devices (`pointer: coarse`), buttons, fields and deck keys are at least 44px tall. The bottom bar items (56px) and the Studio sub-tabs are 44px or more, and the swatches and radio labels are `min-h-11`.
+
+### Deck layout and time bar
+
+- **One Play/Pause toggle.** The transport has one key between Rewind and Fast-forward, not two. Its accessible name is "Play" when stopped or paused and "Pause" while playing (or loading), and its icon follows. Because the name changes, it carries **no `aria-pressed`**: per WAI-ARIA a toggle uses either a changing name or `aria-pressed`, never both. The latched look is `data-state="playing|paused|stopped"`: depressed, with the amber bar LED lit while playing, a grey bar while paused. Behaviour is the same as before: stopped or paused runs the Play handler (AudioContext creation and resume, `audio.play()` in the click, the click sound), playing runs Pause, and offline disables it only while it would start playback (Pause stays available), with the same message. Space and Enter work as on any native button. The Side B row Play and Pause buttons are unchanged. Rewind and Fast-forward keep `aria-pressed` (they hold a scrub).
+- **Time bar.** One thin strip (6px) along the bottom edge of the tape window, inside the deck shell, with VFD digits for the side's elapsed time at its left end and the time left at its right end. It is the only progress display: there is no bar outside the deck, and with reduced motion the cassette draws none of its own (the strip stays). It is a `role="progressbar"` named "Side progress", with `aria-valuemin`, `aria-valuemax`, `aria-valuenow` and a value text such as "03:12 of 30:00, Side A". It is not a live region, so a tick is not announced, and its digits are `aria-hidden`.
+- **From `lg` (telemetry layout).** Two columns: the cassette window on the left, and the VFD telemetry on the right with, top to bottom: the A/B LED pair (the side on the deck is lit), the tape format and the status (PLAY, PAUSE, FF, REW, STOP or OFFLINE); the title and the artist; the source badge, "30s preview" for a preview and "Track N of M"; the track elapsed and remaining; the side elapsed and remaining. Under the glass are Flip, the hiss toggle and a short equalizer. The transport is one row under both columns. Title and artist are one line each, cut with an ellipsis (`white-space: nowrap`), so a long name cannot change the height of the module, and they are in `title` and in the summary sentence.
+- **Below `lg`.** One compact VFD line, "#01/05 · SIDE A · 00:12 -03:08", and the status at its right. Under it, the compact cassette with its time bar, and beside it the title and artist (one line each, `aria-hidden`), the source badge, Flip and the hiss toggle. The glass is `aria-hidden`, nothing is shown twice, and there is one `sr-only` summary, as before. The summary now also names the track ("Track 1 of 5: Title by Artist, via Deezer, 30s preview.") and the side time.
+- **Flip room.** The cassette in the deck window is at most 20rem wide, the perspective is 1200px, and the window has 14px of padding above. Measured while turning: the card stays 9 to 10px inside the window on both sides and reaches at most 8px above it, inside the bay padding, so it never touches the telemetry column.
+
+### Share link bar
+
+- **What it is.** A slim chassis strip attached to the bottom edge of the header, 34px tall (28px on mobile). It is the divider between the header and the workspace, in the same sticky block as the header, and a landmark region named "Share bar". The tab order is header, share bar, workspace. The skip link still targets the Workbench.
+- **Contents, left to right.** (1) A status LED with its words: "Ready to share" (also while the link is nearly full), "Too big to share", "Add a track to share", or "Fix the contact info" when the contact form holds an invalid contact. The LED is a lit disc, or an empty ring when there is nothing to share. (2) The share link in VFD digits, one line cut with an ellipsis, `aria-hidden` and selectable (not on mobile). (3) The size readout "✓ 742 / 1000", with ⚠ from 850 and ✖ over 1000, and the same thresholds and announcements as before. (4) **Copy link**: one click, "Copied!" for 2 seconds in the polite region. It copies the link as it is at the click, not the one from 250 ms earlier. (5) **Share…**: opens the Share modal.
+- **States.** When the tape is too big, empty or has a contact to fix, Copy link is disabled, the label says why, and the button's description carries the full reason (the over message and the hint, or "Add a track to Side A to share the tape."). Share… stays enabled so the modal can say more.
+- **Mobile (below `md`).** A 28px strip with the LED and label, the size readout and Copy link. No link text and no Share…: Share stays in the bottom bar. The bar fits the zero-scroll layout at 360 x 740, so it is not hidden. The buttons are drawn small, but each is a hit area of 44px (a transparent button around a small face) that overhangs the strip over empty header and workspace padding. The same hit area applies on any touch device.
+- **Removed.** The Deck share size meter (`ShareSizeMeter`), the share trigger in the Deck and the header Share button no longer exist.
+
+### Measured viewport results
+
+Headless Chromium 151, API, audio and art mocked, service workers blocked, Side A with 5 tracks and Side B generated, deck playing. Overflow is the page's `scrollHeight` and `scrollWidth` beyond the viewport, in px.
+
+| Viewport | Page overflow (y / x) | Module height | Module in view | Notes |
+| --- | --- | --- | --- | --- |
+| 1280 x 720 | 0 / 0 | 408 | yes | |
+| 1280 x 800 | 0 / 0 | 408 | yes | |
+| 1366 x 768 | 0 / 0 | 408 | yes | |
+| 1440 x 900 | 0 / 0 | 417 | yes | |
+| 1920 x 1080 | 0 / 0 | 417 | yes | |
+| 1024 x 768 | 0 / 0 | 436 | yes | |
+| 768 x 1024 | 651 / 0 | 375 | yes | Tablet: the page scrolls by design (Deck above the Workbench). Not a target. |
+| 414 x 896 | 0 / 0 | 361 | yes | `main` scrolls inside itself (801px: the Workbench is below the Deck). |
+| 390 x 844 | 0 / 0 | 385 | yes | `main` scrolls inside itself (957px). |
+| 375 x 667 | 0 / 0 | 385 | yes | `main` scrolls inside itself (1067px). |
+| 360 x 740 | 0 / 0 | 385 | yes | `main` scrolls inside itself (1022px). |
+
+- Play/Pause, Flip, Rewind, Fast-forward, Copy link, Share… (or Share in the bottom bar), the three Workbench tabs (the bottom bar on mobile) were all in view. On the touch viewports (768 and below) every one measured at least 44 x 44 (Copy link 87 x 44, bottom bar buttons 56px tall).
+- Long text: a title of 80 characters and an artist of 80 characters were cut with an ellipsis, and the module height was identical to the one with short text at 1280 x 800, 1920 x 1080, 1024 x 768, 768 x 1024, 390 x 844 and 360 x 740. The full text is in `title` and in the summary.
+- Axe: no violation in the main view or in the Share modal at any of the eleven sizes after the fixes. It found two in the main view first: the share bar outside every landmark (it is now a region) and the scrollable search results with nothing focusable in them (the list is now focusable). Console errors: 0 at every size.
+- Not measured: real devices, and `color-contrast` over gradients (axe cannot decide it).
 
 ### Animations
 
@@ -744,13 +786,13 @@ Only `transform` and `opacity` animate. Nothing animated carries a filter, a blu
 | Motion | What it does | Length |
 | --- | --- | --- |
 | **Reel inertia** | The reels speed up when the tape starts, coast to a halt when it stops, and run 6 times faster on fast-forward and rewind. While the tape plays at normal speed the angle follows the playhead (90 degrees per second), so inertia shapes only the transitions. | Start 400 ms, stop 600 ms, catch-up time constant 250 ms |
-| **Flip** | The cassette turns over in 3D (`perspective`, a hidden back face) and the face swaps at the midpoint, with the click. Quick flips queue at most one more turn. The deck switches side at once: the audio never waits for the drawing. | 650 ms, midpoint 325 ms |
+| **Flip** | The cassette turns over in 3D (`perspective: 1200px`, a hidden back face) and the face swaps at the midpoint, with the click. Quick flips queue at most one more turn. The deck switches side at once: the audio never waits for the drawing. | 650 ms, midpoint 325 ms |
 | **Button** | A key moves down 2px on press and a latched key stays down. | 70 ms (60 to 90 ms) |
 | **Modal, sheet, drawer** | The backdrop fades. The modal rises and scales up slightly, a sheet slides up from the bottom, and a drawer slides in from the right. | 200 ms |
 | **Tab** | The bar under the selected Workbench tab slides. | 200 ms |
 | **Toast** | Slides up and fades in. | One short keyframe |
 
-- **Reduced motion** (`prefers-reduced-motion: reduce`): the reels do not spin, and a progress bar runs between them. The flip is **instant**: the face swaps at once and no timer runs. Key travel drops to 1px with no transition. Dialogs and the tab indicator have no transition, and the toast has no animation.
+- **Reduced motion** (`prefers-reduced-motion: reduce`): the reels do not spin, and the time bar of the deck (see "Deck layout and time bar") is the progress display. The flip is **instant**: the face swaps at once and no timer runs. Key travel drops to 1px with no transition. Dialogs and the tab indicator have no transition, and the toast has no animation.
 - **Performance rules.** The reel angle is written through refs in one `requestAnimationFrame` loop that runs only while the tape plays or scrubs and the tab is visible, never through React state. `will-change` is set only while a flip runs. Shadows and textures are static. The Studio's drawings are memoized and built on first open, and a decorative drawing is `aria-hidden`. Tests pin the motion rules (`src/styles/motion.test.ts`): durations, transform-only, no filter on the cassette, and the reduced-motion overrides.
 
 ## Open risks
