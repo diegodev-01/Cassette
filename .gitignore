@@ -15,3 +15,6 @@ dist/
 .env
 .env.*
 !.env.example
+
+# pnpm lockfile (the project uses package-lock.json)
+pnpm-lock.yaml
