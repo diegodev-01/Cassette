@@ -138,6 +138,7 @@ from pydantic import ValidationError
 
 from app.aggregator.dedup import dedup_key
 from app.dataset import DatasetRow, FeatureIndex, load_dataset
+from app.dataset.deezer_genres import DEEZER_GENRES
 
 # The heuristic tables and estimators live in `app.dataset.heuristics`, shared
 # with the Side B engine. They are imported here so this module (and its tests)
@@ -219,21 +220,9 @@ APP_NAME = "mixtape-resurrection"
 DEEZER_API = "https://api.deezer.com"
 AUDIUS_API = "https://api.audius.co"
 
-# Deezer genre IDs are matched against `/genre`; the names there are localised.
-DEEZER_GENRES: dict[int, str] = {
-    132: "pop",
-    152: "rock",
-    85: "alternative",
-    106: "electronic",
-    116: "hip-hop",
-    165: "r&b",
-    129: "jazz",
-    98: "classical",
-    144: "reggae",
-    197: "latin",
-    464: "metal",
-    466: "folk",
-}
+# `DEEZER_GENRES` (genre ID -> label) lives in `app.dataset.deezer_genres`, shared
+# with Side B discovery. IDs are matched against `/genre`; the names there are
+# localised.
 # Audius trending `genre` parameter -> canonical lowercase label.
 AUDIUS_GENRES: dict[str, str] = {
     "Electronic": "electronic",
