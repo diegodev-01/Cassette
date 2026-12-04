@@ -22,7 +22,7 @@ export function TrackSearch({ onAdd, getAddAvailability = ALWAYS_AVAILABLE }: Tr
 
   return (
     <section aria-labelledby="search-heading" className="flex flex-col gap-3">
-      <h2 id="search-heading" className="font-mono text-lg font-bold text-amber-400">
+      <h2 id="search-heading" className="font-display text-xl text-amber-400">
         Search songs
       </h2>
       <input
@@ -31,7 +31,7 @@ export function TrackSearch({ onAdd, getAddAvailability = ALWAYS_AVAILABLE }: Tr
         onChange={(event) => setQuery(event.target.value)}
         placeholder="Artist or song title"
         aria-label="Search songs"
-        className="rounded border border-stone-600 bg-stone-800 px-3 py-2 font-mono text-stone-100 placeholder:text-stone-500 focus:border-amber-400 focus:outline-none"
+        className="rounded border border-stone-600 bg-stone-800 px-3 py-2 font-mono text-stone-100 placeholder:text-stone-400 focus:border-amber-400 focus:outline-none"
       />
 
       <div role="status" aria-live="polite" className="font-mono text-sm text-stone-400">
@@ -70,7 +70,7 @@ function TrackResult({ track, availability, onAdd }: TrackResultProps) {
       <div className="min-w-0 flex-1 font-mono">
         <p className="truncate font-bold text-stone-100">{track.title}</p>
         <p className="truncate text-sm text-stone-400">{track.artist}</p>
-        <p className="text-xs text-stone-500">
+        <p className="text-xs text-stone-400">
           <span>{formatDuration(track.duration_sec)}</span>
           {" · "}
           <span className="rounded bg-stone-700 px-1 py-0.5 text-amber-300">
@@ -88,7 +88,7 @@ function TrackResult({ track, availability, onAdd }: TrackResultProps) {
         disabled={!availability.canAdd}
         aria-describedby={availability.canAdd ? undefined : hintId}
         onClick={() => onAdd(track)}
-        className="shrink-0 rounded bg-amber-500 px-3 py-1 font-mono text-sm font-bold text-stone-900 hover:bg-amber-400 focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-200 disabled:cursor-not-allowed disabled:bg-stone-700 disabled:text-stone-500"
+        className="shrink-0 rounded bg-amber-500 px-3 py-1 font-mono text-sm font-bold text-stone-900 hover:bg-amber-400 focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-200 disabled:cursor-not-allowed disabled:bg-stone-700 disabled:text-stone-400"
       >
         Add<span className="sr-only"> {track.title}</span> to Side A
       </button>
@@ -102,7 +102,7 @@ export function AlbumArt({ track }: { track: Track }) {
       <div
         data-testid="album-art-placeholder"
         aria-hidden="true"
-        className="flex h-12 w-12 shrink-0 items-center justify-center rounded bg-stone-700 text-xl text-stone-500"
+        className="flex h-12 w-12 shrink-0 items-center justify-center rounded bg-stone-700 text-xl text-stone-400"
       >
         ♪
       </div>

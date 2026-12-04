@@ -35,7 +35,7 @@ export function SideAList({ tracks, onRemove, onReorder }: SideAListProps) {
 
   if (tracks.length === 0) {
     return (
-      <p className="font-mono text-sm text-stone-500">
+      <p className="font-mono text-sm text-stone-400">
         Side A is empty. Search for songs to add.
       </p>
     );
@@ -89,16 +89,16 @@ function SortableTrackRow({ track, index, onRemove }: SortableTrackRowProps) {
         {...attributes}
         {...listeners}
         aria-label={`Reorder ${track.title}`}
-        className="shrink-0 cursor-grab touch-none rounded px-1 font-mono text-stone-500 hover:text-amber-300 focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-200 active:cursor-grabbing"
+        className="shrink-0 cursor-grab touch-none rounded px-1 font-mono text-stone-400 hover:text-amber-300 focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-200 active:cursor-grabbing"
       >
         ⠿
       </button>
-      <span className="w-6 text-right font-mono text-sm text-stone-500">{index + 1}</span>
+      <span className="w-6 text-right font-mono text-sm text-stone-400">{index + 1}</span>
       <AlbumArt track={track} />
       <div className="min-w-0 flex-1 font-mono">
         <p className="truncate font-bold text-stone-100">{track.title}</p>
         <p className="truncate text-sm text-stone-400">{track.artist}</p>
-        <p className="text-xs text-stone-500">
+        <p className="text-xs text-stone-400">
           <span>{formatDuration(track.duration_sec)}</span>
           {" · "}
           <span className="rounded bg-stone-700 px-1 py-0.5 text-amber-300">

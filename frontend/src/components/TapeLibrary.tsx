@@ -10,7 +10,7 @@ interface TapeLibraryProps {
 }
 
 const BUTTON =
-  "rounded border border-stone-600 px-3 py-1 font-mono text-sm text-stone-300 hover:border-amber-400 hover:text-amber-300 focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-200 disabled:cursor-not-allowed disabled:border-stone-700 disabled:text-stone-600";
+  "rounded border border-stone-600 px-3 py-1 font-mono text-sm text-stone-300 hover:border-amber-400 hover:text-amber-300 focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-200 disabled:cursor-not-allowed disabled:border-stone-700 disabled:text-stone-500";
 
 function tapeTitle(tape: Mixtape): string {
   return tape.design.j_card.title || "Untitled tape";
@@ -48,7 +48,7 @@ export function TapeLibrary({ library, currentTapeId, canSave }: TapeLibraryProp
 
   return (
     <section aria-labelledby="library-heading" className="flex flex-col gap-3">
-      <h2 id="library-heading" className="font-mono text-lg font-bold text-amber-400">
+      <h2 id="library-heading" className="font-display text-xl text-amber-400">
         Saved tapes
       </h2>
 
@@ -66,7 +66,7 @@ export function TapeLibrary({ library, currentTapeId, canSave }: TapeLibraryProp
           New tape
         </button>
         {!canSave && (
-          <p id="save-hint" className="font-mono text-xs text-stone-500">
+          <p id="save-hint" className="font-mono text-xs text-stone-400">
             Add a track to Side A to save the tape.
           </p>
         )}
@@ -91,7 +91,7 @@ export function TapeLibrary({ library, currentTapeId, canSave }: TapeLibraryProp
 
       {tapes.length === 0 ? (
         !storageUnavailable && (
-          <p className="font-mono text-sm text-stone-500">No saved tapes yet.</p>
+          <p className="font-mono text-sm text-stone-400">No saved tapes yet.</p>
         )
       ) : (
         <ul aria-label="Saved tapes list" className="flex flex-col gap-2">
@@ -111,7 +111,7 @@ export function TapeLibrary({ library, currentTapeId, canSave }: TapeLibraryProp
                   {tape.format} · Side A: {trackCount(tape.side_a.length)} ·{" "}
                   {tape.side_b.length > 0 ? `Side B: ${trackCount(tape.side_b.length)}` : "No Side B"}
                 </p>
-                <p className="text-xs text-stone-500">{formatDate(tape.updated_at)}</p>
+                <p className="text-xs text-stone-400">{formatDate(tape.updated_at)}</p>
               </div>
               <button type="button" onClick={() => handleLoad(tape)} className={BUTTON}>
                 Load<span className="sr-only"> {tapeTitle(tape)}</span>

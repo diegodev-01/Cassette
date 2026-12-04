@@ -13,7 +13,7 @@ interface SharedTapeCardProps {
 }
 
 const BUTTON =
-  "rounded border border-stone-600 px-3 py-1 font-mono text-sm text-stone-300 hover:border-amber-400 hover:text-amber-300 focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-200 disabled:cursor-not-allowed disabled:border-stone-700 disabled:text-stone-600";
+  "rounded border border-stone-600 px-3 py-1 font-mono text-sm text-stone-300 hover:border-amber-400 hover:text-amber-300 focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-200 disabled:cursor-not-allowed disabled:border-stone-700 disabled:text-stone-500";
 
 function trackCount(count: number): string {
   return `${count} ${count === 1 ? "track" : "tracks"}`;
@@ -76,18 +76,18 @@ export function SharedTapeCard({ link, onOpen, onDismiss }: SharedTapeCardProps)
           <h3 className="text-sm font-bold text-stone-200">Contact</h3>
           <dl className="text-sm text-stone-300">
             <div className="flex gap-2">
-              <dt className="text-stone-500">Name</dt>
+              <dt className="text-stone-400">Name</dt>
               <dd>{contact.fn}</dd>
             </div>
             {contact.email && (
               <div className="flex gap-2">
-                <dt className="text-stone-500">Email</dt>
+                <dt className="text-stone-400">Email</dt>
                 <dd>{contact.email}</dd>
               </div>
             )}
             {contact.tel && (
               <div className="flex gap-2">
-                <dt className="text-stone-500">Phone</dt>
+                <dt className="text-stone-400">Phone</dt>
                 <dd>{contact.tel}</dd>
               </div>
             )}

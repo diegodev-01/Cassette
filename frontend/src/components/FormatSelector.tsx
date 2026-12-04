@@ -28,7 +28,7 @@ export function FormatSelector({ format, sideA, sideB = [], onChange }: FormatSe
               <label
                 className={`flex items-center gap-2 rounded border px-3 py-1 font-mono text-sm ${
                   blocked
-                    ? "cursor-not-allowed border-stone-700 text-stone-600"
+                    ? "cursor-not-allowed border-stone-700 text-stone-500"
                     : "cursor-pointer border-stone-600 text-stone-100 has-[:checked]:border-amber-400 has-[:checked]:text-amber-300"
                 }`}
               >

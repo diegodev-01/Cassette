@@ -91,7 +91,7 @@ export function TapeEq({ engine, running }: TapeEqProps) {
           />
         ))}
       </div>
-      <p className="font-mono text-xs text-stone-500">Decorative meter</p>
+      <p className="font-mono text-xs text-stone-400">Decorative meter</p>
     </div>
   );
 }
