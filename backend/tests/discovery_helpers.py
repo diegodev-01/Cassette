@@ -85,7 +85,8 @@ class FakeProvider:
 
     `artists`: name -> id. `related`: id -> related artists. `tops`: id ->
     tracks. `charts`: genre -> Deezer chart tracks. `trending`: genre ->
-    Audius trending tracks. `itunes`: artist name -> iTunes tracks.
+    Audius trending tracks. `itunes`: artist name -> iTunes tracks. `terms`:
+    iTunes genre term -> tracks (the language-oriented source).
 
     It keeps the provider contract the real one has: `requests_made` counts
     calls that were not served by `cache` (a set of call keys that were already
@@ -101,6 +102,7 @@ class FakeProvider:
         charts: dict[str, list[DiscoveredTrack]] | None = None,
         trending: dict[str, list[DiscoveredTrack]] | None = None,
         itunes: dict[str, list[DiscoveredTrack]] | None = None,
+        terms: dict[str, list[DiscoveredTrack]] | None = None,
         delay: float = 0.0,
         error: Exception | None = None,
         cap: int = 20,
@@ -113,6 +115,7 @@ class FakeProvider:
         self.charts = charts or {}
         self.trending = trending or {}
         self.itunes = itunes or {}
+        self.terms = terms or {}
         self.delay = delay
         self.error = error
         self.cap = cap
@@ -184,6 +187,12 @@ class FakeProvider:
     async def artist_tracks(self, name: str, limit: int) -> list[DiscoveredTrack]:
         await self._enter("itunes", name)
         return list(self.itunes.get(name, []))
+
+    async def genre_term_tracks(
+        self, term: str, limit: int, country: str | None = None
+    ) -> list[DiscoveredTrack]:
+        await self._enter("term", term)
+        return list(self.terms.get(term, []))
 
     def kinds(self) -> Counter[str]:
         """How many calls of each kind were made."""

@@ -18,7 +18,8 @@ from app.dataset import DatasetRow
 from app.recommender.engine import Intent, SideBResult
 from app.recommender.genres import Bucket, GenreMatch
 from app.recommender.models import SideBCandidate
-from app.recommender.quotas import MIN_GENRE_SHARE, apportion, genre_quotas
+from app.recommender.genres import GenreProfile
+from app.recommender.quotas import MIN_GENRE_SHARE, apportion, fill_by_quota, genre_quotas
 from app.recommender.resolve import _format_quota
 
 TIERED = [Intent.SAME_VIBE, Intent.DEEP_CUT_DISCOVERY]
@@ -549,3 +550,22 @@ def test_the_quota_log_field_ignores_related_other_and_matchless_picks():
     ]
     assert _format_quota(fitted) == "none"
     assert _format_quota([]) == "none"
+
+
+def test_fill_by_quota_counts_tracks_an_earlier_language_tier_already_took():
+    artists = ["a", "a", "b"]
+
+    class View:
+        def artist_key_at(self, position: int) -> str:
+            return artists[position]
+
+        def genres_at(self, position: int) -> frozenset[str]:
+            return frozenset({"metal"})
+
+    matches = {i: GenreMatch(Bucket.SAME, "metal", "metal", 1.0) for i in range(3)}
+    ranked = [(0, 0.1), (1, 0.2), (2, 0.3)]
+    profile = GenreProfile({"metal": 1.0})
+    fresh = fill_by_quota(ranked, matches, profile, View(), 1, 3)
+    assert [position for position, _ in fresh.picked] == [0, 2]
+    seeded = fill_by_quota(ranked, matches, profile, View(), 1, 3, {"a": 1})
+    assert [position for position, _ in seeded.picked] == [2]

@@ -44,7 +44,9 @@ TWIST = "PLOT_TWIST"
 
 REPLACE_LINE = re.compile(
     r"^side b replace: intent=(\w+) index=(\d+) budget=(-?\d+) (live|catalog|none) "
-    r"fallback=(\w+) cache_hits=(\d+) live_requests=(\d+)$"
+    r"fallback=(\w+) cache_hits=(\d+) live_requests=(\d+) "
+    r"languages=(any|[a-z]{2}(?:,[a-z]{2}){0,11}) "
+    r"lang_in=(\d+) lang_unknown=(\d+) lang_out=(\d+)$"
 )
 
 
@@ -678,7 +680,7 @@ def test_the_endpoint_returns_the_documented_shape(endpoint):
     body = response.json()
     assert set(body) == {"entry", "reason", "profile_match", "fallback_reason"}
     assert body["reason"] is None
-    assert set(body["entry"]) == {"track", "explainability_note", "origin"}
+    assert set(body["entry"]) == {"track", "explainability_note", "origin", "language"}
     assert body["profile_match"] == pm(exact=1)
     assert body["fallback_reason"] == "live_disabled"
 

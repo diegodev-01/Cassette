@@ -22,6 +22,13 @@ Pools, by intent (the sources come from the live checks in `discovery.py`):
   distance. A track is kept only when its estimated valence passes the same 0.3
   contrast filter as dataset candidates, so the contrast is enforced per track.
 
+Language pool: with a restricted pool (`LanguagePool`), a few language-oriented
+sources are added next to these (see `app.recommender.language_sources`), within
+the same request cap and after the intent's genre sources. They never replace an
+intent source. Their picks carry a canonical genre for the mood estimate but the
+note does not name it. Plot Twist also ranks contrast genres tied to unselected
+languages below the others (`GENRE_LANGUAGES`).
+
 Randomness: every random choice goes through the `random.Random` the caller
 passes in. The global `random` module is never used. Production seeds that
 object from `secrets.randbits(64)`. Tests pass a seeded one.
@@ -68,6 +75,12 @@ from app.recommender.index import (
     artist_key,
     credit_keys,
     side_a_credit_keys,
+)
+from app.recommender.language import ANY_LANGUAGE, LanguagePool, detect_language
+from app.recommender.language_sources import (
+    LanguageSource,
+    choose_language_sources,
+    language_budget,
 )
 from app.recommender.models import (
     Context,
@@ -153,6 +166,9 @@ class _Found:
     related_name: str | None = None
     # The chart or trending genre, for the genre contexts.
     genre: str | None = None
+    # Whether the note may name `genre`. False for language-oriented sources: the
+    # genre only feeds the mood estimate and the quotas.
+    named: bool = True
 
 
 class _Plan:
@@ -212,18 +228,30 @@ def side_a_artists(
 # --------------------------------------------------------------------------
 
 
-def _contrast_distances(profile_valence: float, exclude: Sequence[str]) -> dict[str, float]:
-    """Valence distance of every genre with a live source. See `choose_contrast_genre`."""
+def _contrast_distances(
+    profile_valence: float, exclude: Sequence[str], languages: LanguagePool = ANY_LANGUAGE
+) -> dict[str, float]:
+    """Valence distance of every genre with a live source. See `choose_contrast_genre`.
+
+    With a restricted language pool, genres tied to unselected languages are
+    left out as long as some other genre is left (they rank below, they are not
+    excluded).
+    """
     candidates = sorted((set(DEEZER_GENRES.values()) | set(AUDIUS_GENRES)) - set(exclude))
-    return {
+    distances = {
         genre: abs(GENRE_PRIORS[genre].valence - profile_valence)
         for genre in candidates
         if genre in GENRE_PRIORS
     }
+    fitting = {g: d for g, d in distances.items() if languages.fits_genres([g])}
+    return fitting or distances
 
 
 def choose_contrast_genre(
-    profile_valence: float, rng: random.Random, exclude: Sequence[str] = ()
+    profile_valence: float,
+    rng: random.Random,
+    exclude: Sequence[str] = (),
+    languages: LanguagePool = ANY_LANGUAGE,
 ) -> str | None:
     """The genre with a live source whose valence prior is farthest from `profile_valence`.
 
@@ -231,13 +259,14 @@ def choose_contrast_genre(
     There is no minimum distance at this level: a profile near the middle has no
     genre 0.3 away, and the contrast that matters is per track (the 0.3 filter
     on each track's estimated valence, see `_stand_in`). Genres in `exclude` are
-    skipped.
+    skipped. A restricted `languages` pool ranks genres tied to unselected
+    languages (`latin` for a pool without `es` or `pt`) below the rest.
 
     The winner has the largest prior distance. Genres within
     `CONTRAST_TIE_WINDOW` of it tie, and `rng` picks among them (sorted by name,
     so a seed fixes the choice). `rng` is not used without a tie.
     """
-    distances = _contrast_distances(profile_valence, exclude)
+    distances = _contrast_distances(profile_valence, exclude, languages)
     if not distances:
         return None
     best = max(distances.values())
@@ -245,12 +274,14 @@ def choose_contrast_genre(
     return tied[0] if len(tied) == 1 else rng.choice(tied)
 
 
-def choose_contrast_genres(profile_valence: float, rng: random.Random) -> list[str]:
+def choose_contrast_genres(
+    profile_valence: float, rng: random.Random, languages: LanguagePool = ANY_LANGUAGE
+) -> list[str]:
     """1 or 2 contrasting genres (the count is random), best contrast first."""
     count = rng.randint(CONTRAST_GENRES_MIN, CONTRAST_GENRES_MAX)
     chosen: list[str] = []
     for _ in range(count):
-        genre = choose_contrast_genre(profile_valence, rng, exclude=chosen)
+        genre = choose_contrast_genre(profile_valence, rng, exclude=chosen, languages=languages)
         if genre is None:
             break
         chosen.append(genre)
@@ -334,6 +365,66 @@ async def _fetch_genre_sources(planned: _GenreCalls, provider: DiscoveryProvider
     return found
 
 
+@dataclass(frozen=True)
+class _LanguageCalls:
+    """The language-source lookups planned for one pool."""
+
+    sources: tuple[LanguageSource, ...] = ()
+    # One Audius window per trending source, in order.
+    windows: tuple[str, ...] = ()
+    deep: bool = False
+
+
+def _plan_language_sources(
+    languages: LanguagePool,
+    genre_calls: _GenreCalls,
+    deep: bool,
+    rng: random.Random,
+    plan: _Plan,
+) -> _LanguageCalls:
+    """Reserve requests for the language sources of a restricted pool.
+
+    Synchronous, called right after the intent's genre sources are reserved and
+    before the rest, so the cap holds: the sources it reserves come out of the
+    lowest-priority intent lookups, never out of the genre sources. A chart or
+    trending list the intent already planned is not asked twice.
+    """
+    if not languages.restricted:
+        return _LanguageCalls()
+    skip = {("chart", g) for g in genre_calls.charted} | {
+        ("trending", g) for g in genre_calls.trending
+    }
+    wanted = choose_language_sources(languages, rng, language_budget(plan.remaining), skip)
+    sources = tuple(source for source in wanted if plan.take(1))
+    windows = tuple(rng.choice(AUDIUS_WINDOWS) for s in sources if s.kind == "trending")
+    return _LanguageCalls(sources, windows, deep)
+
+
+async def _fetch_language_sources(
+    planned: _LanguageCalls, provider: DiscoveryProvider
+) -> list[_Found]:
+    """Run the planned language lookups. Deep Cut keeps the lower half of a chart by rank."""
+    if not planned.sources:
+        return []
+    windows = iter(planned.windows)
+
+    def lookup(source: LanguageSource):  # noqa: ANN202 - one awaitable per kind
+        if source.kind == "chart":
+            return provider.genre_chart_tracks(source.key, CHART_LIMIT)
+        if source.kind == "trending":
+            return provider.genre_trending(source.key, TRENDING_LIMIT, next(windows))
+        return provider.genre_term_tracks(source.key, ITUNES_LIMIT, source.country)
+
+    results = await asyncio.gather(*(lookup(source) for source in planned.sources))
+    found: list[_Found] = []
+    for source, items in zip(planned.sources, results, strict=True):
+        kept = _lower_half(items) if planned.deep and source.kind == "chart" else items
+        found.extend(
+            _Found(item, Context.GENRE, genre=source.genre, named=False) for item in kept
+        )
+    return found
+
+
 async def _collect_around_artists(
     intent: Intent,
     sampled: Sequence[SideAArtist],
@@ -342,13 +433,14 @@ async def _collect_around_artists(
     plan: _Plan,
     side_a_keys: frozenset[str],
     genre_profile: GenreProfile,
+    languages: LanguagePool = ANY_LANGUAGE,
 ) -> list[_Found]:
     """Tracks around the Side A (Same Vibe and Deep Cut).
 
     Requests are planned in this priority, and the plan never exceeds the
-    provider's remaining cap: genre sources, finding the sampled artists,
-    related-artist lists, own top tracks (Same Vibe), related artists' top
-    tracks, then one related artist on iTunes.
+    provider's remaining cap: genre sources, language sources (restricted pool
+    only), finding the sampled artists, related-artist lists, own top tracks
+    (Same Vibe), related artists' top tracks, then one related artist on iTunes.
 
     1. Genre sources (charts, trending) run next to finding the artists.
     2. For each found artist: its related artists and (Same Vibe) top tracks.
@@ -362,12 +454,14 @@ async def _collect_around_artists(
     genre_calls = _plan_genre_sources(
         top_genres, top_genres[:1], Context.GENRE, not same_vibe, rng, plan
     )
+    language_calls = _plan_language_sources(languages, genre_calls, not same_vibe, rng, plan)
     sampled = list(sampled)[: plan.take(len(sampled))]
-    genre_found, ids = await asyncio.gather(
+    genre_found, language_found, ids = await asyncio.gather(
         _fetch_genre_sources(genre_calls, provider),
+        _fetch_language_sources(language_calls, provider),
         asyncio.gather(*(provider.find_artist(a.name) for a in sampled)),
     )
-    found: list[_Found] = list(genre_found)
+    found: list[_Found] = [*genre_found, *language_found]
     located = [(a, ident) for a, ident in zip(sampled, ids, strict=True) if ident]
 
     related_located = located[: plan.take(len(located))]
@@ -518,7 +612,7 @@ def _stand_in(
         intent=intent,
         context=found.context,
         artist=found.source.name if found.source is not None else None,
-        genre=genre,
+        genre=genre if found.named else None,
         side_a_genre=genre_profile.top_genre,
         inferred_genres=genres,
         tier=resolved.tier.value,
@@ -529,6 +623,8 @@ def _stand_in(
         origin=Origin.LIVE,
         live=info,
         tempo_estimated=tempo_estimated,
+        # The track's own title, artist and tags: not the genre it was found in.
+        language=detect_language(track.title, track.artist, track.tags).language,
     )
     return LivePick(track, candidate, found.item.rank)
 
@@ -642,8 +738,13 @@ async def build_pool(
     profile: Mapping[str, float],
     genre_profile: GenreProfile,
     artist_sample: int,
+    languages: LanguagePool = ANY_LANGUAGE,
 ) -> LivePool:
     """The live pool for `intent`. It may be empty.
+
+    A restricted `languages` pool adds language-oriented sources (see
+    `app.recommender.language_sources`) and, for Plot Twist, ranks contrast
+    genres tied to unselected languages below the others.
 
     The requests it plans never exceed `provider.requests_remaining`, so the
     request cap holds whatever the cache already knows. An empty pool means
@@ -657,18 +758,21 @@ async def build_pool(
     side_a_keys = side_a_credit_keys(t.artist for t in side_a)
     contrast: list[str] = []
     if intent is Intent.PLOT_TWIST:
-        contrast = choose_contrast_genres(profile["valence"], rng)
+        contrast = choose_contrast_genres(profile["valence"], rng, languages)
         if not contrast:
             return LivePool()
-        found = await _fetch_genre_sources(
-            _plan_genre_sources(contrast, contrast, Context.CONTRAST, False, rng, plan),
-            provider,
+        genre_calls = _plan_genre_sources(contrast, contrast, Context.CONTRAST, False, rng, plan)
+        language_calls = _plan_language_sources(languages, genre_calls, False, rng, plan)
+        genre_found, language_found = await asyncio.gather(
+            _fetch_genre_sources(genre_calls, provider),
+            _fetch_language_sources(language_calls, provider),
         )
+        found = [*genre_found, *language_found]
     else:
         artists = side_a_artists(side_a, vector_index, feature_index)
         sampled = rng.sample(artists, min(artist_sample, len(artists)))
         found = await _collect_around_artists(
-            intent, sampled, provider, rng, plan, side_a_keys, genre_profile
+            intent, sampled, provider, rng, plan, side_a_keys, genre_profile, languages
         )
     picks = _build_picks(
         found,

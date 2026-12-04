@@ -7,9 +7,10 @@ entry, not to `Track`.
 from collections.abc import Sequence
 from typing import Annotated
 
-from pydantic import BaseModel, Field, StringConstraints, model_validator
+from pydantic import BaseModel, Field, StringConstraints, field_validator, model_validator
 
 from app.models.track import TRACK_ID_PATTERN, Track
+from app.recommender.language import SUPPORTED_LANGUAGES, LanguageCode
 from app.recommender.models import (
     FallbackReason,
     Intent,
@@ -22,6 +23,15 @@ TrackId = Annotated[str, StringConstraints(pattern=TRACK_ID_PATTERN)]
 
 MAX_EXCLUDED_IDS = 300
 
+# A selection of languages: the supported codes, no repeats. Empty is "Any".
+Languages = Annotated[list[LanguageCode], Field(max_length=len(SUPPORTED_LANGUAGES))]
+
+
+def _unique_languages(languages: list[str]) -> list[str]:
+    if len(set(languages)) != len(languages):
+        raise ValueError("languages must not repeat a code")
+    return languages
+
 
 class RecommendSideBRequest(BaseModel):
     side_a_tracks: Annotated[list[Track], Field(min_length=1, max_length=100)]
@@ -33,6 +43,11 @@ class RecommendSideBRequest(BaseModel):
     exclude_track_ids: Annotated[list[TrackId], Field(max_length=MAX_EXCLUDED_IDS)] = Field(
         default_factory=list
     )
+    # Allowed languages for Side B (ISO 639-1, see `app.recommender.language`).
+    # Empty or omitted: any language.
+    languages: Languages = Field(default_factory=list)
+
+    _languages_unique = field_validator("languages")(_unique_languages)
 
 
 class SideBEntry(BaseModel):
@@ -41,6 +56,8 @@ class SideBEntry(BaseModel):
     # `live`: found through an external catalog lookup for this request.
     # `catalog`: picked from the mood dataset.
     origin: Origin
+    # Detected language of the track (ISO 639-1), or None when unknown.
+    language: str | None = None
 
 
 class EstimatedBy(BaseModel):
@@ -84,6 +101,20 @@ class SourceMix(BaseModel):
     catalog: Annotated[int, Field(ge=0)]
 
 
+class LanguageMix(BaseModel):
+    """How the Side B tracks stand against the requested language pool.
+
+    `in_pool`: detected and allowed. `unknown`: not detected, in a pool with a
+    Latin-script language. `out_of_pool`: detected and not allowed (or not
+    detected in a pool without a Latin-script language). Without a restriction
+    `in_pool` is every track with a detected language and `unknown` the rest.
+    """
+
+    in_pool: Annotated[int, Field(ge=0)]
+    unknown: Annotated[int, Field(ge=0)]
+    out_of_pool: Annotated[int, Field(ge=0)]
+
+
 class RecommendSideBResponse(BaseModel):
     side_b_tracks: list[SideBEntry] = Field(default_factory=list)
     # Set only when `side_b_tracks` is empty.
@@ -94,11 +125,18 @@ class RecommendSideBResponse(BaseModel):
     source_mix: SourceMix
     # Why the catalog filled in, or `none`.
     fallback_reason: FallbackReason
+    # `in_pool + unknown + out_of_pool == len(side_b_tracks)`.
+    language_mix: LanguageMix
+    # True when any track outside the requested pool was used to fill the side.
+    language_fallback: bool = False
 
     @model_validator(mode="after")
     def _mix_adds_up(self) -> "RecommendSideBResponse":
         if self.source_mix.live + self.source_mix.catalog != len(self.side_b_tracks):
             raise ValueError("source_mix must add up to the number of side_b_tracks")
+        mix = self.language_mix
+        if mix.in_pool + mix.unknown + mix.out_of_pool != len(self.side_b_tracks):
+            raise ValueError("language_mix must add up to the number of side_b_tracks")
         return self
 
 
@@ -130,6 +168,9 @@ class ReplaceSideBRequest(BaseModel):
     exclude_track_ids: Annotated[list[TrackId], Field(max_length=MAX_EXCLUDED_IDS)] = Field(
         default_factory=list
     )
+    languages: Languages = Field(default_factory=list)
+
+    _languages_unique = field_validator("languages")(_unique_languages)
 
     @model_validator(mode="after")
     def _index_and_budget(self) -> "ReplaceSideBRequest":

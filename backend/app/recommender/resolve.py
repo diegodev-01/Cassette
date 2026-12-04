@@ -16,6 +16,11 @@ Order of work, under one overall deadline (`side_b_resolve_deadline_sec`):
    exclusions and artist caps.
 4. BPM smoothing orders everything, and notes are built on that final order.
 
+Language pool: with a restricted pool the fill order is live `in`, live
+`unknown`, the dataset's `in` and `unknown`, and only if the side is still below
+`side_b_live_min_fill`, the `out` tier (live first, then the dataset), stopping as
+soon as the minimum is reached. See `app.recommender.language`.
+
 Any exception in the live path falls back to the dataset only. Only counts are
 logged. Never log URLs, titles, queries or credentials.
 """
@@ -27,7 +32,7 @@ import random
 import secrets
 import time
 from collections import Counter
-from collections.abc import Callable, Collection, Mapping, Sequence
+from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass, replace
 
 import httpx
@@ -40,6 +45,7 @@ from app.config import Settings
 from app.dataset import FeatureIndex, enrich_tracks
 from app.models.side_b import (
     EstimatedBy,
+    LanguageMix,
     ProfileMatch,
     RecommendSideBResponse,
     SideBEntry,
@@ -56,6 +62,12 @@ from app.recommender.engine import per_artist_cap, recommend_side_b
 from app.recommender.explain import explain_catalog, explain_live
 from app.recommender.genres import Bucket, GenreProfile
 from app.recommender.index import VectorIndex, artist_key
+from app.recommender.language import (
+    ANY_LANGUAGE,
+    LanguagePool,
+    LanguageTier,
+    count_tiers,
+)
 from app.recommender.live_pool import LivePick, build_pool
 from app.recommender.live_select import select_live
 from app.recommender.models import (
@@ -316,6 +328,7 @@ def _respond(
     reason: SideBReason | None,
     fitted_candidates: Sequence[SideBCandidate] = (),
     stats: LiveStats = LiveStats(),
+    languages: LanguagePool = ANY_LANGUAGE,
 ) -> RecommendSideBResponse:
     """The response, plus the one INFO line per request.
 
@@ -323,16 +336,19 @@ def _respond(
     dataset tracks: `same`, `related` and `other` stay 0 for Plot Twist, for
     live-only sides and when the Side A has no genres. `quota` lists the
     fitted `same` picks per assigned Side A genre. `fitted` counts every track
-    on the side, live ones included.
+    on the side, live ones included. `languages` are the requested codes (or
+    `any`) and `lang_*` the tracks per language tier: codes, never titles.
     """
     counts = result.counts
     buckets = _bucket_counts(fitted_candidates)
+    mix = count_tiers((e.language for e in entries), languages)
     logger.info(
         "side b: intent=%s side_a=%d exact=%d estimated=%d "
         "(artist=%d genre=%d default=%d) ignored=%d reason=%s fitted=%d "
         "genres=%s same=%d related=%d other=%d quota=%s "
         "live=%s pool=%d live_fitted=%d catalog_fitted=%d fallback=%s "
-        "cache_hits=%d live_requests=%d",
+        "cache_hits=%d live_requests=%d "
+        "languages=%s lang_in=%d lang_unknown=%d lang_out=%d",
         intent.value,
         side_a_count,
         counts.exact,
@@ -355,6 +371,10 @@ def _respond(
         stats.fallback.value,
         stats.cache_hits,
         stats.live_requests,
+        languages.label(),
+        mix.in_pool,
+        mix.unknown,
+        mix.out_of_pool,
     )
     return RecommendSideBResponse(
         side_b_tracks=entries,
@@ -362,6 +382,10 @@ def _respond(
         profile_match=profile_match(result),
         source_mix=source_mix(entries),
         fallback_reason=stats.fallback,
+        language_mix=LanguageMix(
+            in_pool=mix.in_pool, unknown=mix.unknown, out_of_pool=mix.out_of_pool
+        ),
+        language_fallback=languages.restricted and mix.out_of_pool > 0,
     )
 
 
@@ -450,6 +474,7 @@ def _compose(
             track=track_by_row[candidate.row.dataset_id],
             explainability_note=note,
             origin=candidate.origin,
+            language=candidate.language,
         )
         for candidate, note in zip(ordered, notes, strict=True)
     ]
@@ -461,14 +486,17 @@ def _compose(
 class LiveOutcome:
     """What the live path produced.
 
-    `fitted` are the live picks that fit, in sampled order. `timed_out` says the
-    live deadline cut the pool short, `failed` that the live path raised.
+    `fitted` are the live picks that fit, in sampled order. `reserve` are the
+    picks of the `out` language tier, not fitted: they are only used when the
+    side stays below the minimum fill. `timed_out` says the live deadline cut
+    the pool short, `failed` that the live path raised.
     """
 
     fitted: tuple[Resolved, ...] = ()
     pool: int = 0
     timed_out: bool = False
     failed: bool = False
+    reserve: tuple[Resolved, ...] = ()
 
 
 async def run_live(
@@ -488,15 +516,18 @@ async def run_live(
     genre_profile: GenreProfile | None = None,
     factor: Callable[[LivePick], float] | None = None,
     max_picks: int | None = None,
+    languages: LanguagePool = ANY_LANGUAGE,
 ) -> LiveOutcome:
     """Build, score, sample and fit the live pool within the live deadline.
 
     `blocked_ids` and `blocked_keys` (Side A, exclusions) never get through.
     `genre_profile` replaces the Side A one for the quotas (an empty one turns
     them off), `factor` multiplies each pick's sampling weight, and `max_picks`
-    stops fitting after that many picks. Exceptions propagate: the caller owns
-    the guard that falls back to the dataset. A pool that is late is cancelled
-    and counted as `timed_out`.
+    stops fitting after that many picks. A restricted `languages` pool biases the
+    pool and fits the `in` then `unknown` tiers only: the `out` picks come back
+    in `LiveOutcome.reserve`. Exceptions propagate: the caller owns the guard
+    that falls back to the dataset. A pool that is late is cancelled and counted
+    as `timed_out`.
     """
     assert result.profile is not None and result.query_vector is not None
     profile = result.genre_profile if genre_profile is None else genre_profile
@@ -511,6 +542,7 @@ async def run_live(
             profile=result.profile,
             genre_profile=result.genre_profile,
             artist_sample=settings.side_b_live_artist_sample,
+            languages=languages,
         )
     )
     pending = await wait_until_deadline(
@@ -530,14 +562,18 @@ async def run_live(
         blocked_ids=blocked_ids,
         blocked_keys=blocked_keys,
         factor=factor,
+        languages=languages,
     )
     fitted: list[Resolved] = []
+    reserve: list[Resolved] = []
     for pick in ordered:
         if max_picks is not None and len(fitted) >= max_picks:
             break
-        if fitter.take(pick.track):
+        if languages.tier(pick.candidate.language) is LanguageTier.OUT:
+            reserve.append(Resolved(pick.candidate, pick.track))
+        elif fitter.take(pick.track):
             fitted.append(Resolved(pick.candidate, pick.track))
-    return LiveOutcome(tuple(fitted), pool=len(pool))
+    return LiveOutcome(tuple(fitted), pool=len(pool), reserve=tuple(reserve))
 
 
 def fallback_reason(
@@ -586,6 +622,7 @@ async def build_side_b(
     live: DiscoveryProvider | None = None,
     rng: random.Random | None = None,
     exclude_track_ids: Collection[str] = (),
+    languages: Iterable[str] = (),
 ) -> RecommendSideBResponse:
     """Generate Side B for `side_a`. Never raises for missing data or sources.
 
@@ -599,9 +636,15 @@ async def build_side_b(
     (`live_error=<Class>`). `exclude_track_ids` never appear in the result.
     `rng` drives every random choice; production leaves it None for a fresh
     `secrets`-seeded one per request.
+
+    `languages` restricts Side B to a pool of languages (empty: any). The fill
+    prefers the `in` tier, then `unknown`, live before dataset, and only takes
+    `out` tracks while the side is below `side_b_live_min_fill`. The response
+    says how the tracks split (`language_mix`) and whether `out` was needed.
     """
     started = time.monotonic()
     intent = Intent(intent)
+    language_pool = LanguagePool.of(languages)
     wanted = candidate_count(max_side_sec)
     use_live = live is not None and settings.side_b_live_enabled
     exclude_ids = frozenset(exclude_track_ids)
@@ -614,6 +657,7 @@ async def build_side_b(
         feature_index,
         wanted,
         False,
+        language_pool,
     )
     if result.reason is not None:
         # No profile: there is nothing to score live tracks with.
@@ -627,6 +671,7 @@ async def build_side_b(
                 enabled=use_live,
                 fallback=FallbackReason.NONE if use_live else FallbackReason.LIVE_DISABLED,
             ),
+            languages=language_pool,
         )
 
     rng = rng if rng is not None else random.Random(secrets.randbits(64))
@@ -653,6 +698,7 @@ async def build_side_b(
                 wanted,
                 exclude_ids | {t.track_id for t in side_a},
                 {key for t in side_a if _usable(key := dedup_key(t.artist, t.title))},
+                languages=language_pool,
             )
         except asyncio.CancelledError:
             raise
@@ -686,25 +732,67 @@ async def build_side_b(
             )
         return [item for item in resolved if into.take(item.track)]
 
+    async def fill_out_of_pool(
+        into: _Fitter, live_reserve: Sequence[Resolved]
+    ) -> tuple[list[Resolved], list[Resolved]]:
+        """The `out` tier tracks (live, then dataset) that lift the side to the minimum fill.
+
+        Nothing is taken unless the pool is restricted and the side is still
+        below `threshold` seconds, and it stops as soon as it is reached.
+        """
+        live_out: list[Resolved] = []
+        catalog_out: list[Resolved] = []
+        if not language_pool.restricted or into.total >= threshold:
+            return live_out, catalog_out
+        for item in live_reserve:
+            if into.total >= threshold:
+                break
+            if into.take(item.track):
+                live_out.append(item)
+        if into.total < threshold and result.reserve:
+            remaining = settings.side_b_resolve_deadline_sec - (time.monotonic() - started)
+            reserved, _ = await resolve_candidates(
+                result.reserve,
+                adapters,
+                client,
+                settings.source_timeout_sec,
+                max(_MIN_CATALOG_SEC, remaining),
+            )
+            for item in reserved:
+                if into.total >= threshold:
+                    break
+                if into.take(item.track):
+                    catalog_out.append(item)
+        return live_out, catalog_out
+
     catalog_fitted: list[Resolved] = []
     if live_seconds < threshold or not use_live:
         catalog_fitted = await fill_from_catalog(fitter)
+    live_out, catalog_out = await fill_out_of_pool(fitter, outcome.reserve)
 
     try:
         entries, fitted_candidates = _compose(
-            intent, result, [*live_fitted, *catalog_fitted], feature_index
+            intent,
+            result,
+            [*live_fitted, *live_out, *catalog_fitted, *catalog_out],
+            feature_index,
         )
     except Exception as exc:  # noqa: BLE001 - live must never fail Side B
-        if not live_fitted:
+        if not live_fitted and not live_out:
             raise
         logger.warning(
             "side b: live failed, using the catalog only live_error=%s",
             type(exc).__name__,
         )
         live_fitted = []
+        live_out = []
         fallback = FallbackReason.LIVE_ERROR
-        catalog_fitted = await fill_from_catalog(new_fitter())
-        entries, fitted_candidates = _compose(intent, result, catalog_fitted, feature_index)
+        retry = new_fitter()
+        catalog_fitted = await fill_from_catalog(retry)
+        _, catalog_out = await fill_out_of_pool(retry, ())
+        entries, fitted_candidates = _compose(
+            intent, result, [*catalog_fitted, *catalog_out], feature_index
+        )
 
     if resolved is not None:
         logger.info(
@@ -718,8 +806,8 @@ async def build_side_b(
     stats = LiveStats(
         enabled=use_live,
         pool=outcome.pool,
-        live_fitted=len(live_fitted),
-        catalog_fitted=len(catalog_fitted),
+        live_fitted=len(live_fitted) + len(live_out),
+        catalog_fitted=len(catalog_fitted) + len(catalog_out),
         fallback=fallback,
         cache_hits=hits,
         live_requests=requests,
@@ -727,6 +815,9 @@ async def build_side_b(
     if not entries:
         # Nothing live and nothing from the dataset. With no dataset candidates
         # at all the engine had nothing for this intent.
-        reason = REASON_NO_PLAYABLE_MATCHES if result.entries else REASON_NO_CANDIDATES
-        return _respond(intent, len(side_a), result, [], reason, stats=stats)
-    return _respond(intent, len(side_a), result, entries, None, fitted_candidates, stats)
+        has_candidates = bool(result.entries or result.reserve)
+        reason = REASON_NO_PLAYABLE_MATCHES if has_candidates else REASON_NO_CANDIDATES
+        return _respond(intent, len(side_a), result, [], reason, stats=stats, languages=language_pool)
+    return _respond(
+        intent, len(side_a), result, entries, None, fitted_candidates, stats, language_pool
+    )

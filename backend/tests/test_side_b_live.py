@@ -946,7 +946,7 @@ def test_the_info_line_pattern_matches_the_documented_format():
         "side b: intent=SAME_VIBE side_a=1 exact=1 estimated=0 (artist=0 genre=0 default=0) "
         "ignored=0 reason=none fitted=9 genres=metal:1.00 same=0 related=0 other=0 quota=none "
         "live=enabled pool=40 live_fitted=9 catalog_fitted=0 fallback=none cache_hits=3 "
-        "live_requests=12"
+        "live_requests=12 languages=en,es lang_in=7 lang_unknown=2 lang_out=0"
     )
     assert SIDE_B_LINE.match(line)
 
@@ -981,7 +981,10 @@ def test_the_endpoint_returns_origin_source_mix_and_fallback(endpoint):
     response = client.post("/recommend-side-b", json=payload(side_a(), SAME))
     assert response.status_code == 200
     body = response.json()
-    assert set(body) == {"side_b_tracks", "reason", "profile_match", "source_mix", "fallback_reason"}
+    assert set(body) == {
+        "side_b_tracks", "reason", "profile_match", "source_mix", "fallback_reason",
+        "language_mix", "language_fallback",
+    }
     counts = Counter(e["origin"] for e in body["side_b_tracks"])
     assert body["source_mix"] == {"live": counts["live"], "catalog": counts["catalog"]}
     assert set(counts) <= {"live", "catalog"}

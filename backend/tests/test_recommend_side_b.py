@@ -304,7 +304,8 @@ def test_endpoint_happy_path_per_intent(
     assert response.status_code == 200
     body = response.json()
     assert set(body) == {
-        "side_b_tracks", "reason", "profile_match", "source_mix", "fallback_reason"
+        "side_b_tracks", "reason", "profile_match", "source_mix", "fallback_reason",
+        "language_mix", "language_fallback"
     }
     assert body["profile_match"] == pm(exact=3)
     assert body["reason"] is None
@@ -313,7 +314,7 @@ def test_endpoint_happy_path_per_intent(
     assert body["fallback_reason"] == "live_disabled"
     assert body["source_mix"] == {"live": 0, "catalog": len(body["side_b_tracks"])}
     for entry in body["side_b_tracks"]:
-        assert set(entry) == {"track", "explainability_note", "origin"}
+        assert set(entry) == {"track", "explainability_note", "origin", "language"}
         assert entry["origin"] == "catalog"
         assert entry["explainability_note"].endswith("(from our mood catalog)")
         track_json = entry["track"]
@@ -729,6 +730,8 @@ def test_endpoint_returns_200_when_the_deadline_expires(
         "profile_match": pm(exact=1),
         "source_mix": {"live": 0, "catalog": 0},
         "fallback_reason": "live_disabled",
+        "language_mix": {"in_pool": 0, "unknown": 0, "out_of_pool": 0},
+        "language_fallback": False,
     }
 
 
@@ -878,6 +881,8 @@ def test_reason_insufficient_audio_features_only_for_unusable_tracks(
         "profile_match": pm(ignored=1),
         "source_mix": {"live": 0, "catalog": 0},
         "fallback_reason": "live_disabled",
+        "language_mix": {"in_pool": 0, "unknown": 0, "out_of_pool": 0},
+        "language_fallback": False,
     }
 
 
@@ -909,6 +914,8 @@ def test_reason_dataset_unavailable_when_there_is_no_vector_index(
         "profile_match": pm(exact=1),
         "source_mix": {"live": 0, "catalog": 0},
         "fallback_reason": "live_disabled",
+        "language_mix": {"in_pool": 0, "unknown": 0, "out_of_pool": 0},
+        "language_fallback": False,
     }
     assert adapter.calls == 0
 
@@ -937,6 +944,8 @@ def test_reason_no_playable_matches_when_every_source_fails(
         "profile_match": pm(exact=1),
         "source_mix": {"live": 0, "catalog": 0},
         "fallback_reason": "live_error",
+        "language_mix": {"in_pool": 0, "unknown": 0, "out_of_pool": 0},
+        "language_fallback": False,
     }
 
 
@@ -957,6 +966,8 @@ def test_reason_no_playable_matches_when_every_adapter_raises(
         "profile_match": pm(exact=1),
         "source_mix": {"live": 0, "catalog": 0},
         "fallback_reason": "live_disabled",
+        "language_mix": {"in_pool": 0, "unknown": 0, "out_of_pool": 0},
+        "language_fallback": False,
     }
     assert adapter.calls == len(small_rows)
 
@@ -981,6 +992,8 @@ def test_reason_no_playable_matches_when_only_near_misses_exist(
         "profile_match": pm(exact=1),
         "source_mix": {"live": 0, "catalog": 0},
         "fallback_reason": "live_disabled",
+        "language_mix": {"in_pool": 0, "unknown": 0, "out_of_pool": 0},
+        "language_fallback": False,
     }
 
 
@@ -1003,6 +1016,8 @@ def test_reason_no_candidates_when_the_engine_returns_nothing(
         "profile_match": pm(exact=1),
         "source_mix": {"live": 0, "catalog": 0},
         "fallback_reason": "live_disabled",
+        "language_mix": {"in_pool": 0, "unknown": 0, "out_of_pool": 0},
+        "language_fallback": False,
     }
     assert adapter.calls == 0
 
@@ -1272,7 +1287,7 @@ async def test_logs_only_counts(caplog, small_rows, small_side_a):
         "(artist=0 genre=0 default=0) ignored=0 reason=none fitted=5 "
         "genres=none same=0 related=0 other=0 quota=none "
         "live=disabled pool=0 live_fitted=0 catalog_fitted=5 fallback=live_disabled "
-        "cache_hits=0 live_requests=0",
+        "cache_hits=0 live_requests=0 languages=any lang_in=0 lang_unknown=5 lang_out=0",
     ]
     assert "http" not in caplog.text
     assert "Artist r1" not in caplog.text
@@ -1286,7 +1301,9 @@ SIDE_B_LINE = re.compile(
     r"same=(\d+) related=(\d+) other=(\d+) "
     r"quota=(none|[\w&-]+:\d+(?:,[\w&-]+:\d+)*) "
     r"live=(enabled|disabled) pool=(\d+) live_fitted=(\d+) catalog_fitted=(\d+) "
-    r"fallback=(\w+) cache_hits=(\d+) live_requests=(\d+)$"
+    r"fallback=(\w+) cache_hits=(\d+) live_requests=(\d+) "
+    r"languages=(any|[a-z]{2}(?:,[a-z]{2}){0,11}) "
+    r"lang_in=(\d+) lang_unknown=(\d+) lang_out=(\d+)$"
 )
 
 
@@ -1310,6 +1327,7 @@ async def test_one_info_line_per_request_with_counts(caplog, small_rows, small_s
     assert match.groups() == (
         "DEEP_CUT_DISCOVERY", "2", "1", "1", "0", "0", "1", "0", "none", "5",
         "none", "0", "0", "0", "none", "disabled", "0", "0", "5", "live_disabled", "0", "0",
+        "any", "0", "5", "0",
     )
     record = next(r for r in caplog.records if SIDE_B_LINE.match(r.getMessage()))
     assert record.levelno == logging.INFO

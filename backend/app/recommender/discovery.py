@@ -17,7 +17,11 @@ artists' top tracks, genre charts, and an artist's tracks on other catalogs.
 * iTunes: an artist's songs (`GET /search?term=<artist>&entity=song`
   `&attribute=artistTerm`). It has no related artists and no charts, and it
   returns collaborations and namesakes, so results are kept only when the
-  artist is credited on the track.
+  artist is credited on the track. It also answers a genre term
+  (`attribute=genreTerm`, optionally one storefront `country`), which the
+  language pool uses (`genre_term_tracks`, checked live: "reggaeton",
+  "sertanejo", "k-pop", "chanson" in `fr`, "schlager" in `de` return relevant,
+  playable songs).
 
 Deezer answers these without credentials (checked live):
 
@@ -64,7 +68,7 @@ from app.aggregator.adapters.itunes import ITunesAdapter
 from app.aggregator.base import get_json, normalize_items
 from app.aggregator.dedup import is_playable
 from app.dataset import FeatureIndex, enrich_tracks
-from app.dataset.deezer_genres import DEEZER_GENRE_IDS
+from app.dataset.deezer_genres import DEEZER_GENRE_IDS, DEEZER_REGIONAL_CHARTS
 from app.models.track import Track
 from app.recommender.index import artist_key, credit_keys
 from app.recommender.live_cache import LiveCache
@@ -155,7 +159,8 @@ class DiscoveryProvider(Protocol):
     async def genre_chart_tracks(
         self, genre: str, limit: int
     ) -> list[DiscoveredTrack]:
-        """The Deezer chart of a canonical genre (`GENRE_PRIORS` key); [] for a genre without one."""
+        """The Deezer chart of a canonical genre (`GENRE_PRIORS` key) or of a
+        regional chart (`DEEZER_REGIONAL_CHARTS` key); [] for a name without one."""
         ...
 
     async def genre_trending(
@@ -166,6 +171,13 @@ class DiscoveryProvider(Protocol):
 
     async def artist_tracks(self, name: str, limit: int) -> list[DiscoveredTrack]:
         """iTunes songs credited to the artist `name` (no popularity)."""
+        ...
+
+    async def genre_term_tracks(
+        self, term: str, limit: int, country: str | None = None
+    ) -> list[DiscoveredTrack]:
+        """iTunes songs whose genre matches `term` (no popularity), optionally in
+        the storefront of `country` (two letters). Language-oriented source."""
         ...
 
     @property
@@ -452,7 +464,7 @@ class LiveDiscovery:
     async def genre_chart_tracks(
         self, genre: str, limit: int
     ) -> list[DiscoveredTrack]:
-        genre_id = DEEZER_GENRE_IDS.get(genre)
+        genre_id = DEEZER_GENRE_IDS.get(genre) or DEEZER_REGIONAL_CHARTS.get(genre)
         if genre_id is None:
             return []
         limit = _clamp(limit)
@@ -514,4 +526,33 @@ class LiveDiscovery:
             return tuple(d for d in found if wanted in credit_keys(d.track.artist))
 
         found = await self._lookup(("itunes", "artist_tracks", wanted, limit), fetch, ())
+        return self._enrich(found)
+
+    async def genre_term_tracks(
+        self, term: str, limit: int, country: str | None = None
+    ) -> list[DiscoveredTrack]:
+        term = term.strip()
+        store = country.strip().lower() if country else ""
+        if not term or (store and not (len(store) == 2 and store.isalpha())):
+            return []
+        limit = _clamp(limit)
+
+        async def fetch() -> tuple[DiscoveredTrack, ...]:
+            params: dict[str, Any] = {
+                "term": term,
+                "media": "music",
+                "entity": "song",
+                "attribute": "genreTerm",
+                "limit": limit,
+            }
+            if store:
+                params["country"] = store
+            payload = await self._get(ITUNES_SEARCH_URL, params)
+            return self._parse_tracks(
+                payload, ITunesAdapter, "results", popularity=lambda raw: None
+            )
+
+        found = await self._lookup(
+            ("itunes", "genre_term", term.casefold(), store, limit), fetch, ()
+        )
         return self._enrich(found)

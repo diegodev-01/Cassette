@@ -22,6 +22,12 @@ Same Vibe and Deep Cut then fill by the proportional genre quotas of
 `app.recommender.quotas`, with the same artist caps (2, or 1 for Deep Cut) as
 the dataset path. Plot Twist ignores genre.
 
+A restricted language pool (`LanguagePool`) splits the drawn order by tier and
+runs that fill on each tier in turn: `in`, then `unknown` for the slots left
+(artist counts carry over), and `out` on its own for the reserve. Plot Twist
+moves picks whose genres fit none of the selected languages behind the others of
+their tier. The returned list is `in`, `unknown`, then `out`.
+
 Drawing without replacement uses an exponential race: every pick gets
 `-ln(1 - u) / weight` for a uniform `u`, and the picks are taken in increasing
 order. That is the same as drawing one at a time without replacement, and it
@@ -33,7 +39,7 @@ relies on. Every `u` comes from the injected `random.Random`, assigned in
 import math
 import random
 from collections import Counter
-from collections.abc import Callable, Collection, Sequence
+from collections.abc import Callable, Collection, Mapping, Sequence
 from dataclasses import replace
 
 import numpy as np
@@ -42,6 +48,7 @@ from app.aggregator.dedup import dedup_key, is_playable
 from app.recommender.engine import OBSCURITY_WEIGHT, per_artist_cap
 from app.recommender.genres import GenreProfile
 from app.recommender.index import artist_key
+from app.recommender.language import ANY_LANGUAGE, TIER_ORDER, LanguagePool, LanguageTier
 from app.recommender.live_pool import LivePick, popularity_percentiles
 from app.recommender.models import Intent
 from app.recommender.quotas import fill_by_quota
@@ -160,6 +167,7 @@ def select_live(
     blocked_keys: Collection[tuple[str, str]] = (),
     factor: Callable[[LivePick], float] | None = None,
     temperature: float = LIVE_TEMPERATURE,
+    languages: LanguagePool = ANY_LANGUAGE,
 ) -> list[LivePick]:
     """Up to `limit` picks in sampled order, each with its score set.
 
@@ -173,6 +181,11 @@ def select_live(
 
     The order returned is the one the caller fits by: the quota merge puts the
     genres in proportion at any prefix, so fitting in order keeps the balance.
+
+    With a restricted `languages` pool, steps 3 and 4 run per language tier (see
+    the module docstring): up to `limit` picks of `in` then `unknown`, followed
+    by up to `limit` of `out`. The caller fits `in` and `unknown` and keeps `out`
+    as a reserve (`languages.tier(pick.candidate.language)` tells them apart).
     """
     intent = Intent(intent)
     eligible = eligible_picks(picks, blocked_ids, blocked_keys)
@@ -190,8 +203,8 @@ def select_live(
     cap = per_artist_cap(intent)
     view = _PoolView(scored)
 
+    matches = {}
     if intent is not Intent.PLOT_TWIST and genre_profile:
-        ranked = [(i, scores[i]) for i in order]
         matches = {
             i: genre_profile.match(
                 scored[i].candidate.live.inferred_genres
@@ -200,17 +213,45 @@ def select_live(
             )
             for i in order
         }
-        fill = fill_by_quota(ranked, matches, genre_profile, view, cap, limit)
-        chosen = [position for position, _ in fill.picked]
-    else:
-        taken: Counter[str] = Counter()
-        chosen = []
-        for position in order:
+
+    def choose(candidates: Sequence[int], want: int, taken: Mapping[str, int]) -> list[int]:
+        """The fill of one tier: by genre quota, or in drawn order, under the artist cap."""
+        if want <= 0:
+            return []
+        if matches:
+            ranked = [(i, scores[i]) for i in candidates]
+            fill = fill_by_quota(ranked, matches, genre_profile, view, cap, want, taken)
+            return [position for position, _ in fill.picked]
+        counts: Counter[str] = Counter(taken)
+        chosen: list[int] = []
+        for position in candidates:
             artist = view.artist_key_at(position)
-            if taken[artist] >= cap:
+            if counts[artist] >= cap:
                 continue
-            taken[artist] += 1
+            counts[artist] += 1
             chosen.append(position)
-            if len(chosen) >= limit:
+            if len(chosen) >= want:
                 break
-    return [scored[i] for i in chosen]
+        return chosen
+
+    if not languages.restricted:
+        return [scored[i] for i in choose(order, limit, {})]
+
+    def fits(position: int) -> bool:
+        live = scored[position].candidate.live
+        genres = live.inferred_genres if live is not None else frozenset()
+        return languages.fits_genres(genres)
+
+    result: list[int] = []
+    taken: Counter[str] = Counter()
+    primary = 0  # picks of the `in` and `unknown` tiers so far
+    for tier in TIER_ORDER:
+        part = [i for i in order if languages.tier(scored[i].candidate.language) is tier]
+        if intent is Intent.PLOT_TWIST:
+            part.sort(key=lambda i: not fits(i))  # stable: draw order inside each group
+        chosen = choose(part, limit if tier is LanguageTier.OUT else limit - primary, taken)
+        if tier is not LanguageTier.OUT:
+            taken.update(view.artist_key_at(i) for i in chosen)
+            primary += len(chosen)
+        result.extend(chosen)
+    return [scored[i] for i in result]

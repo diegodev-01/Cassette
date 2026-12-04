@@ -75,6 +75,7 @@ async def recommend_side_b(
             client, settings, feature_index, cache, settings.side_b_live_request_cap
         ),
         exclude_track_ids=body.exclude_track_ids,
+        languages=body.languages,
     )
 
 
@@ -104,4 +105,5 @@ async def replace_side_b_track(
             client, settings, feature_index, cache, max(1, settings.side_b_live_request_cap // 2)
         ),
         exclude_track_ids=body.exclude_track_ids,
+        languages=body.languages,
     )

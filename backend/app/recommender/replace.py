@@ -12,6 +12,11 @@ The same live-first pipeline as `build_side_b`, for a single slot:
    resolved to playable tracks, and the first one that is allowed and fits wins.
 4. Nothing fitting is not an error: `entry` is None.
 
+Language pool: a restricted pool makes the pick prefer, in order, a live `in`
+track, a live `unknown` one, a dataset `in`, a dataset `unknown`, and only when
+none of those fits, an `out` track (live first, then the dataset). There is no
+minimum fill for a single slot. See `app.recommender.language`.
+
 Excluded, never returned: every track of the current Side B (the one being
 replaced included), the Side A, and `exclude_track_ids`. An artist's tracks are
 capped as in `build_side_b` (2, or 1 for Deep Cut), counting the other Side B
@@ -28,7 +33,7 @@ import random
 import secrets
 import time
 from collections import Counter
-from collections.abc import Callable, Collection, Sequence
+from collections.abc import Callable, Collection, Iterable, Sequence
 
 import httpx
 
@@ -47,6 +52,12 @@ from app.recommender.engine import per_artist_cap, recommend_side_b
 from app.recommender.estimate import Tier, resolve_side_a_track
 from app.recommender.genres import GenreProfile
 from app.recommender.index import VectorIndex, artist_key
+from app.recommender.language import (
+    ANY_LANGUAGE,
+    TIER_ORDER,
+    LanguagePool,
+    count_tiers,
+)
 from app.recommender.live_select import sampling_weights, weighted_order
 from app.recommender.models import (
     FallbackReason,
@@ -115,11 +126,14 @@ def _respond(
     fallback: FallbackReason,
     cache_hits: int,
     live_requests: int,
+    languages: LanguagePool = ANY_LANGUAGE,
 ) -> ReplaceSideBResponse:
-    """The response, plus the one INFO line per request. Counts only."""
+    """The response, plus the one INFO line per request. Counts and codes only."""
+    mix = count_tiers([entry.language] if entry is not None else [], languages)
     logger.info(
         "side b replace: intent=%s index=%d budget=%d %s fallback=%s "
-        "cache_hits=%d live_requests=%d",
+        "cache_hits=%d live_requests=%d "
+        "languages=%s lang_in=%d lang_unknown=%d lang_out=%d",
         intent.value,
         index,
         budget,
@@ -127,6 +141,10 @@ def _respond(
         fallback.value,
         cache_hits,
         live_requests,
+        languages.label(),
+        mix.in_pool,
+        mix.unknown,
+        mix.out_of_pool,
     )
     return ReplaceSideBResponse(
         entry=entry,
@@ -151,7 +169,12 @@ def _entry(
         _effective(chosen) if chosen.candidate.origin is Origin.CATALOG else chosen.candidate
     )
     [note] = _entry_notes([candidate], intent, result.profile, previous_tempo, previous_estimated)
-    return SideBEntry(track=track, explainability_note=note, origin=candidate.origin)
+    return SideBEntry(
+        track=track,
+        explainability_note=note,
+        origin=candidate.origin,
+        language=candidate.language,
+    )
 
 
 async def build_replacement(
@@ -169,6 +192,7 @@ async def build_replacement(
     live: DiscoveryProvider | None = None,
     rng: random.Random | None = None,
     exclude_track_ids: Collection[str] = (),
+    languages: Iterable[str] = (),
 ) -> ReplaceSideBResponse:
     """A replacement for `side_b[replace_index]`, or none. Never raises for missing data.
 
@@ -178,6 +202,7 @@ async def build_replacement(
     """
     started = time.monotonic()
     intent = Intent(intent)
+    pool = LanguagePool.of(languages)
     budget = replace_budget(max_side_sec, side_b, replace_index)
     use_live = live is not None and settings.side_b_live_enabled
     # Engine: the Side A profile, and the dataset candidates for the fallback.
@@ -189,13 +214,14 @@ async def build_replacement(
         feature_index,
         CATALOG_CANDIDATES,
         False,
+        pool,
     )
     if result.reason is not None or budget <= 0 or vector_index is None:
         # No profile to score with, or no room.
         return _respond(
             intent, replace_index, budget, result, None,
             FallbackReason.NONE if use_live else FallbackReason.LIVE_DISABLED,
-            0, 0,
+            0, 0, pool,
         )
 
     rng = rng if rng is not None else random.Random(secrets.randbits(64))
@@ -248,6 +274,7 @@ async def build_replacement(
                 genre_profile=GenreProfile.empty(),
                 factor=lambda pick: tempo_weight(pick.candidate.row.tempo),
                 max_picks=1,
+                languages=pool,
             )
             if outcome.fitted:
                 chosen = outcome.fitted[0]
@@ -270,19 +297,50 @@ async def build_replacement(
 
     if entry is None and result.entries:
         chosen = await _from_catalog(
-            result, fitter(), tempo_weight, rng, adapters, client, settings, started
+            result.entries, pool, fitter(), tempo_weight, rng, adapters, client, settings, started
         )
         if chosen is not None:
             entry = _entry(
                 chosen, intent, result, feature_index, previous_tempo, previous_estimated
             )
 
+    if entry is None and pool.restricted:
+        # Nothing in the pool fits: the `out` tier, live first, then the dataset.
+        out_fitter = fitter()
+        chosen = next((item for item in outcome.reserve if out_fitter.take(item.track)), None)
+        if chosen is None and result.reserve:
+            chosen = await _from_catalog(
+                result.reserve,
+                pool,
+                fitter(),
+                tempo_weight,
+                rng,
+                adapters,
+                client,
+                settings,
+                started,
+            )
+        if chosen is not None:
+            try:
+                entry = _entry(
+                    chosen, intent, result, feature_index, previous_tempo, previous_estimated
+                )
+            except Exception as exc:  # noqa: BLE001 - live must never fail the request
+                if chosen.candidate.origin is not Origin.LIVE:
+                    raise
+                logger.warning(
+                    "side b replace: live failed, using the catalog only live_error=%s",
+                    type(exc).__name__,
+                )
+                chosen = entry = None
+
     hits, requests = provider_counts(live if use_live else None)
-    return _respond(intent, replace_index, budget, result, entry, fallback, hits, requests)
+    return _respond(intent, replace_index, budget, result, entry, fallback, hits, requests, pool)
 
 
 async def _from_catalog(
-    result: SideBResult,
+    candidates: Sequence[SideBCandidate],
+    pool: LanguagePool,
     fitter: _Fitter,
     tempo_weight: Callable[[float], float],
     rng: random.Random,
@@ -295,11 +353,16 @@ async def _from_catalog(
 
     Candidates are put in a weighted random order (the engine score and the
     neighbour tempo), and the first `CATALOG_RESOLVED` are resolved at once.
+    With a restricted pool the order keeps the language tiers: the weighted
+    order inside the `in` tier, then inside `unknown`, then inside `out`.
     """
-    entries: list[SideBCandidate] = list(result.entries)
+    entries: list[SideBCandidate] = list(candidates)
     weights = sampling_weights([c.score for c in entries])
     weights = [w * tempo_weight(c.row.tempo) for w, c in zip(weights, entries, strict=True)]
     order = weighted_order(weights, [c.row.dataset_id for c in entries], rng)
+    if pool.restricted:
+        ranks = {tier: rank for rank, tier in enumerate(TIER_ORDER)}
+        order.sort(key=lambda i: ranks[pool.tier(entries[i].language)])  # stable
     ordered = [entries[i] for i in order][:CATALOG_RESOLVED]
     remaining = settings.side_b_resolve_deadline_sec - (time.monotonic() - started)
     resolved, _ = await resolve_candidates(

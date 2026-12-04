@@ -6,7 +6,7 @@ playable tracks. Resolving them to playable `Track`s is task 2.3.
 """
 
 from collections import Counter
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, replace
 
 import numpy as np
@@ -24,6 +24,7 @@ from app.recommender.estimate import (
 from app.recommender.explain import explain
 from app.recommender.genres import GenreMatch, GenreProfile
 from app.recommender.index import VectorIndex, side_a_credit_keys
+from app.recommender.language import ANY_LANGUAGE, LanguagePool, LanguageTier
 from app.recommender.models import (
     Intent,
     ProfileCounts,
@@ -233,8 +234,9 @@ def _cap_per_artist(
     per_artist: int,
     limit: int,
     vector_index: VectorIndex,
+    taken_before: Mapping[str, int] | None = None,
 ) -> list[tuple[int, float]]:
-    taken: Counter[str] = Counter()
+    taken: Counter[str] = Counter(taken_before or {})
     picked: list[tuple[int, float]] = []
     for position, score in ranked:
         artist = vector_index.artist_key_at(position)
@@ -259,6 +261,27 @@ def _match_candidates(
     }
 
 
+def _split_tiers(
+    ranked: Sequence[tuple[int, float]],
+    intent: Intent,
+    vector_index: VectorIndex,
+    languages: LanguagePool,
+) -> dict[LanguageTier, list[tuple[int, float]]]:
+    """The ranked pool split by language tier, each part keeping its order.
+
+    Plot Twist then moves the rows whose genres fit none of the selected
+    languages (see `LanguagePool.fits_genres`) behind the others in their tier.
+    They rank below, they are not dropped.
+    """
+    parts: dict[LanguageTier, list[tuple[int, float]]] = {t: [] for t in LanguageTier}
+    for item in ranked:
+        parts[languages.tier(vector_index.language_at(item[0]).language)].append(item)
+    if intent is Intent.PLOT_TWIST:
+        for tier, part in parts.items():
+            part.sort(key=lambda item: not languages.fits_genres(vector_index.genres_at(item[0])))
+    return parts
+
+
 def _select(
     query: Vector,
     intent: Intent,
@@ -268,7 +291,15 @@ def _select(
     excluded_titles: set[tuple[str, str]],
     excluded_artists: frozenset[str],
     limit: int,
-) -> list[SideBCandidate]:
+    languages: LanguagePool = ANY_LANGUAGE,
+) -> tuple[list[SideBCandidate], list[SideBCandidate]]:
+    """The picks for Side B and, with a language pool, the `out` tier reserve.
+
+    Without a restricted pool the reserve is empty and the picks are those of the
+    intent. With one, the pipeline (quotas, scores, artist caps) runs on the `in`
+    tier first, then on the `unknown` tier for the slots that are left (artist
+    counts carry over). The `out` tier runs on its own for the reserve.
+    """
     total = len(vector_index)
     per_artist = per_artist_cap(intent)
     # Same Vibe and Deep Cut fill by proportional genre quota when the Side A
@@ -290,33 +321,57 @@ def _select(
         matches: dict[int, GenreMatch] = {}
         if tiered:
             matches = _match_candidates(ranked, genre_profile, vector_index)
-            fill = fill_by_quota(
-                ranked, matches, genre_profile, vector_index, per_artist, limit
-            )
-            picked = fill.picked
-            # Exclusions, artist caps and the Plot Twist contrast filter can
-            # starve a small pool: widen it once. Quotas widen it too unless
-            # every genre filled its own quota: a redistributed, `related` or
-            # `other` pick is only valid once every row of the Side A genres
-            # has been seen, which needs the whole index.
-            complete = fill.exact
-        else:
-            picked = _cap_per_artist(ranked, per_artist, limit, vector_index)
+
+        def fill(
+            part: Sequence[tuple[int, float]],
+            want: int,
+            taken: Mapping[str, int] | None = None,
+        ) -> tuple[list[tuple[int, float]], bool]:
+            """(picks, complete): `complete` says the pool cannot change them."""
+            if tiered:
+                quota = fill_by_quota(
+                    part, matches, genre_profile, vector_index, per_artist, want, taken
+                )
+                # Exclusions, artist caps and the Plot Twist contrast filter can
+                # starve a small pool: the caller widens it once. Quotas widen it
+                # too unless every genre filled its own quota: a redistributed,
+                # `related` or `other` pick is only valid once every row of the
+                # Side A genres has been seen, which needs the whole index.
+                return quota.picked, quota.exact
+            got = _cap_per_artist(part, per_artist, want, vector_index, taken)
             # The filter is never relaxed, so the result may still be shorter
-            # than `limit`.
-            complete = len(picked) >= limit
+            # than `want`.
+            return got, len(got) >= want
+
+        reserve_picks: list[tuple[int, float]] = []
+        if not languages.restricted:
+            picked, complete = fill(ranked, limit)
+        else:
+            parts = _split_tiers(ranked, intent, vector_index, languages)
+            picked, complete = fill(parts[LanguageTier.IN], limit)
+            taken: Counter[str] = Counter(vector_index.artist_key_at(p) for p, _ in picked)
+            if len(picked) < limit:
+                more, _ = fill(parts[LanguageTier.UNKNOWN], limit - len(picked), taken)
+                picked = [*picked, *more]
+                taken.update(vector_index.artist_key_at(p) for p, _ in more)
+            reserve_picks, _ = fill(parts[LanguageTier.OUT], limit, taken)
         if complete or pool >= total:
             rows = vector_index.rows
-            return [
-                SideBCandidate(
-                    row=rows[position],
-                    score=score,
-                    match=_match_for(
-                        intent, position, matches, genre_profile, vector_index
-                    ),
-                )
-                for position, score in picked
-            ]
+
+            def candidates(items: Sequence[tuple[int, float]]) -> list[SideBCandidate]:
+                return [
+                    SideBCandidate(
+                        row=rows[position],
+                        score=score,
+                        match=_match_for(
+                            intent, position, matches, genre_profile, vector_index
+                        ),
+                        language=vector_index.language_at(position).language,
+                    )
+                    for position, score in items
+                ]
+
+            return candidates(picked), candidates(reserve_picks)
         pool = total
 
 
@@ -342,6 +397,7 @@ def recommend_side_b(
     feature_index: FeatureIndex | None,
     limit: int = DEFAULT_LIMIT,
     smooth: bool = True,
+    languages: LanguagePool = ANY_LANGUAGE,
 ) -> SideBResult:
     """Pick up to `limit` dataset rows for Side B. Never raises for missing data.
 
@@ -361,6 +417,10 @@ def recommend_side_b(
     merged in proportion to their picks, each by score, then `related`, then
     `other`) and carry no note, because a note depends on the final order. The caller then orders them and builds the notes with
     `explain`. `SideBResult.last_tempo` is the tempo smoothing starts from.
+
+    With a restricted `languages` pool the entries are the `in` tier first, then
+    the `unknown` one, and `SideBResult.reserve` holds the `out` tier (see
+    `_select`). Without one nothing changes and the reserve is empty.
     """
     intent = Intent(intent)
     # Counted before the dataset check, so every reason carries them.
@@ -392,7 +452,7 @@ def recommend_side_b(
     }
     excluded_artists = side_a_credit_keys(t.artist for t in side_a)
     query = _query_vector(intent, profile)
-    selection = _select(
+    selection, reserve = _select(
         query,
         intent,
         profile,
@@ -401,6 +461,7 @@ def recommend_side_b(
         excluded_titles,
         excluded_artists,
         limit,
+        languages,
     )
     # Smoothing only reorders the selection. Notes come last because the
     # transition suffix depends on the final order.
@@ -414,6 +475,7 @@ def recommend_side_b(
             last_tempo=profile.last_tempo,
             genre_profile=genre_profile,
             query_vector=query,
+            reserve=reserve,
         )
     ordered = smooth_bpm(selection, profile.last_tempo)
     entries: list[SideBCandidate] = []
@@ -430,4 +492,5 @@ def recommend_side_b(
         last_tempo=profile.last_tempo,
         genre_profile=genre_profile,
         query_vector=query,
+        reserve=reserve,
     )

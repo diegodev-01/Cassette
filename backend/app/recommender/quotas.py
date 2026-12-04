@@ -131,6 +131,7 @@ def fill_by_quota(
     vector_index: PositionView,
     per_artist: int,
     limit: int,
+    taken_before: Mapping[str, int] | None = None,
 ) -> QuotaFill:
     """Fill up to `limit` picks from `ranked` by genre quota.
 
@@ -145,7 +146,8 @@ def fill_by_quota(
     3. `related` candidates fill what is left, those related to a genre that ran
        short first. Then `other`.
 
-    The per-artist cap is shared by every step.
+    The per-artist cap is shared by every step. `taken_before` seeds it with the
+    tracks an artist already has on the side (an earlier language tier).
 
     The picks come back in selection order: the Side A genres merged in
     proportion to the picks each one made (so any prefix follows the weights),
@@ -165,7 +167,7 @@ def fill_by_quota(
         else:
             other.append(item)
 
-    taken: Counter[str] = Counter()
+    taken: Counter[str] = Counter(taken_before or {})
 
     def take(items: Sequence[Candidate], start: int, wanted: int) -> tuple[list[Candidate], int]:
         """Take up to `wanted` that pass the artist cap from `items[start:]`.

@@ -123,6 +123,8 @@ class SideBCandidate:
     origin: Origin = Origin.CATALOG
     live: LiveInfo | None = None
     tempo_estimated: bool = False
+    # Detected language (`app.recommender.language`), None when unknown.
+    language: str | None = None
 
 
 @dataclass(frozen=True)
@@ -171,3 +173,7 @@ class SideBResult:
     # tracks use it to get the same distance the dataset rows get.
     # Not compared: numpy arrays have no truth value.
     query_vector: Vector | None = field(default=None, compare=False)
+    # Candidates of the `out` language tier, selected the same way as `entries`.
+    # They are only used when the side would stay below the minimum fill.
+    # Always empty without a restricted language pool.
+    reserve: list[SideBCandidate] = field(default_factory=list)
