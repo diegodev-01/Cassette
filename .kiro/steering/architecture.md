@@ -27,4 +27,4 @@ inclusion: always
 - `playback.type` is serialized lowercase: `stream | preview | embed | external_only`. `external_only` exists in the model, but the aggregator discards those tracks.
 - `track_id` is globally unique, in the form `<prefix>_<native_id>` (for example `sc_9847123`, `dz_3135556`, `it_1234`), so it can be resolved through `POST /tracks/resolve`. The prefix is lowercase and comes from a fixed set: `sc` SoundCloud, `sp` Spotify, `dz` Deezer, `it` iTunes, `jm` Jamendo, `au` Audius, `ds` Dataset. Parsing splits on the first `_`.
 - `danceability` is a dataset-only feature and is not part of the `Track` contract.
-- Side B entries wrap a `Track` and add `explainability_note` (string), as required by FR-03. `explainability_note` is not part of the base `Track` contract.
+- Side B entries wrap a `Track` and add `explainability_note` (string), as required by FR-03, `origin` (`live | catalog`), and the detected `language` (string | null). Neither `origin`, `language`, nor `explainability_note` is part of the base `Track` contract.
