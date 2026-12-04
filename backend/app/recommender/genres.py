@@ -6,7 +6,8 @@ metal Side A. This module adds the genre side:
 * `GENRE_RELATIONS`: which canonical genres sit next to each other.
 * `GenreProfile`: the weighted genres of a Side A.
 * `GenreProfile.match`: the affinity and bucket (`same`, `related`, `other`) of
-  a candidate row. The engine fills Same Vibe and Deep Cut bucket by bucket.
+  a candidate row. The engine fills Same Vibe and Deep Cut by proportional
+  genre quota, then `related`, then `other` (see `app.recommender.quotas`).
 
 Pure module: no I/O. Canonical genres are the keys of `GENRE_PRIORS`; a tag
 maps to them with `app.dataset.heuristics.canonical_genres`. Moods are not
@@ -60,7 +61,7 @@ class Bucket(StrEnum):
     OTHER = "other"
 
 
-# Fill order for Same Vibe and Deep Cut.
+# Order of the buckets: `same` genres first, then `related`, then `other`.
 BUCKET_ORDER: dict[Bucket, int] = {Bucket.SAME: 0, Bucket.RELATED: 1, Bucket.OTHER: 2}
 
 

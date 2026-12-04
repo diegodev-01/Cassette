@@ -22,7 +22,7 @@ from app.recommender.estimate import (
     resolve_side_a_track,
 )
 from app.recommender.explain import explain
-from app.recommender.genres import BUCKET_ORDER, Bucket, GenreMatch, GenreProfile
+from app.recommender.genres import GenreMatch, GenreProfile
 from app.recommender.index import VectorIndex, artist_key
 from app.recommender.models import (
     Intent,
@@ -31,6 +31,7 @@ from app.recommender.models import (
     SideBReason,
     SideBResult,
 )
+from app.recommender.quotas import fill_by_quota
 from app.recommender.smoothing import smooth_bpm
 from app.recommender.vectors import Vector
 
@@ -225,27 +226,16 @@ def _cap_per_artist(
     return picked
 
 
-def _tier(
+def _match_candidates(
     ranked: Sequence[tuple[int, float]],
     genre_profile: GenreProfile,
     vector_index: VectorIndex,
-) -> tuple[list[tuple[int, float]], dict[int, GenreMatch]]:
-    """Order `ranked` bucket by bucket (`same`, `related`, `other`).
-
-    Inside a bucket the order is unchanged: by score, ties by `dataset_id`
-    (the sort is stable). Also returns each candidate's match by position.
-    """
-    matches = {
+) -> dict[int, GenreMatch]:
+    """Each candidate's genre match (bucket, genre), by row position."""
+    return {
         position: genre_profile.match(vector_index.genres_at(position))
         for position, _ in ranked
     }
-
-    def bucket_rank(item: tuple[int, float]) -> int:
-        bucket = matches[item[0]].bucket
-        assert bucket is not None
-        return BUCKET_ORDER[bucket]
-
-    return sorted(ranked, key=bucket_rank), matches
 
 
 def _select(
@@ -264,8 +254,8 @@ def _select(
         if intent is Intent.DEEP_CUT_DISCOVERY
         else _MAX_PER_ARTIST
     )
-    # Same Vibe and Deep Cut fill by genre bucket when the Side A has genres.
-    # Plot Twist never tiers: cross-genre jumps are the point.
+    # Same Vibe and Deep Cut fill by proportional genre quota when the Side A
+    # has genres. Plot Twist never tiers: cross-genre jumps are the point.
     tiered = intent is not Intent.PLOT_TWIST and bool(genre_profile)
     if tiered:
         pool = min(total, max(limit * _GENRE_POOL_FACTOR, _GENRE_POOL_MIN))
@@ -282,20 +272,21 @@ def _select(
         )
         matches: dict[int, GenreMatch] = {}
         if tiered:
-            ranked, matches = _tier(ranked, genre_profile, vector_index)
-        picked = _cap_per_artist(ranked, per_artist, limit, vector_index)
-        # Exclusions, artist caps and the Plot Twist contrast filter can
-        # starve a small pool: widen it once. The filter is never relaxed, so
-        # the result may still be shorter than `limit`.
-        #
-        # Tiering widens it too when a lower bucket was needed: a `related` or
-        # `other` pick is only valid once every `same` row has been seen, which
-        # needs the whole index.
-        if tiered:
-            complete = len(picked) >= limit and all(
-                matches[position].bucket is Bucket.SAME for position, _ in picked
+            matches = _match_candidates(ranked, genre_profile, vector_index)
+            fill = fill_by_quota(
+                ranked, matches, genre_profile, vector_index, per_artist, limit
             )
+            picked = fill.picked
+            # Exclusions, artist caps and the Plot Twist contrast filter can
+            # starve a small pool: widen it once. Quotas widen it too unless
+            # every genre filled its own quota: a redistributed, `related` or
+            # `other` pick is only valid once every row of the Side A genres
+            # has been seen, which needs the whole index.
+            complete = fill.exact
         else:
+            picked = _cap_per_artist(ranked, per_artist, limit, vector_index)
+            # The filter is never relaxed, so the result may still be shorter
+            # than `limit`.
             complete = len(picked) >= limit
         if complete or pool >= total:
             rows = vector_index.rows
@@ -344,13 +335,14 @@ def recommend_side_b(
     no Side A track is usable (`insufficient_audio_features`). Every result
     reports `counts`; without a dataset only a track's own features count.
 
-    Same Vibe and Deep Cut fill bucket by bucket when the Side A has genres
-    (see `app.recommender.genres`): every `same` row, then `related`, then
-    `other`, each by the intent's score. Plot Twist ignores genre.
+    Same Vibe and Deep Cut fill by proportional genre quota when the Side A has
+    genres (see `app.recommender.quotas`): each Side A genre takes its share of
+    `limit` by the intent's score, unused slots go to the other Side A genres,
+    then `related`, then `other`. Plot Twist ignores genre.
 
-    With `smooth=False` the entries stay in selection order (best first: by
-    bucket, then by score) and carry no note, because a note depends on the
-    final order. The caller then orders them and builds the notes with
+    With `smooth=False` the entries stay in selection order (the Side A genres
+    merged in proportion to their picks, each by score, then `related`, then
+    `other`) and carry no note, because a note depends on the final order. The caller then orders them and builds the notes with
     `explain`. `SideBResult.last_tempo` is the tempo smoothing starts from.
     """
     intent = Intent(intent)

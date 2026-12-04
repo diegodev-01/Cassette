@@ -10,6 +10,7 @@ Only counts are logged. Never log URLs, queries or credentials.
 import asyncio
 import logging
 import math
+from collections import Counter
 from collections.abc import Sequence
 from dataclasses import dataclass, replace
 
@@ -189,6 +190,17 @@ def _bucket_counts(fitted: Sequence[SideBCandidate]) -> dict[Bucket, int]:
     return counts
 
 
+def _format_quota(fitted: Sequence[SideBCandidate]) -> str:
+    """`metal:4,pop:4`: fitted `same` picks by assigned Side A genre, or `none`."""
+    picks = Counter(
+        c.match.genre
+        for c in fitted
+        if c.match is not None and c.match.bucket is Bucket.SAME and c.match.genre
+    )
+    ordered = sorted(picks.items(), key=lambda item: (-item[1], item[0]))
+    return ",".join(f"{genre}:{count}" for genre, count in ordered) or "none"
+
+
 def _respond(
     intent: Intent,
     side_a_count: int,
@@ -202,14 +214,15 @@ def _respond(
 
     Counts and genre names only. The bucket counts are those of the fitted
     tracks: `same`, `related` and `other` stay 0 for Plot Twist and when the
-    Side A has no genres.
+    Side A has no genres. `quota` lists the fitted `same` picks per assigned
+    Side A genre.
     """
     counts = result.counts
     buckets = _bucket_counts(fitted_candidates)
     logger.info(
         "side b: intent=%s side_a=%d exact=%d estimated=%d "
         "(artist=%d genre=%d default=%d) ignored=%d reason=%s fitted=%d "
-        "genres=%s same=%d related=%d other=%d",
+        "genres=%s same=%d related=%d other=%d quota=%s",
         intent.value,
         side_a_count,
         counts.exact,
@@ -224,6 +237,7 @@ def _respond(
         buckets[Bucket.SAME],
         buckets[Bucket.RELATED],
         buckets[Bucket.OTHER],
+        _format_quota(fitted_candidates),
     )
     return RecommendSideBResponse(
         side_b_tracks=entries,

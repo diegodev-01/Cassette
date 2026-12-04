@@ -1247,7 +1247,7 @@ async def test_logs_only_counts(caplog, small_rows, small_side_a):
         "side b: candidates=5 resolved=5 fitted=5 timed_out=0",
         "side b: intent=SAME_VIBE side_a=1 exact=1 estimated=0 "
         "(artist=0 genre=0 default=0) ignored=0 reason=none fitted=5 "
-        "genres=none same=0 related=0 other=0",
+        "genres=none same=0 related=0 other=0 quota=none",
     ]
     assert "http" not in caplog.text
     assert "Artist r1" not in caplog.text
@@ -1258,7 +1258,8 @@ SIDE_B_LINE = re.compile(
     r"\(artist=(\d+) genre=(\d+) default=(\d+)\) ignored=(\d+) "
     r"reason=(\w+) fitted=(\d+) "
     r"genres=(none|[\w&-]+:\d\.\d\d(?:,[\w&-]+:\d\.\d\d){0,2}) "
-    r"same=(\d+) related=(\d+) other=(\d+)$"
+    r"same=(\d+) related=(\d+) other=(\d+) "
+    r"quota=(none|[\w&-]+:\d+(?:,[\w&-]+:\d+)*)$"
 )
 
 
@@ -1281,7 +1282,7 @@ async def test_one_info_line_per_request_with_counts(caplog, small_rows, small_s
     (match,) = side_b_lines(caplog)
     assert match.groups() == (
         "DEEP_CUT_DISCOVERY", "2", "1", "1", "0", "0", "1", "0", "none", "5",
-        "none", "0", "0", "0",
+        "none", "0", "0", "0", "none",
     )
     record = next(r for r in caplog.records if SIDE_B_LINE.match(r.getMessage()))
     assert record.levelno == logging.INFO
