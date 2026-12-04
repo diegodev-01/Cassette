@@ -55,6 +55,26 @@ describe("TrackSearch results", () => {
     );
   });
 
+  it("marks only the results that have mood data", async () => {
+    searchMock.mockResolvedValue([
+      makeTrack({ track_id: "dz_1", title: "With", audio_features: { energy: 0.5, valence: 0.4, tempo: 120 } }),
+      makeTrack({ track_id: "dz_2", title: "Without", audio_features: null }),
+    ]);
+    render(<TrackSearch onAdd={vi.fn()} />);
+
+    typeQuery("song");
+    await advance(300);
+
+    const [withData, withoutData] = within(screen.getByRole("list", { name: "Search results" })).getAllByRole(
+      "listitem",
+    );
+    expect(within(withData).getByText("Mood data")).toBeInTheDocument();
+    expect(within(withData).getByText("Has mood data")).toBeInTheDocument();
+    expect(within(withData).getByText("via Deezer")).toBeInTheDocument();
+    expect(within(withoutData).queryByText("Mood data")).not.toBeInTheDocument();
+    expect(within(withoutData).queryByText("Has mood data")).not.toBeInTheDocument();
+  });
+
   it("shows a placeholder when album_art_url is null", async () => {
     searchMock.mockResolvedValue([makeTrack({ album_art_url: null })]);
     render(<TrackSearch onAdd={vi.fn()} />);

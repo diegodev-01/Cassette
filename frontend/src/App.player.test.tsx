@@ -47,6 +47,7 @@ describe("App: player", () => {
     recommendMock.mockResolvedValue({
       side_b_tracks: [{ track: track("8", "Digital Love"), explainability_note: "Similar mood." }],
       reason: null,
+      profile_match: { matched: 1, ignored: 0 },
     });
     const user = userEvent.setup();
     render(<App />);

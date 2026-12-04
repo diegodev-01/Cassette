@@ -34,6 +34,23 @@ function rowTitles() {
     .map((item) => within(item).getByText(/^Song \d$/, { selector: "p" }).textContent);
 }
 
+describe("SideAList: mood data badge", () => {
+  it("marks only the tracks that have audio_features", () => {
+    const list = [
+      makeTrack({ track_id: "dz_1", title: "Song 1", audio_features: { energy: 0.5, valence: 0.4, tempo: 120 } }),
+      makeTrack({ track_id: "dz_2", title: "Song 2", audio_features: null }),
+    ];
+    render(<SideAList tracks={list} onRemove={vi.fn()} onReorder={vi.fn()} />);
+    const [first, second] = within(screen.getByRole("list", { name: /side a tracklist/i })).getAllByRole(
+      "listitem",
+    );
+    expect(within(first).getByText("Mood data")).toBeInTheDocument();
+    expect(within(first).getByText("Has mood data")).toBeInTheDocument();
+    expect(within(second).queryByText("Mood data")).not.toBeInTheDocument();
+    expect(within(second).queryByText("Has mood data")).not.toBeInTheDocument();
+  });
+});
+
 describe("SideAList", () => {
   it("renders a labelled reorder handle and a remove button per track", () => {
     render(<SideAList tracks={tracks} onRemove={vi.fn()} onReorder={vi.fn()} />);

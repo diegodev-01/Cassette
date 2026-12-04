@@ -48,6 +48,7 @@ async function generateSideB(user: ReturnType<typeof userEvent.setup>, ids: stri
   recommendMock.mockResolvedValue({
     side_b_tracks: ids.map((id) => ({ track: track(id), explainability_note: `note ${id}` })),
     reason: null,
+    profile_match: { matched: 1, ignored: 0 },
   });
   await user.click(screen.getByRole("button", { name: "Generate Side B" }));
   await screen.findByRole("list", { name: "Side B tracklist" });

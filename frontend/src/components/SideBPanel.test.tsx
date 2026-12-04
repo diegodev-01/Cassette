@@ -111,14 +111,14 @@ describe("SideBPanel: generating", () => {
     await user.click(generate());
     expect(recommendMock).toHaveBeenCalledTimes(1);
 
-    finish({ side_b_tracks: [entry("2")], reason: null });
+    finish({ side_b_tracks: [entry("2")], reason: null, profile_match: { matched: 1, ignored: 0 } });
     expect(await screen.findByRole("list", { name: "Side B tracklist" })).toBeInTheDocument();
     expect(generate()).toBeEnabled();
     expect(screen.queryByText("Generating Side B…")).not.toBeInTheDocument();
   });
 
   it("sends Side A, the selected intent and the capacity of the format", async () => {
-    recommendMock.mockResolvedValue({ side_b_tracks: [entry("2")], reason: null });
+    recommendMock.mockResolvedValue({ side_b_tracks: [entry("2")], reason: null, profile_match: { matched: 1, ignored: 0 } });
     const user = userEvent.setup();
     render(<Harness initial={withSideA(track("1"), track("5"))} />);
 
@@ -138,7 +138,7 @@ describe("SideBPanel: generating", () => {
   });
 
   it("leaves placeholders out of the request", async () => {
-    recommendMock.mockResolvedValue({ side_b_tracks: [entry("2")], reason: null });
+    recommendMock.mockResolvedValue({ side_b_tracks: [entry("2")], reason: null, profile_match: { matched: 1, ignored: 0 } });
     const user = userEvent.setup();
     render(<Harness initial={withSideA(track("1"), placeholderTrack("dz_7"))} />);
 
@@ -158,6 +158,7 @@ describe("SideBPanel: generating", () => {
         entry("3", "Flips the mood from valence 0.8 to 0.2.", { duration_sec: 300 }),
       ],
       reason: null,
+      profile_match: { matched: 1, ignored: 0 },
     });
     const user = userEvent.setup();
     render(<Harness initial={withSideA(track("1"))} />);
@@ -183,7 +184,7 @@ describe("SideBPanel: generating", () => {
   });
 
   it("replaces an earlier Side B with the new result", async () => {
-    recommendMock.mockResolvedValue({ side_b_tracks: [entry("7")], reason: null });
+    recommendMock.mockResolvedValue({ side_b_tracks: [entry("7")], reason: null, profile_match: { matched: 1, ignored: 0 } });
     const user = userEvent.setup();
     render(<Harness initial={{ ...withSideA(track("1")), sideB: [entry("2")] }} />);
 
@@ -199,7 +200,7 @@ describe("SideBPanel: empty results and failures", () => {
   it.each(Object.entries(SIDE_B_REASON_MESSAGES) as [SideBReason, string][])(
     "explains the %s reason",
     async (reason, message) => {
-      recommendMock.mockResolvedValue({ side_b_tracks: [], reason });
+      recommendMock.mockResolvedValue({ side_b_tracks: [], reason, profile_match: { matched: 1, ignored: 0 } });
       const user = userEvent.setup();
       render(<Harness initial={withSideA(track("1"))} />);
 
@@ -223,7 +224,7 @@ describe("SideBPanel: empty results and failures", () => {
   });
 
   it("shows a generic message for an empty result without a reason", async () => {
-    recommendMock.mockResolvedValue({ side_b_tracks: [], reason: null });
+    recommendMock.mockResolvedValue({ side_b_tracks: [], reason: null, profile_match: { matched: 1, ignored: 0 } });
     const user = userEvent.setup();
     render(<Harness initial={withSideA(track("1"))} />);
     await user.click(generate());
@@ -232,7 +233,7 @@ describe("SideBPanel: empty results and failures", () => {
 
   it("shows one neutral message when the request fails, and allows a retry", async () => {
     recommendMock.mockRejectedValueOnce(new sideBApi.SideBUnavailableError());
-    recommendMock.mockResolvedValueOnce({ side_b_tracks: [entry("2")], reason: null });
+    recommendMock.mockResolvedValueOnce({ side_b_tracks: [entry("2")], reason: null, profile_match: { matched: 1, ignored: 0 } });
     const user = userEvent.setup();
     render(<Harness initial={withSideA(track("1"))} />);
 
@@ -246,7 +247,7 @@ describe("SideBPanel: empty results and failures", () => {
   });
 
   it("keeps the Side B the user already has when a new request comes back empty", async () => {
-    recommendMock.mockResolvedValue({ side_b_tracks: [], reason: "no_candidates" });
+    recommendMock.mockResolvedValue({ side_b_tracks: [], reason: "no_candidates", profile_match: { matched: 1, ignored: 0 } });
     const user = userEvent.setup();
     render(<Harness initial={{ ...withSideA(track("1")), sideB: [entry("2")] }} />);
 
@@ -271,9 +272,129 @@ describe("SideBPanel: empty results and failures", () => {
 
     expect(signal?.aborted).toBe(true);
     expect(generate()).toBeEnabled();
-    finish({ side_b_tracks: [entry("2")], reason: null });
+    finish({ side_b_tracks: [entry("2")], reason: null, profile_match: { matched: 1, ignored: 0 } });
     await Promise.resolve();
     expect(screen.queryByRole("list", { name: "Side B tracklist" })).not.toBeInTheDocument();
+  });
+});
+
+describe("SideBPanel: profile match line", () => {
+  const profileLine = (text: string) => screen.queryByText(text);
+
+  it("shows how many Side A tracks fed the profile when some were ignored", async () => {
+    recommendMock.mockResolvedValue({
+      side_b_tracks: [entry("2")],
+      reason: null,
+      profile_match: { matched: 2, ignored: 1 },
+    });
+    const user = userEvent.setup();
+    render(<Harness initial={withSideA(track("1"), track("2"), track("3"))} />);
+
+    await user.click(generate());
+
+    expect(await screen.findByText("Mood profile based on 2 of 3 Side A tracks.")).toBeInTheDocument();
+  });
+
+  it("is hidden when every Side A track counted", async () => {
+    recommendMock.mockResolvedValue({
+      side_b_tracks: [entry("2")],
+      reason: null,
+      profile_match: { matched: 3, ignored: 0 },
+    });
+    const user = userEvent.setup();
+    render(<Harness initial={withSideA(track("1"), track("2"), track("3"))} />);
+
+    await user.click(generate());
+
+    await screen.findByRole("list", { name: "Side B tracklist" });
+    expect(screen.queryByText(/mood profile based on/i)).not.toBeInTheDocument();
+  });
+
+  it("is not shown for an empty result, where the reason message covers it", async () => {
+    recommendMock.mockResolvedValue({
+      side_b_tracks: [],
+      reason: "insufficient_audio_features",
+      profile_match: { matched: 0, ignored: 3 },
+    });
+    const user = userEvent.setup();
+    render(<Harness initial={withSideA(track("1"), track("2"), track("3"))} />);
+
+    await user.click(generate());
+
+    expect(await screen.findByText(SIDE_B_REASON_MESSAGES.insufficient_audio_features)).toBeInTheDocument();
+    expect(screen.queryByText(/mood profile based on/i)).not.toBeInTheDocument();
+  });
+
+  it("goes away with Clear Side B", async () => {
+    recommendMock.mockResolvedValue({
+      side_b_tracks: [entry("2")],
+      reason: null,
+      profile_match: { matched: 1, ignored: 1 },
+    });
+    const user = userEvent.setup();
+    render(<Harness initial={withSideA(track("1"), track("2"))} />);
+    await user.click(generate());
+    expect(await screen.findByText("Mood profile based on 1 of 2 Side A tracks.")).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Clear Side B" }));
+    expect(profileLine("Mood profile based on 1 of 2 Side A tracks.")).not.toBeInTheDocument();
+
+    // A new response with every track counted leaves no note.
+    recommendMock.mockResolvedValue({
+      side_b_tracks: [entry("5")],
+      reason: null,
+      profile_match: { matched: 2, ignored: 0 },
+    });
+    await user.click(generate());
+    await screen.findByRole("list", { name: "Side B tracklist" });
+    expect(screen.queryByText(/mood profile based on/i)).not.toBeInTheDocument();
+  });
+
+  it("is replaced by the note of the newest response", async () => {
+    recommendMock.mockResolvedValueOnce({
+      side_b_tracks: [entry("2")],
+      reason: null,
+      profile_match: { matched: 1, ignored: 2 },
+    });
+    recommendMock.mockResolvedValueOnce({
+      side_b_tracks: [entry("3")],
+      reason: null,
+      profile_match: { matched: 2, ignored: 1 },
+    });
+    const user = userEvent.setup();
+    render(<Harness initial={withSideA(track("1"), track("2"), track("3"))} />);
+
+    await user.click(generate());
+    expect(await screen.findByText("Mood profile based on 1 of 3 Side A tracks.")).toBeInTheDocument();
+    await user.click(generate());
+    expect(await screen.findByText("Mood profile based on 2 of 3 Side A tracks.")).toBeInTheDocument();
+    expect(screen.queryByText("Mood profile based on 1 of 3 Side A tracks.")).not.toBeInTheDocument();
+  });
+
+  it("is not shown for a Side B that was loaded and not generated here", () => {
+    render(<Harness initial={{ ...withSideA(track("1")), sideB: [entry("2")] }} />);
+    expect(screen.queryByText(/mood profile based on/i)).not.toBeInTheDocument();
+  });
+});
+
+describe("SideBPanel: mood data badge on Side B entries", () => {
+  it("marks only the entries that have audio_features", () => {
+    render(
+      <Harness
+        initial={{
+          ...withSideA(track("1")),
+          sideB: [
+            entry("2", "note", { audio_features: { energy: 0.5, valence: 0.4, tempo: 120 } }),
+            entry("3"),
+          ],
+        }}
+      />,
+    );
+    const [first, second] = within(screen.getByRole("list", { name: "Side B tracklist" })).getAllByRole(
+      "listitem",
+    );
+    expect(within(first).getByText("Has mood data")).toBeInTheDocument();
+    expect(within(second).queryByText("Has mood data")).not.toBeInTheDocument();
   });
 });
 

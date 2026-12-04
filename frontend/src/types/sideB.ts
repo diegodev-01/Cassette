@@ -28,7 +28,18 @@ export interface RecommendSideBRequest {
   max_side_sec: number;
 }
 
+/**
+ * How many Side A tracks fed the mood profile. `matched` tracks had features, from the request or
+ * the dataset. `ignored` tracks had neither. `matched + ignored` is the number of Side A tracks sent.
+ */
+export interface ProfileMatch {
+  matched: number;
+  ignored: number;
+}
+
 export interface RecommendSideBResponse {
   side_b_tracks: SideBEntry[];
   reason: SideBReason | null;
+  /** Sent for every reason, including an empty result. */
+  profile_match: ProfileMatch;
 }

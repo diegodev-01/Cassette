@@ -2,6 +2,7 @@ import { useState } from "react";
 import { useTrackSearch } from "../hooks/useTrackSearch";
 import { formatDuration } from "../lib/format";
 import type { Track } from "../types/track";
+import { MoodDataBadge } from "./MoodDataBadge";
 
 export const SEARCH_UNAVAILABLE_MESSAGE = "Search is unavailable right now";
 export const NO_RESULTS_MESSAGE = "No playable tracks found";
@@ -76,6 +77,7 @@ function TrackResult({ track, availability, onAdd }: TrackResultProps) {
           <span className="rounded bg-stone-700 px-1 py-0.5 text-amber-300">
             {track.source_badge}
           </span>
+          <MoodDataBadge track={track} />
         </p>
         {!availability.canAdd && (
           <p id={hintId} className="text-xs text-red-400">

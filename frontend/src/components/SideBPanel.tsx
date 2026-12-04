@@ -8,7 +8,7 @@ import {
   SIDE_B_UNAVAILABLE_MESSAGE,
   sideBReasonMessage,
 } from "../lib/sideBMessages";
-import type { Intent, SideBEntry } from "../types/sideB";
+import type { Intent, ProfileMatch, SideBEntry } from "../types/sideB";
 import type { Track } from "../types/track";
 import { CapacityBar } from "./CapacityBar";
 import { SideBList } from "./SideBList";
@@ -28,6 +28,18 @@ type RequestState = { kind: "idle" } | { kind: "loading" } | { kind: "message"; 
 const BUTTON =
   "rounded border border-stone-600 px-3 py-1 font-mono text-sm text-stone-300 hover:border-amber-400 hover:text-amber-300 focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-200 disabled:cursor-not-allowed disabled:border-stone-700 disabled:text-stone-600";
 
+/** The profile behind the Side B that was generated here: shown only while that Side B is on screen. */
+interface GeneratedProfile {
+  entries: SideBEntry[];
+  match: ProfileMatch;
+}
+
+/** "Mood profile based on 2 of 3 Side A tracks." Empty when every track counted. */
+export function profileMatchMessage({ matched, ignored }: ProfileMatch): string | null {
+  if (ignored <= 0 || matched <= 0) return null;
+  return `Mood profile based on ${matched} of ${matched + ignored} Side A tracks.`;
+}
+
 export const SIDE_B_STALE_MESSAGE = "Side A changed since Side B was generated — regenerate?";
 
 export function SideBPanel({
@@ -40,6 +52,7 @@ export function SideBPanel({
 }: SideBPanelProps) {
   const [intent, setIntent] = useState<Intent>("SAME_VIBE");
   const [request, setRequest] = useState<RequestState>({ kind: "idle" });
+  const [generated, setGenerated] = useState<GeneratedProfile | null>(null);
   const controller = useRef<AbortController | null>(null);
 
   // Side A or the format changed, or the panel went away: an answer for the old input is stale.
@@ -56,6 +69,9 @@ export function SideBPanel({
   const usable = sideA.filter((track) => !isPlaceholder(track)).slice(0, MAX_TRACKS_PER_SIDE);
   const loading = request.kind === "loading";
   const canGenerate = usable.length > 0 && !loading;
+  // Tied to the entries it came from: a Side B loaded or replaced elsewhere has no profile note.
+  const profileNote =
+    generated !== null && generated.entries === sideB ? profileMatchMessage(generated.match) : null;
 
   const generate = async () => {
     if (!canGenerate) return;
@@ -76,6 +92,7 @@ export function SideBPanel({
         setRequest({ kind: "message", text: sideBReasonMessage(response.reason) });
         return;
       }
+      setGenerated({ entries: response.side_b_tracks, match: response.profile_match });
       onGenerated(response.side_b_tracks);
       setRequest({ kind: "idle" });
     } catch {
@@ -90,6 +107,7 @@ export function SideBPanel({
     controller.current?.abort();
     controller.current = null;
     setRequest({ kind: "idle" });
+    setGenerated(null);
     onClear();
   };
 
@@ -155,6 +173,9 @@ export function SideBPanel({
 
       {sideB.length > 0 && (
         <>
+          {profileNote !== null && (
+            <p className="font-mono text-xs text-stone-400">{profileNote}</p>
+          )}
           <CapacityBar format={format} tracks={sideB.map((entry) => entry.track)} label="Side B" />
           <SideBList entries={sideB} />
         </>

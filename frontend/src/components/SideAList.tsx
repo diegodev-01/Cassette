@@ -17,6 +17,7 @@ import { CSS } from "@dnd-kit/utilities";
 import { isPlayable } from "../domain/trackMeta";
 import { formatDuration } from "../lib/format";
 import type { Track } from "../types/track";
+import { MoodDataBadge } from "./MoodDataBadge";
 import { AlbumArt } from "./TrackSearch";
 
 interface SideAListProps {
@@ -104,6 +105,7 @@ function SortableTrackRow({ track, index, onRemove }: SortableTrackRowProps) {
           <span className="rounded bg-stone-700 px-1 py-0.5 text-amber-300">
             {track.source_badge}
           </span>
+          <MoodDataBadge track={track} />
           {!isPlayable(track) && (
             <>
               {" · "}

@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { config } from "../config";
 import { makeTrack } from "../test/fixtures";
-import type { RecommendSideBRequest } from "../types/sideB";
+import type { ProfileMatch, RecommendSideBRequest, RecommendSideBResponse } from "../types/sideB";
 import { SideBUnavailableError, recommendSideB } from "./sideB";
 
 function mockFetch(impl: (...args: Parameters<typeof fetch>) => Promise<Response>) {
@@ -31,6 +31,17 @@ const entry = (id: string, note = `Because ${id}`) => ({
 
 afterEach(() => {
   vi.unstubAllGlobals();
+});
+
+describe("RecommendSideBResponse type", () => {
+  it("has the wire shape of the backend, with a required profile_match", () => {
+    const match = { matched: 2, ignored: 1 } satisfies ProfileMatch;
+    const response = { side_b_tracks: [], reason: null, profile_match: match } satisfies RecommendSideBResponse;
+    // @ts-expect-error profile_match is required: the backend sends it for every reason.
+    const missing: RecommendSideBResponse = { side_b_tracks: [], reason: null };
+    expect(Object.keys(response).sort()).toEqual(["profile_match", "reason", "side_b_tracks"]);
+    expect(missing).toBeDefined();
+  });
 });
 
 describe("recommendSideB", () => {
@@ -70,8 +81,40 @@ describe("recommendSideB", () => {
     "no_candidates",
     "no_playable_matches",
   ])("returns the %s reason", async (reason) => {
-    mockFetch(async () => jsonResponse({ side_b_tracks: [], reason }));
-    expect(await recommendSideB(request)).toEqual({ side_b_tracks: [], reason });
+    mockFetch(async () =>
+      jsonResponse({ side_b_tracks: [], reason, profile_match: { matched: 0, ignored: 1 } }),
+    );
+    expect(await recommendSideB(request)).toEqual({
+      side_b_tracks: [],
+      reason,
+      profile_match: { matched: 0, ignored: 1 },
+    });
+  });
+
+  it("returns profile_match from the body", async () => {
+    mockFetch(async () =>
+      jsonResponse({
+        side_b_tracks: [entry("dz_5")],
+        reason: null,
+        profile_match: { matched: 2, ignored: 1 },
+      }),
+    );
+    expect((await recommendSideB(request)).profile_match).toEqual({ matched: 2, ignored: 1 });
+  });
+
+  it.each([
+    ["is missing (an older backend)", undefined],
+    ["is null", null],
+    ["has a negative count", { matched: -1, ignored: 2 }],
+    ["has a count that is not an integer", { matched: 1.5, ignored: 0 }],
+    ["has a count that is not a number", { matched: "2", ignored: 0 }],
+    ["lacks a field", { matched: 2 }],
+  ])("counts every Side A track as matched when profile_match %s", async (_name, profile_match) => {
+    mockFetch(async () => jsonResponse({ side_b_tracks: [entry("dz_5")], reason: null, profile_match }));
+    expect((await recommendSideB(request)).profile_match).toEqual({
+      matched: request.side_a_tracks.length,
+      ignored: 0,
+    });
   });
 
   it("turns a reason it does not know into null", async () => {

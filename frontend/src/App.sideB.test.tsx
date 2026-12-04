@@ -60,6 +60,7 @@ describe("App: Side B", () => {
     recommendMock.mockResolvedValue({
       side_b_tracks: [sideBEntry("8", "Similar mood to your Side A.")],
       reason: null,
+      profile_match: { matched: 1, ignored: 0 },
     });
     const user = userEvent.setup();
     render(<App />);
@@ -80,6 +81,7 @@ describe("App: Side B", () => {
     recommendMock.mockResolvedValue({
       side_b_tracks: [sideBEntry("8", "Long one.", 2400)],
       reason: null,
+      profile_match: { matched: 1, ignored: 0 },
     });
     const user = userEvent.setup();
     render(<App />);
@@ -108,6 +110,7 @@ describe("App: Side B", () => {
         sideBEntry("9", "Flips the mood from valence 0.8 to 0.2."),
       ],
       reason: null,
+      profile_match: { matched: 1, ignored: 0 },
     });
     const user = userEvent.setup();
     const first = render(<App />);
@@ -148,6 +151,7 @@ describe("App: Side B", () => {
     recommendMock.mockResolvedValue({
       side_b_tracks: [sideBEntry("8", "note")],
       reason: null,
+      profile_match: { matched: 1, ignored: 0 },
     });
     // The tape on screen has unsaved changes, so loading asks first.
     vi.spyOn(window, "confirm").mockReturnValue(true);

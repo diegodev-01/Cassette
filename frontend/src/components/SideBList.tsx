@@ -1,6 +1,7 @@
 import { isPlayable } from "../domain/trackMeta";
 import { formatDuration } from "../lib/format";
 import type { SideBEntry } from "../types/sideB";
+import { MoodDataBadge } from "./MoodDataBadge";
 import { AlbumArt } from "./TrackSearch";
 
 interface SideBListProps {
@@ -27,6 +28,7 @@ export function SideBList({ entries }: SideBListProps) {
               <span className="rounded bg-stone-700 px-1 py-0.5 text-amber-300">
                 {track.source_badge}
               </span>
+              <MoodDataBadge track={track} />
               {!isPlayable(track) && (
                 <>
                   {" · "}

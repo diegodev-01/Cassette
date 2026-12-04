@@ -1,5 +1,6 @@
 import { config } from "../config";
 import type {
+  ProfileMatch,
   RecommendSideBRequest,
   RecommendSideBResponse,
   SideBEntry,
@@ -9,6 +10,7 @@ import type { Track } from "../types/track";
 
 export type {
   Intent,
+  ProfileMatch,
   RecommendSideBRequest,
   RecommendSideBResponse,
   SideBEntry,
@@ -47,6 +49,16 @@ function isTrackLike(value: unknown): value is Track {
   );
 }
 
+function isCount(value: unknown): value is number {
+  return typeof value === "number" && Number.isInteger(value) && value >= 0;
+}
+
+function parseProfileMatch(value: unknown): ProfileMatch | null {
+  if (typeof value !== "object" || value === null) return null;
+  const { matched, ignored } = value as Partial<ProfileMatch>;
+  return isCount(matched) && isCount(ignored) ? { matched, ignored } : null;
+}
+
 function isEntry(value: unknown): value is SideBEntry {
   if (typeof value !== "object" || value === null) return false;
   const entry = value as Partial<SideBEntry>;
@@ -56,6 +68,8 @@ function isEntry(value: unknown): value is SideBEntry {
 /**
  * Calls `POST /recommend-side-b` and returns the entries with their explainability notes.
  * When `side_b_tracks` is empty, `reason` says why. An unknown reason becomes `null`.
+ * A missing or malformed `profile_match` (an older backend) counts every Side A track as matched,
+ * so no profile note is shown.
  * An aborted request rejects with the original `AbortError`.
  */
 export async function recommendSideB(
@@ -77,9 +91,10 @@ export async function recommendSideB(
 
   if (!response.ok) throw new SideBUnavailableError();
 
-  let body: { side_b_tracks?: unknown; reason?: unknown };
+  type Body = { side_b_tracks?: unknown; reason?: unknown; profile_match?: unknown };
+  let body: Body;
   try {
-    body = (await response.json()) as { side_b_tracks?: unknown; reason?: unknown };
+    body = (await response.json()) as Body;
   } catch (error) {
     if (signal?.aborted) throw error;
     throw new SideBUnavailableError();
@@ -89,5 +104,9 @@ export async function recommendSideB(
   }
 
   const reason = REASONS.find((known) => known === body.reason) ?? null;
-  return { side_b_tracks: body.side_b_tracks, reason };
+  const profile_match = parseProfileMatch(body.profile_match) ?? {
+    matched: request.side_a_tracks.length,
+    ignored: 0,
+  };
+  return { side_b_tracks: body.side_b_tracks, reason, profile_match };
 }
