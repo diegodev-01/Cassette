@@ -301,7 +301,9 @@ async def build_side_b(
     entries: list[SideBEntry] = []
     previous_tempo: float | None = None
     for candidate in ordered:
-        note = explain(intent, candidate.row, result.profile, previous_tempo)
+        note = explain(
+            intent, candidate.row, result.profile, previous_tempo, candidate.match
+        )
         entries.append(
             SideBEntry(track=track_by_row[candidate.row.dataset_id], explainability_note=note)
         )

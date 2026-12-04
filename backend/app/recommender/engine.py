@@ -412,7 +412,7 @@ def recommend_side_b(
     entries: list[SideBCandidate] = []
     previous_tempo: float | None = None
     for candidate in ordered:
-        note = explain(intent, candidate.row, summary, previous_tempo)
+        note = explain(intent, candidate.row, summary, previous_tempo, candidate.match)
         entries.append(replace(candidate, explainability_note=note))
         previous_tempo = candidate.row.tempo
     return SideBResult(
