@@ -12,6 +12,7 @@ from app.aggregator.dedup import dedup_key
 from app.dataset.heuristics import canonical_genres
 from app.dataset.schema import DatasetRow
 from app.recommender.credits import credited_artists
+from app.recommender.language import Detection, detect_language
 from app.recommender.vectors import (
     VECTOR_DIM,
     FeaturePoint,
@@ -60,8 +61,8 @@ class VectorIndex:
     deterministic. Distances are true L2 (FAISS reports squared L2).
 
     The per-row `dedup_key`, the normalized artist key, the canonical genres,
-    the artist row counts, the per-artist mean features and genres and the
-    dataset centroid are computed once
+    the artist row counts, the per-artist mean features and genres, the detected
+    language and the dataset centroid are computed once
     here, so the engine does not repeat them on every request. Rows are immutable and shared across requests.
     """
 
@@ -96,6 +97,10 @@ class VectorIndex:
         self._artist_genres = {
             key: frozenset(genres) for key, genres in artist_genres.items()
         }
+        # Detected language per row (see `app.recommender.language`).
+        self._row_languages = tuple(
+            detect_language(r.title, r.artist, r.tags) for r in self._rows
+        )
         self._index = faiss.IndexFlatL2(VECTOR_DIM)
         if self._rows:
             matrix = np.stack(
@@ -138,6 +143,10 @@ class VectorIndex:
     def genres_at(self, position: int) -> frozenset[str]:
         """Canonical genres of the row at `position`."""
         return self._row_genres[position]
+
+    def language_at(self, position: int) -> Detection:
+        """Detected language of the row at `position` (title, artist and tags)."""
+        return self._row_languages[position]
 
     def dedup_key_at(self, position: int) -> tuple[str, str]:
         """`dedup_key(artist, title)` of the row at `position`."""
