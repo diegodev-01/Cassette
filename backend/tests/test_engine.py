@@ -13,6 +13,7 @@ from app.models.track import (
 from app.recommender import VectorIndex
 from app.recommender.engine import (
     Intent,
+    ProfileCounts,
     SideBCandidate,
     SideBResult,
     _plot_twist_target,
@@ -198,8 +199,10 @@ def test_side_a_exclusion_covers_every_row_sharing_the_key(sample_rows):
     # ds5 and ds6 share one normalized key, so both are Side A.
     result = run([track("Marble Echo", "Paper Moons")], Intent.SAME_VIBE, sample_rows, limit=40)
     assert not {"ds5", "ds6"} & set(ids(result))
-    # No features are known for an ambiguous key, so the profile needs another track.
-    assert result.reason == "insufficient_audio_features"
+    # The key is ambiguous, so there is no exact match, but the artist's rows
+    # still give an estimate: the profile does not need another track.
+    assert result.reason is None
+    assert result.counts == ProfileCounts(artist=1)
 
 
 def test_side_a_track_with_own_features_is_excluded_even_without_a_dataset_match():
@@ -435,16 +438,19 @@ def test_profile_falls_back_to_the_dataset_row(sample_rows):
     assert result.profile == pytest.approx({"energy": 0.82, "valence": 0.64, "tempo": 124.0})
 
 
-def test_tracks_without_features_are_ignored_and_counted(sample_rows):
+def test_tracks_not_in_the_dataset_are_estimated_and_counted(sample_rows):
     side_a = [
         track("Velvet Comet", "Glass Hours"),
-        track("Nobody", "Nothing"),
-        track("Marble Echo", "Paper Moons"),  # ambiguous key, no features
+        track("Nobody", "Nothing"),  # no tags: default tier, contributes nothing
+        track("Marble Echo", "Paper Moons"),  # ambiguous key: artist tier
     ]
     result = run(side_a, Intent.SAME_VIBE, sample_rows, limit=3)
     assert result.reason is None
-    assert result.ignored_side_a == 2
-    assert result.profile == pytest.approx({"energy": 0.82, "valence": 0.64, "tempo": 124.0})
+    assert result.counts == ProfileCounts(exact=1, artist=1, default=1)
+    # Weighted mean of the exact row (1.0) and the mean of the artist's rows (0.75).
+    assert result.profile["energy"] == pytest.approx((0.82 + 0.75 * 0.65) / 1.75)
+    assert result.profile["valence"] == pytest.approx((0.64 + 0.75 * 0.51) / 1.75)
+    assert result.profile["tempo"] == pytest.approx((124.0 + 0.75 * 117.5) / 1.75)
 
 
 def test_missing_danceability_in_side_a_uses_the_dataset_mean():
@@ -456,30 +462,43 @@ def test_missing_danceability_in_side_a_uses_the_dataset_mean():
     assert result.entries[0].score == pytest.approx(0.0, abs=1e-6)
 
 
-def test_insufficient_features_returns_an_empty_result(sample_rows):
+def test_unmatched_tracks_no_longer_make_the_side_insufficient(sample_rows):
     side_a = [track("Nobody", "Nothing"), track("Also Nobody", "Nope")]
+    result = run(side_a, Intent.SAME_VIBE, sample_rows)
+    assert result.reason is None
+    assert result.entries
+    assert result.profile is not None
+    assert result.counts == ProfileCounts(default=2)
+
+
+def test_insufficient_features_returns_an_empty_result(sample_rows):
+    # Nothing usable: a blank artist and title say nothing, whatever the dataset.
+    side_a = [track(" ", " "), track("  ", "\t")]
     result = run(side_a, Intent.SAME_VIBE, sample_rows)
     assert result.entries == []
     assert result.profile is None
     assert result.reason == "insufficient_audio_features"
-    assert result.ignored_side_a == 2
+    assert result.counts == ProfileCounts(ignored=2)
 
 
 @pytest.mark.parametrize("intent", list(Intent))
 def test_empty_side_a_is_insufficient_features(sample_rows, intent):
     result = run([], intent, sample_rows)
     assert (result.entries, result.reason) == ([], "insufficient_audio_features")
+    assert result.counts == ProfileCounts()
 
 
 # --- profile counts ------------------------------------------------------
 
 
-def counts(result: SideBResult) -> tuple[int, int]:
-    return result.matched_side_a, result.ignored_side_a
+def counts(result: SideBResult) -> tuple[int, int, int]:
+    """(exact, estimated, ignored)."""
+    c = result.counts
+    return c.exact, c.estimated, c.ignored
 
 
 def test_counts_for_a_full_match(sample_rows, side_a):
-    assert counts(run(side_a, Intent.SAME_VIBE, sample_rows)) == (3, 0)
+    assert counts(run(side_a, Intent.SAME_VIBE, sample_rows)) == (3, 0, 0)
 
 
 def test_counts_for_a_partial_match(sample_rows):
@@ -490,21 +509,21 @@ def test_counts_for_a_partial_match(sample_rows):
         track("Also Nobody", "Nope"),
     ]
     result = run(side_a, Intent.SAME_VIBE, sample_rows, limit=3)
-    assert counts(result) == (2, 2)
+    assert counts(result) == (2, 2, 0)
+    assert result.counts == ProfileCounts(exact=2, default=2)
 
 
 def test_counts_for_insufficient_features(sample_rows):
-    side_a = [track("Nobody", "Nothing"), track("Also Nobody", "Nope")]
-    result = run(side_a, Intent.SAME_VIBE, sample_rows)
+    result = run([track(" ", " ")], Intent.SAME_VIBE, sample_rows)
     assert result.reason == "insufficient_audio_features"
-    assert counts(result) == (0, 2)
+    assert counts(result) == (0, 0, 1)
 
 
 def test_counts_with_limit_zero(sample_rows):
     side_a = [track("Velvet Comet", "Glass Hours"), track("Nobody", "Nothing")]
     vector_index, feature_index = engine(sample_rows)
     result = recommend_side_b(side_a, Intent.SAME_VIBE, vector_index, feature_index, limit=0)
-    assert counts(result) == (1, 1)
+    assert counts(result) == (1, 1, 0)
 
 
 def test_counts_without_smoothing(sample_rows):
@@ -513,7 +532,7 @@ def test_counts_without_smoothing(sample_rows):
     result = recommend_side_b(
         side_a, Intent.SAME_VIBE, vector_index, feature_index, limit=3, smooth=False
     )
-    assert counts(result) == (1, 1)
+    assert counts(result) == (1, 1, 0)
 
 
 @pytest.mark.parametrize("vector_index", [None, VectorIndex.from_rows([])])
@@ -528,7 +547,8 @@ def test_dataset_unavailable_counts_only_the_tracks_own_features(sample_rows, ve
     feature_index = FeatureIndex.from_rows(sample_rows)
     result = recommend_side_b(side_a, Intent.SAME_VIBE, vector_index, feature_index)
     assert result.reason == "dataset_unavailable"
-    assert counts(result) == (1, 2)
+    assert counts(result) == (1, 0, 2)
+    assert result.counts == ProfileCounts(exact=1, ignored=2)
 
 
 @pytest.mark.parametrize("size", [1, 2, 5])
@@ -545,7 +565,7 @@ def test_counts_always_add_up_to_side_a(sample_rows, size):
         result = recommend_side_b(
             side_a, Intent.SAME_VIBE, vector_index, FeatureIndex.from_rows(sample_rows)
         )
-        assert sum(counts(result)) == size
+        assert sum(counts(result)) == size == result.counts.total
 
 
 # --- missing dataset ------------------------------------------------------
@@ -606,4 +626,4 @@ def test_result_exposes_the_tempo_smoothing_starts_from():
 
 
 def test_last_tempo_is_none_without_a_profile():
-    assert run([track("A", "One")], Intent.SAME_VIBE, [drow("r1")]).last_tempo is None
+    assert run([], Intent.SAME_VIBE, [drow("r1")]).last_tempo is None

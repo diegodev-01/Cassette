@@ -31,16 +31,40 @@ class SideBCandidate:
 
 
 @dataclass(frozen=True)
+class ProfileCounts:
+    """How the Side A tracks fed the mood profile.
+
+    `exact`: features from the request or the dataset lookup. `artist`,
+    `genre` and `default`: estimated, by the tier that succeeded (see
+    `app.recommender.estimate`). `ignored`: tracks that cannot be used at all.
+    The five counts add up to the number of Side A tracks, for every reason.
+    """
+
+    exact: int = 0
+    artist: int = 0
+    genre: int = 0
+    default: int = 0
+    ignored: int = 0
+
+    @property
+    def estimated(self) -> int:
+        return self.artist + self.genre + self.default
+
+    @property
+    def total(self) -> int:
+        return self.exact + self.estimated + self.ignored
+
+
+@dataclass(frozen=True)
 class SideBResult:
     intent: Intent
     entries: list[SideBCandidate] = field(default_factory=list)
     reason: SideBReason | None = None
-    # Mean `{energy, valence, tempo}` of the Side A tracks that have features.
+    # Weighted mean `{energy, valence, tempo}` of the Side A tracks, estimates
+    # included.
     profile: dict[str, float] | None = None
-    # Side A tracks whose features came from the request or the dataset lookup.
-    matched_side_a: int = 0
-    # Side A tracks left out of the profile because they have no features.
-    # `matched_side_a + ignored_side_a == len(side_a)`, for every reason.
-    ignored_side_a: int = 0
-    # Tempo of the last Side A track that has features: where smoothing starts.
+    # `counts.total == len(side_a)`, for every reason.
+    counts: ProfileCounts = field(default_factory=ProfileCounts)
+    # Tempo of the last Side A track that contributes to the profile (it may be
+    # estimated): where smoothing starts.
     last_tempo: float | None = None

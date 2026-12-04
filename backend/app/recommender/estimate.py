@@ -1,0 +1,193 @@
+"""Features of a Side A track, with estimates for tracks not in the dataset.
+
+Side B must work whatever songs are on Side A, so each track is resolved with
+a cascade. The first tier that succeeds wins:
+
+1. `exact`: the track's own `audio_features`, or a dataset match by
+   `dedup_key`.
+2. `artist`: the dataset has rows by the same normalized artist. Use their mean.
+3. `genre`: the tags map to genres (`GENRE_ALIASES`) or moods. Build the
+   features with the shared heuristics (`app.dataset.heuristics`).
+4. `default`: the dataset centroid.
+
+Everything here works on data the backend already has: the `Track` fields and
+the loaded dataset. It makes no network call.
+"""
+
+import re
+from collections.abc import Sequence
+from dataclasses import dataclass
+from enum import StrEnum
+
+from app.dataset.heuristics import (
+    DEFAULT_PRIOR,
+    GENRE_PRIORS,
+    GenrePrior,
+    base_danceability,
+    base_energy,
+    base_valence,
+    clip01,
+    genres_for_tag,
+    is_known_mood,
+    mood_deltas,
+    mood_key,
+)
+from app.dataset.index import FeatureIndex
+from app.models.track import Track
+from app.recommender.index import VectorIndex, artist_key
+from app.recommender.vectors import FeaturePoint, row_point
+
+
+class Tier(StrEnum):
+    EXACT = "exact"
+    ARTIST = "artist"
+    GENRE = "genre"
+    DEFAULT = "default"
+
+
+# Weight of a track in the Side A profile, by how its features were obtained.
+EXACT_WEIGHT = 1.0
+ARTIST_WEIGHT = 0.75
+GENRE_WEIGHT = 0.5
+DEFAULT_WEIGHT = 0.25
+
+TIER_WEIGHTS: dict[Tier, float] = {
+    Tier.EXACT: EXACT_WEIGHT,
+    Tier.ARTIST: ARTIST_WEIGHT,
+    Tier.GENRE: GENRE_WEIGHT,
+    Tier.DEFAULT: DEFAULT_WEIGHT,
+}
+
+
+@dataclass(frozen=True)
+class SideAPoint:
+    """Features of one Side A track and the tier they came from."""
+
+    point: FeaturePoint
+    tier: Tier
+
+    @property
+    def weight(self) -> float:
+        return TIER_WEIGHTS[self.tier]
+
+
+# Separators between the credited artists of one string: `,`, `&`, ` x `,
+# `feat.`, `ft.` and `featuring`. Used by the artist fallback only. The
+# `dedup_key` of a track is never changed by it.
+_ARTIST_SEPARATOR = re.compile(
+    r"\s*(?:,|&|\s[x×]\s|\bfeat\b\.?|\bft\b\.?|\bfeaturing\b)\s*",
+    re.IGNORECASE,
+)
+_ARTIST_EDGE = " \t([{)]}"
+
+
+def first_artist(artist: str) -> str:
+    """The first credited artist of a multi-artist string ("" when none)."""
+    first = _ARTIST_SEPARATOR.split(artist, maxsplit=1)[0]
+    return first.strip(_ARTIST_EDGE)
+
+
+def _is_blank(text: str) -> bool:
+    return not text.strip()
+
+
+def artist_estimate(artist: str, vector_index: VectorIndex) -> FeaturePoint | None:
+    """Mean features of the dataset rows by `artist`, or None.
+
+    The full normalized artist is tried first, then the first artist of a
+    multi-artist string.
+    """
+    if _is_blank(artist):
+        return None
+    point = vector_index.artist_point(artist_key(artist))
+    if point is not None:
+        return point
+    first = first_artist(artist)
+    if not first or first == artist.strip():
+        return None
+    return vector_index.artist_point(artist_key(first))
+
+
+def genre_estimate(tags: Sequence[str]) -> FeaturePoint | None:
+    """Features built from genre and mood tags, or None when no tag matches.
+
+    The priors of the matched genres are averaged. Mood deltas (the mean over
+    the mood tags) are added. The tempo is the genre's typical BPM, since a
+    Side A `Track` has none. No jitter, so the result is a pure function of the
+    tags. With only mood tags the neutral default prior is used.
+    """
+    genres: list[str] = []
+    moods: list[str] = []
+    for tag in tags:
+        for genre in genres_for_tag(tag):
+            if genre not in genres:
+                genres.append(genre)
+        mood = mood_key(tag)
+        if is_known_mood(mood) and mood not in moods:
+            moods.append(mood)
+    if not genres and not moods:
+        return None
+
+    priors = [GENRE_PRIORS[g] for g in genres] or [DEFAULT_PRIOR]
+    count = len(priors)
+    prior = GenrePrior(
+        energy=sum(p.energy for p in priors) / count,
+        valence=sum(p.valence for p in priors) / count,
+        danceability=sum(p.danceability for p in priors) / count,
+        tempo=sum(p.tempo for p in priors) / count,
+    )
+    deltas = [mood_deltas(m) for m in moods]
+    energy_delta = sum(d[0] for d in deltas) / len(deltas) if deltas else 0.0
+    valence_delta = sum(d[1] for d in deltas) / len(deltas) if deltas else 0.0
+    return FeaturePoint(
+        energy=clip01(base_energy(prior, prior.tempo, mood_delta=energy_delta)),
+        valence=clip01(base_valence(prior, prior.tempo, mood_delta=valence_delta)),
+        tempo=prior.tempo,
+        danceability=clip01(base_danceability(prior, prior.tempo)),
+    )
+
+
+def exact_point(track: Track, feature_index: FeatureIndex | None) -> FeaturePoint | None:
+    """The track's own features, or its dataset row's, or None.
+
+    `danceability` comes from the dataset row when there is one.
+    """
+    row = feature_index.lookup(track.artist, track.title) if feature_index else None
+    features = track.audio_features
+    danceability = row.danceability if row is not None else None
+    if features is not None:
+        return FeaturePoint(
+            features.energy, features.valence, features.tempo, danceability
+        )
+    if row is not None:
+        return row_point(row)
+    return None
+
+
+def resolve_side_a_track(
+    track: Track,
+    feature_index: FeatureIndex | None,
+    vector_index: VectorIndex,
+) -> SideAPoint | None:
+    """Run the cascade for one track. None when it cannot be used at all.
+
+    A track is unusable only when every tier up to `genre` failed and it has
+    neither an artist nor a title to speak of (`Track` only requires them to
+    be non-empty, so blank strings pass validation). Otherwise the dataset
+    centroid is the last resort. A dataset has a centroid whenever it has rows.
+    """
+    point = exact_point(track, feature_index)
+    if point is not None:
+        return SideAPoint(point, Tier.EXACT)
+    point = artist_estimate(track.artist, vector_index)
+    if point is not None:
+        return SideAPoint(point, Tier.ARTIST)
+    point = genre_estimate(track.tags)
+    if point is not None:
+        return SideAPoint(point, Tier.GENRE)
+    if _is_blank(track.artist) and _is_blank(track.title):
+        return None
+    centroid = vector_index.centroid
+    if centroid is None:
+        return None
+    return SideAPoint(centroid, Tier.DEFAULT)

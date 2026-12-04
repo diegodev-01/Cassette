@@ -21,7 +21,12 @@ from app.aggregator.deadline import wait_until_deadline
 from app.aggregator.dedup import dedup_key
 from app.config import Settings
 from app.dataset import FeatureIndex, enrich_tracks
-from app.models.side_b import ProfileMatch, RecommendSideBResponse, SideBEntry
+from app.models.side_b import (
+    EstimatedBy,
+    ProfileMatch,
+    RecommendSideBResponse,
+    SideBEntry,
+)
 from app.models.track import Track
 from app.recommender.engine import recommend_side_b
 from app.recommender.explain import explain
@@ -175,12 +180,18 @@ def _respond(
     fitted: int,
 ) -> RecommendSideBResponse:
     """The response, plus the one INFO line per request (counts only)."""
+    counts = result.counts
     logger.info(
-        "side b: intent=%s side_a=%d matched=%d ignored=%d reason=%s fitted=%d",
+        "side b: intent=%s side_a=%d exact=%d estimated=%d "
+        "(artist=%d genre=%d default=%d) ignored=%d reason=%s fitted=%d",
         intent.value,
         side_a_count,
-        result.matched_side_a,
-        result.ignored_side_a,
+        counts.exact,
+        counts.estimated,
+        counts.artist,
+        counts.genre,
+        counts.default,
+        counts.ignored,
         reason.value if reason is not None else "none",
         fitted,
     )
@@ -188,7 +199,12 @@ def _respond(
         side_b_tracks=entries,
         reason=reason,
         profile_match=ProfileMatch(
-            matched=result.matched_side_a, ignored=result.ignored_side_a
+            exact=counts.exact,
+            estimated=counts.estimated,
+            ignored=counts.ignored,
+            estimated_by=EstimatedBy(
+                artist=counts.artist, genre=counts.genre, default=counts.default
+            ),
         ),
     )
 
