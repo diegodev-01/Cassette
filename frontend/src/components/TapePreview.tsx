@@ -9,6 +9,8 @@ interface TapePreviewProps {
   design: TapeDesign;
   /** When given, the reels follow this player. */
   engine?: PlayerEngine;
+  /** A small cassette for the compact Deck. */
+  compact?: boolean;
 }
 
 /**
@@ -16,14 +18,17 @@ interface TapePreviewProps {
  * caption gives the accessible summary. User text is rendered only as a text node. The reels are
  * still unless a player is given.
  */
-export function TapePreview({ design, engine }: TapePreviewProps) {
+export function TapePreview({ design, engine, compact = false }: TapePreviewProps) {
   const theme = SHELL_THEMES[design.shell];
   const sticker = design.center_sticker;
   const typography = TYPOGRAPHIES[sticker.typography];
   const ink = INKS[sticker.ink];
 
   return (
-    <figure data-shell={design.shell} className="flex flex-col gap-2">
+    <figure
+      data-shell={design.shell}
+      className={`flex flex-col gap-2 ${compact ? "w-32 shrink-0 sm:w-44" : ""}`}
+    >
       <div
         aria-hidden="true"
         className={`relative mx-auto flex aspect-[8/5] w-full max-w-[15rem] sm:max-w-sm flex-col gap-3 overflow-hidden rounded-xl border-2 p-4 shadow-[0_18px_30px_-12px_rgb(0_0_0/0.7)] ${theme.body}`}

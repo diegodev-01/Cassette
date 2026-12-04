@@ -1,4 +1,4 @@
-import { useRef, type KeyboardEvent, type PointerEvent, type ReactNode } from "react";
+import { useEffect, useRef, type KeyboardEvent, type PointerEvent, type ReactNode } from "react";
 import type { TapeDesign } from "../domain/design";
 import { formatClock } from "../lib/format";
 import type { PlayerEngine, ScrubToken } from "../player/engine";
@@ -6,6 +6,7 @@ import type { PlayerDeps, ScrubDirection } from "../player/types";
 import { usePlayer, type UsePlayerResult } from "../player/usePlayer";
 import { useOnlineStatus } from "../player/useOnlineStatus";
 import type { Track } from "../types/track";
+import { useToast } from "./ui/Toast";
 import { ForwardIcon, NextIcon, PauseIcon, PlayIcon, PreviousIcon, RewindIcon } from "./icons";
 import { TapeEq } from "./TapeEq";
 import { TapePreview } from "./TapePreview";
@@ -16,6 +17,11 @@ export const PREVIEW_LABEL = "30s preview";
 interface PlayerBaseProps {
   /** Shell and sticker of the cassette that shows the reels. */
   design: TapeDesign;
+  /**
+   * A smaller cassette beside the track info, and no equalizer: the Deck on tablet and mobile.
+   * Every control stays.
+   */
+  compact?: boolean;
 }
 
 /**
@@ -126,7 +132,9 @@ function ScrubButton({ engine, direction, label, icon, active, disabled }: Scrub
 const NO_TRACKS: readonly Track[] = [];
 
 export function Player(props: PlayerProps) {
-  if (props.player) return <PlayerView design={props.design} player={props.player} />;
+  if (props.player) {
+    return <PlayerView design={props.design} player={props.player} compact={props.compact} />;
+  }
   return <OwnedPlayer {...props} />;
 }
 
@@ -134,15 +142,28 @@ function OwnedPlayer({
   sideA,
   sideB = NO_TRACKS,
   design,
+  compact,
   deps,
 }: PlayerBaseProps & { sideA: readonly Track[]; sideB?: readonly Track[]; deps?: PlayerDeps }) {
   const player = usePlayer(sideA, sideB, deps);
-  return <PlayerView design={design} player={player} />;
+  return <PlayerView design={design} player={player} compact={compact} />;
 }
 
-function PlayerView({ design, player }: PlayerBaseProps & { player: UsePlayerResult }) {
+function PlayerView({ design, player, compact = false }: PlayerBaseProps & { player: UsePlayerResult }) {
   const { engine, state } = player;
   const online = useOnlineStatus();
+
+  // Inside the app, notices go to the one toast region. On its own, the player shows them itself.
+  const toast = useToast();
+  const announced = useRef(new Set<number>());
+  useEffect(() => {
+    if (!toast) return;
+    for (const notice of state.notices) {
+      if (announced.current.has(notice.id)) continue;
+      announced.current.add(notice.id);
+      toast.notify(notice.text);
+    }
+  }, [toast, state.notices]);
 
   const hasTracks = state.queueLength > 0;
   const running = state.status === "playing" || state.status === "loading";
@@ -155,43 +176,47 @@ function PlayerView({ design, player }: PlayerBaseProps & { player: UsePlayerRes
         Player
       </h2>
 
-      <TapePreview design={design} engine={engine} />
+      <div className={compact ? "flex items-start gap-3" : "contents"}>
+        <TapePreview design={design} engine={engine} compact={compact} />
 
-      <div className="flex flex-wrap items-center gap-3 font-mono">
-        <p className="text-sm font-bold text-amber-300">{`Side ${state.side}`}</p>
-        <button
-          type="button"
-          aria-disabled={!state.hasSideB}
-          onClick={() => {
-            if (state.hasSideB) engine.flip();
-          }}
-          className={`${BUTTON} aria-disabled:cursor-not-allowed aria-disabled:border-stone-700 aria-disabled:text-stone-400`}
-        >
-          {state.hasSideB ? `Flip to Side ${state.side === "A" ? "B" : "A"}` : "No Side B"}
-        </button>
-      </div>
+        <div className={compact ? "flex min-w-0 flex-1 flex-col gap-2" : "contents"}>
+          <div className="flex flex-wrap items-center gap-3 font-mono">
+            <p className="text-sm font-bold text-amber-300">{`Side ${state.side}`}</p>
+            <button
+              type="button"
+              aria-disabled={!state.hasSideB}
+              onClick={() => {
+                if (state.hasSideB) engine.flip();
+              }}
+              className={`${BUTTON} aria-disabled:cursor-not-allowed aria-disabled:border-stone-700 aria-disabled:text-stone-400`}
+            >
+              {state.hasSideB ? `Flip to Side ${state.side === "A" ? "B" : "A"}` : "No Side B"}
+            </button>
+          </div>
 
-      {state.track ? (
-        <div className="flex flex-col gap-1 font-mono">
-          <p className="truncate font-bold text-stone-100">{state.track.title}</p>
-          <p className="truncate text-sm text-stone-400">{state.track.artist}</p>
-          <p className="flex flex-wrap items-center gap-2 text-xs text-stone-400">
-            <span className="rounded bg-stone-700 px-1 py-0.5 text-amber-300">
-              {state.track.source_badge}
-            </span>
-            {state.isPreview && <span className="text-stone-300">{PREVIEW_LABEL}</span>}
-            <span>
-              Track {state.trackIndex + 1} of {state.queueLength}
-            </span>
-          </p>
-          <p className="text-sm text-stone-300">
-            <span className="sr-only">Time </span>
-            {formatClock(state.currentTime)} / {formatClock(state.playableLength)}
-          </p>
+          {state.track ? (
+            <div className="flex flex-col gap-1 font-mono">
+              <p className="truncate font-bold text-stone-100">{state.track.title}</p>
+              <p className="truncate text-sm text-stone-400">{state.track.artist}</p>
+              <p className="flex flex-wrap items-center gap-2 text-xs text-stone-400">
+                <span className="rounded bg-stone-700 px-1 py-0.5 text-amber-300">
+                  {state.track.source_badge}
+                </span>
+                {state.isPreview && <span className="text-stone-300">{PREVIEW_LABEL}</span>}
+                <span>
+                  Track {state.trackIndex + 1} of {state.queueLength}
+                </span>
+              </p>
+              <p className="text-sm text-stone-300">
+                <span className="sr-only">Time </span>
+                {formatClock(state.currentTime)} / {formatClock(state.playableLength)}
+              </p>
+            </div>
+          ) : (
+            <p className="font-mono text-sm text-stone-400">Add a track to Side A to play it.</p>
+          )}
         </div>
-      ) : (
-        <p className="font-mono text-sm text-stone-400">Add a track to Side A to play it.</p>
-      )}
+      </div>
 
       <div className="flex flex-col gap-1 font-mono text-xs text-stone-400">
         <div
@@ -271,9 +296,11 @@ function PlayerView({ design, player }: PlayerBaseProps & { player: UsePlayerRes
         Press and hold to scrub through the track.
       </p>
 
-      <div className="hidden sm:block">
-        <TapeEq engine={engine} running={state.status === "playing"} />
-      </div>
+      {!compact && (
+        <div className="hidden sm:block">
+          <TapeEq engine={engine} running={state.status === "playing"} />
+        </div>
+      )}
 
       <label className="flex w-fit cursor-pointer items-center gap-2 font-mono text-sm text-stone-300">
         <input
@@ -284,19 +311,26 @@ function PlayerView({ design, player }: PlayerBaseProps & { player: UsePlayerRes
         Analog hiss
       </label>
 
-      <div role="status" aria-label="Connection" className="font-mono text-sm text-stone-400">
+      {/* In the app, the toast region announces going offline. The text stays as the reason Play is off. */}
+      <div
+        role={toast ? undefined : "status"}
+        aria-label={toast ? undefined : "Connection"}
+        className="font-mono text-sm text-stone-400"
+      >
         {!online && <p id="player-offline">{OFFLINE_MESSAGE}</p>}
       </div>
-      <div
-        role="status"
-        aria-label="Player notices"
-        aria-live="polite"
-        aria-atomic="false"
-        className="font-mono text-sm text-amber-300">
-        {state.notices.map((notice) => (
-          <p key={notice.id}>{notice.text}</p>
-        ))}
-      </div>
+      {!toast && (
+        <div
+          role="status"
+          aria-label="Player notices"
+          aria-live="polite"
+          aria-atomic="false"
+          className="font-mono text-sm text-amber-300">
+          {state.notices.map((notice) => (
+            <p key={notice.id}>{notice.text}</p>
+          ))}
+        </div>
+      )}
     </section>
   );
 }

@@ -103,7 +103,7 @@ export function SharedTapeCard({ link, onOpen, onDismiss }: SharedTapeCardProps)
       )}
 
       {opened && (
-        <p role="status" className="text-sm text-stone-300">
+        <p className="text-sm text-stone-300">
           Tape opened. Use “Save tape” to keep it on this device.
         </p>
       )}

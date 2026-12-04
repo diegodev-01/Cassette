@@ -5,8 +5,8 @@ interface TapeLibraryProps {
   library: TapeLibraryState;
   /** Id of the tape being edited, to mark it in the list. */
   currentTapeId: string | null;
-  /** A tape needs at least one Side A track to be saved. */
-  canSave: boolean;
+  /** Called when a tape is about to load, after any confirmation. The drawer closes on it. */
+  onLoadStarted?: () => void;
 }
 
 const BUTTON =
@@ -24,19 +24,14 @@ function formatDate(iso: string): string {
   return new Date(iso).toLocaleDateString(undefined, { dateStyle: "medium" });
 }
 
-export function TapeLibrary({ library, currentTapeId, canSave }: TapeLibraryProps) {
-  const { tapes, skipped, status, storageUnavailable, saving, dirty, startNew, save, load, remove } =
-    library;
-
-  const handleNew = () => {
-    if (dirty && !window.confirm("Start a new tape? Your unsaved changes will be lost.")) return;
-    startNew();
-  };
+export function TapeLibrary({ library, currentTapeId, onLoadStarted }: TapeLibraryProps) {
+  const { tapes, skipped, storageUnavailable, dirty, load, remove } = library;
 
   const handleLoad = (tape: Mixtape) => {
     if (dirty && !window.confirm(`Load "${tapeTitle(tape)}"? Your unsaved changes will be lost.`)) {
       return;
     }
+    onLoadStarted?.();
     void load(tape.id);
   };
 
@@ -47,43 +42,14 @@ export function TapeLibrary({ library, currentTapeId, canSave }: TapeLibraryProp
   };
 
   return (
-    <section aria-labelledby="library-heading" className="flex flex-col gap-3">
-      <h2 id="library-heading" className="font-display text-xl text-amber-400">
-        Saved tapes
-      </h2>
-
-      <div className="flex flex-wrap items-center gap-3">
-        <button
-          type="button"
-          onClick={() => void save()}
-          disabled={!canSave || saving || storageUnavailable}
-          aria-describedby={canSave ? undefined : "save-hint"}
-          className={BUTTON}
-        >
-          Save tape
-        </button>
-        <button type="button" onClick={handleNew} className={BUTTON}>
-          New tape
-        </button>
-        {!canSave && (
-          <p id="save-hint" className="font-mono text-xs text-stone-400">
-            Add a track to Side A to save the tape.
-          </p>
-        )}
-      </div>
-
-      {status && (
-        <p role="status" className="font-mono text-sm text-stone-300">
-          {status}
-        </p>
-      )}
+    <section aria-label="Saved tapes" className="flex flex-col gap-3">
       {storageUnavailable && (
         <p className="font-mono text-sm text-stone-400">
           Saved tapes aren't available on this device.
         </p>
       )}
       {skipped > 0 && (
-        <p role="status" className="font-mono text-sm text-stone-400">
+        <p className="font-mono text-sm text-stone-400">
           {skipped} saved {skipped === 1 ? "tape" : "tapes"} couldn't be read and{" "}
           {skipped === 1 ? "was" : "were"} skipped.
         </p>

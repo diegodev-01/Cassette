@@ -218,3 +218,145 @@ textarea {
     transition: none;
   }
 }
+
+/*
+ * Toasts (components/ui/Toast.tsx). One region at the bottom centre of the screen, above the
+ * mobile bottom bar and above dialogs. It never takes pointer events.
+ */
+.ui-toast-host {
+  position: fixed;
+  inset-inline: 0;
+  bottom: calc(1rem + env(safe-area-inset-bottom));
+  z-index: 60;
+  display: flex;
+  justify-content: center;
+  padding-inline: 1rem;
+  pointer-events: none;
+}
+@media (max-width: 767.98px) {
+  /* Clear the bottom bar (3.5rem). */
+  .ui-toast-host {
+    bottom: calc(4.5rem + env(safe-area-inset-bottom));
+  }
+}
+.ui-toast-list {
+  display: flex;
+  width: 100%;
+  max-width: 28rem;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+.ui-toast {
+  border: 1px solid var(--color-line-strong);
+  border-radius: var(--radius-control);
+  background: var(--color-surface-raised);
+  padding: 0.5rem 0.75rem;
+  font-family: ui-monospace, "SFMono-Regular", Menlo, monospace;
+  font-size: 0.875rem;
+  color: var(--color-ink);
+  box-shadow: 0 8px 24px -8px rgb(0 0 0 / 0.7);
+}
+
+/* Skip link: off screen until it gets keyboard focus. */
+.ui-skip-link {
+  position: absolute;
+  left: 0.75rem;
+  top: -4rem;
+  z-index: 70;
+  border-radius: var(--radius-control);
+  background: var(--color-accent);
+  padding: 0.5rem 0.75rem;
+  font-family: ui-monospace, "SFMono-Regular", Menlo, monospace;
+  font-size: 0.875rem;
+  color: var(--color-on-accent);
+}
+.ui-skip-link:focus {
+  top: 0.75rem;
+}
+
+/* Buttons of the console chrome (header, bottom bar, dialogs). Placeholder look, pass 2 restyles. */
+.ui-button {
+  display: inline-flex;
+  min-height: 2.5rem;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  border: 1px solid var(--color-line-strong);
+  border-radius: var(--radius-control);
+  background: var(--color-surface-raised);
+  padding: 0.25rem 0.75rem;
+  font-family: ui-monospace, "SFMono-Regular", Menlo, monospace;
+  font-size: 0.875rem;
+  color: var(--color-ink);
+  cursor: pointer;
+}
+.ui-button:hover:not(:disabled) {
+  border-color: var(--color-accent);
+  color: var(--color-accent-strong);
+}
+.ui-button:disabled,
+.ui-button[aria-disabled="true"] {
+  cursor: not-allowed;
+  border-color: var(--color-line);
+  color: var(--color-ink-muted);
+}
+.ui-button-primary {
+  border-color: var(--color-accent);
+  background: var(--color-accent);
+  color: var(--color-on-accent);
+}
+.ui-button-primary:hover:not(:disabled) {
+  background: var(--color-accent-strong);
+  color: var(--color-on-accent);
+}
+.ui-button-primary:disabled {
+  border-color: var(--color-line);
+  background: var(--color-surface-raised);
+  color: var(--color-ink-muted);
+}
+
+/* Workbench tab buttons (desktop and tablet). */
+.ui-tab {
+  min-height: 2.75rem;
+  flex: 1 1 0;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  background: transparent;
+  padding: 0.5rem 1rem;
+  font-family: var(--font-display);
+  font-size: 1rem;
+  color: var(--color-ink-muted);
+  cursor: pointer;
+}
+.ui-tab:hover {
+  color: var(--color-accent-strong);
+}
+.ui-tab[aria-selected="true"] {
+  border-bottom-color: var(--color-accent);
+  color: var(--color-accent);
+}
+
+/* Mobile bottom bar items: icon over label, at least 44px each way. */
+.ui-bar-item {
+  display: flex;
+  min-height: 3.5rem;
+  min-width: 2.75rem;
+  width: 100%;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.125rem;
+  border: 0;
+  background: transparent;
+  font-family: ui-monospace, "SFMono-Regular", Menlo, monospace;
+  font-size: 0.75rem;
+  color: var(--color-ink-muted);
+  cursor: pointer;
+}
+.ui-bar-item[aria-current="page"] {
+  color: var(--color-accent);
+  box-shadow: inset 0 2px 0 var(--color-accent);
+}
+.ui-bar-item:hover {
+  color: var(--color-accent-strong);
+}

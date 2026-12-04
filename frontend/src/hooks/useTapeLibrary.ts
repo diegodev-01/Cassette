@@ -32,6 +32,8 @@ export interface TapeLibrary {
   skipped: number;
   /** The last thing that happened, as a short neutral message. */
   status: string | null;
+  /** Counts every status set, so the same message twice in a row is still a new event. */
+  statusSeq: number;
   /** IndexedDB cannot be used in this browser. */
   storageUnavailable: boolean;
   saving: boolean;
@@ -75,7 +77,11 @@ export function useTapeLibrary({
 }: UseTapeLibraryOptions): TapeLibrary {
   const [tapes, setTapes] = useState<Mixtape[]>([]);
   const [skipped, setSkipped] = useState(0);
-  const [status, setStatus] = useState<string | null>(null);
+  const [statusState, setStatusState] = useState<{ text: string; seq: number } | null>(null);
+  const setStatus = useCallback(
+    (text: string) => setStatusState((previous) => ({ text, seq: (previous?.seq ?? 0) + 1 })),
+    [],
+  );
   const [storageUnavailable, setStorageUnavailable] = useState(false);
   const [saving, setSaving] = useState(false);
   const loadController = useRef<AbortController | null>(null);
@@ -122,7 +128,7 @@ export function useTapeLibrary({
     } finally {
       setSaving(false);
     }
-  }, [tape, design, dispatch, refreshList]);
+  }, [tape, design, dispatch, refreshList, setStatus]);
 
   const load = useCallback(
     async (id: string) => {
@@ -182,7 +188,7 @@ export function useTapeLibrary({
         );
       }
     },
-    [dispatch, designDispatch],
+    [dispatch, designDispatch, setStatus],
   );
 
   const openShared = useCallback(
@@ -252,7 +258,7 @@ export function useTapeLibrary({
         return false;
       }
     },
-    [dispatch, designDispatch],
+    [dispatch, designDispatch, setStatus],
   );
 
   const remove = useCallback(
@@ -268,7 +274,7 @@ export function useTapeLibrary({
         setStatus("Couldn't delete the tape.");
       }
     },
-    [dispatch, refreshList, tape.tapeId],
+    [dispatch, refreshList, tape.tapeId, setStatus],
   );
 
   const startNew = useCallback(() => {
@@ -279,12 +285,13 @@ export function useTapeLibrary({
     designDispatch({ type: "load", design: DEFAULT_TAPE_DESIGN });
     setBaseline(BLANK_SIGNATURE);
     setStatus("Started a new tape.");
-  }, [dispatch, designDispatch]);
+  }, [dispatch, designDispatch, setStatus]);
 
   return {
     tapes,
     skipped,
-    status,
+    status: statusState?.text ?? null,
+    statusSeq: statusState?.seq ?? 0,
     storageUnavailable,
     saving,
     dirty,

@@ -1,4 +1,4 @@
-import { render, screen, within } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import * as resolveApi from "./api/resolve";
@@ -9,6 +9,7 @@ import { languageLabel } from "./domain/language";
 import { encodeShareUrl } from "./share/payload";
 import { openMixtapeDB } from "./storage/db";
 import { listTapes, saveTape } from "./storage/tapes";
+import { openLibrary, openShare, selectTab } from "./test/console";
 import { makeDesign, makeMixtape, makeSideBResponse, makeTrack } from "./test/fixtures";
 import type { LanguageCode, SideBEntry } from "./types/sideB";
 import type { Track } from "./types/track";
@@ -47,6 +48,7 @@ const sideBList = () => within(screen.getByRole("list", { name: "Side B tracklis
 const summary = (text: string) => screen.getByText(text);
 
 async function addToSideA(user: ReturnType<typeof userEvent.setup>, results: Track[]) {
+  await selectTab("Side A", user);
   searchMock.mockResolvedValue(results);
   await user.type(screen.getByRole("searchbox", { name: /search songs/i }), "query");
   for (const result of results) {
@@ -57,6 +59,7 @@ async function addToSideA(user: ReturnType<typeof userEvent.setup>, results: Tra
 }
 
 async function choose(user: ReturnType<typeof userEvent.setup>, ...codes: LanguageCode[]) {
+  await selectTab("Side B", user);
   const details = screen.getByText(/^Languages: /).closest("details")!;
   if (!details.hasAttribute("open")) await user.click(screen.getByText(/^Languages: /));
   for (const code of codes) {
@@ -64,7 +67,20 @@ async function choose(user: ReturnType<typeof userEvent.setup>, ...codes: Langua
   }
 }
 
-const shareLink = () => (screen.getByLabelText("Share link") as HTMLInputElement).value;
+/** Opens the Share modal, reads the link, and closes the modal again. */
+async function readShareLink(user: ReturnType<typeof userEvent.setup>): Promise<string> {
+  const share = await openShare(user);
+  const value = (share.getByLabelText("Share link") as HTMLInputElement).value;
+  await user.keyboard("{Escape}");
+  await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+  return value;
+}
+
+/** Opens the Library drawer and loads the first saved tape. Loading closes the drawer. */
+async function loadFirstTape(user: ReturnType<typeof userEvent.setup>) {
+  const library = await openLibrary(user);
+  await user.click(await library.findByRole("button", { name: /^load/i }));
+}
 
 beforeEach(() => {
   vi.restoreAllMocks();
@@ -83,6 +99,7 @@ describe("App: Side B languages", () => {
     expect(summary("Languages: Any")).toBeInTheDocument();
 
     await addToSideA(user, [track("1", "Around the World")]);
+    await selectTab("Side B", user);
     await user.click(screen.getByRole("button", { name: "Generate Side B" }));
     await screen.findByRole("list", { name: "Side B tracklist" });
 
@@ -99,6 +116,7 @@ describe("App: Side B languages", () => {
     expect(window.localStorage.getItem(KEY)).toBe('["en","es"]');
 
     await addToSideA(user, [track("1", "Around the World")]);
+    await selectTab("Side B", user);
     await user.click(screen.getByRole("button", { name: "Generate Side B" }));
     await screen.findByRole("list", { name: "Side B tracklist" });
 
@@ -155,6 +173,7 @@ describe("App: Side B languages", () => {
     const first = render(<App />);
     await choose(user, "es");
     await addToSideA(user, [track("1", "Around the World")]);
+    await selectTab("Side B", user);
     await user.click(screen.getByRole("button", { name: "Generate Side B" }));
     await screen.findByRole("list", { name: "Side B tracklist" });
     await user.click(screen.getByRole("button", { name: "Save tape" }));
@@ -170,8 +189,9 @@ describe("App: Side B languages", () => {
     resolveMock.mockResolvedValue([track("1", "Around the World"), track("8"), track("9"), track("10")]);
     render(<App />);
     expect(summary("Languages: Any")).toBeInTheDocument();
-    await user.click(await screen.findByRole("button", { name: /^load/i }));
+    await loadFirstTape(user);
     await screen.findByText("Tape loaded.");
+    await selectTab("Side B", user);
 
     expect(summary("Languages: Español")).toBeInTheDocument();
     const [spanish, french, unknown] = sideBList().getAllByRole("listitem");
@@ -196,7 +216,7 @@ describe("App: Side B languages", () => {
     render(<App />);
     expect(summary("Languages: 日本語")).toBeInTheDocument();
 
-    await user.click(await screen.findByRole("button", { name: /^load/i }));
+    await loadFirstTape(user);
 
     expect(await screen.findByText(/You're offline/)).toBeInTheDocument();
     expect(summary("Languages: Any")).toBeInTheDocument();
@@ -209,9 +229,10 @@ describe("App: Side B languages", () => {
     const user = userEvent.setup();
     const first = render(<App />);
     await addToSideA(user, [track("1", "Around the World")]);
+    await selectTab("Side B", user);
     await user.click(screen.getByRole("button", { name: "Generate Side B" }));
     await screen.findByRole("list", { name: "Side B tracklist" });
-    const anyLink = shareLink();
+    const anyLink = await readShareLink(user);
     expect(anyLink).toContain("#s=");
 
     first.unmount();
@@ -219,10 +240,11 @@ describe("App: Side B languages", () => {
     const second = render(<App />);
     await choose(user, "es", "ja");
     await addToSideA(user, [track("1", "Around the World")]);
+    await selectTab("Side B", user);
     await user.click(screen.getByRole("button", { name: "Generate Side B" }));
     await screen.findByRole("list", { name: "Side B tracklist" });
 
-    expect(shareLink()).toBe(anyLink);
+    expect(await readShareLink(user)).toBe(anyLink);
     second.unmount();
   });
 
@@ -247,6 +269,7 @@ describe("App: Side B languages", () => {
 
     await user.click(await within(await screen.findByRole("region", { name: "Shared tape" })).findByRole("button", { name: "Open" }));
 
+    await selectTab("Side B", user);
     await screen.findByRole("list", { name: "Side B tracklist" });
     expect(summary("Languages: Deutsch")).toBeInTheDocument();
     window.history.replaceState(null, "", "/");

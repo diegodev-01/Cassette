@@ -45,6 +45,8 @@ interface SideBPanelProps {
   /** One entry was swapped in place. `trackId` is the track that was at `index` before. */
   onReplaced: (index: number, trackId: string, entry: SideBEntry) => void;
   onClear: () => void;
+  /** Shows the Side B capacity bar. Off when the Deck already shows it. */
+  showCapacity?: boolean;
 }
 
 type RequestState = { kind: "idle" } | { kind: "loading" } | { kind: "message"; text: string };
@@ -86,6 +88,7 @@ export function SideBPanel({
   onGenerated,
   onReplaced,
   onClear,
+  showCapacity = true,
 }: SideBPanelProps) {
   const [intent, setIntent] = useState<Intent>("SAME_VIBE");
   const [request, setRequest] = useState<RequestState>({ kind: "idle" });
@@ -421,7 +424,9 @@ export function SideBPanel({
           {languageNote !== null && (
             <p className="font-mono text-xs text-stone-400">{languageNote}</p>
           )}
-          <CapacityBar format={format} tracks={sideB.map((entry) => entry.track)} label="Side B" />
+          {showCapacity && (
+            <CapacityBar format={format} tracks={sideB.map((entry) => entry.track)} label="Side B" />
+          )}
           <SideBList
             entries={sideB}
             playingId={playingId}

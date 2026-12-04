@@ -7,6 +7,7 @@ import App from "./App";
 import { DEFAULT_TAPE_DESIGN } from "./domain/design";
 import { openMixtapeDB } from "./storage/db";
 import { deleteTape, listTapes, loadTape, saveTape } from "./storage/tapes";
+import { openLibrary, selectTab } from "./test/console";
 import { TAPE_UUID, makeMixtape, makeTrack } from "./test/fixtures";
 import type { Track } from "./types/track";
 
@@ -28,8 +29,11 @@ const track = (id: string, title = `Song ${id}`, duration_sec = 200) =>
   makeTrack({ track_id: `dz_${id}`, title, duration_sec });
 
 const sideA = () => within(screen.getByRole("list", { name: /side a tracklist/i }));
-const findSavedList = async () =>
-  within(await screen.findByRole("list", { name: /saved tapes list/i }));
+// The saved tapes list lives in the Library drawer: these open it first.
+const findSavedList = async (user?: ReturnType<typeof userEvent.setup>) => {
+  await openLibrary(user);
+  return within(await screen.findByRole("list", { name: /saved tapes list/i }));
+};
 const findSideA = async () =>
   within(await screen.findByRole("list", { name: /side a tracklist/i }));
 const savedList = () => within(screen.getByRole("list", { name: /saved tapes list/i }));
@@ -45,6 +49,7 @@ async function seedTape(
 }
 
 async function addToSideA(user: ReturnType<typeof userEvent.setup>, results: Track[]) {
+  await selectTab("Side A", user);
   searchMock.mockResolvedValue(results);
   await user.type(screen.getByRole("searchbox", { name: /search songs/i }), "query");
   for (const result of results) {
@@ -52,6 +57,12 @@ async function addToSideA(user: ReturnType<typeof userEvent.setup>, results: Tra
       await screen.findByRole("button", { name: new RegExp(`add ${result.title} to side a`, "i") }),
     );
   }
+}
+
+/** Opens the Library drawer and presses a button in it. Loading closes the drawer again. */
+async function clickInLibrary(user: ReturnType<typeof userEvent.setup>, name: string | RegExp) {
+  const library = await openLibrary(user);
+  await user.click(await library.findByRole("button", { name }));
 }
 
 function setOnline(online: boolean) {
@@ -70,8 +81,9 @@ afterEach(() => {
 
 describe("App: saving tapes", () => {
   it("starts with no saved tapes and Save disabled while Side A is empty", async () => {
+    const user = userEvent.setup();
     render(<App />);
-    expect(await screen.findByText(/no saved tapes yet/i)).toBeInTheDocument();
+    expect(await (await openLibrary(user)).findByText(/no saved tapes yet/i)).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Save tape" })).toBeDisabled();
     expect(screen.getByText(/add a track to side a to save the tape/i)).toBeInTheDocument();
   });
@@ -79,10 +91,11 @@ describe("App: saving tapes", () => {
   it("saves the tape and lists it with title, format, track counts and date", async () => {
     const user = userEvent.setup();
     render(<App />);
-    await screen.findByText(/no saved tapes yet/i);
+    expect(await (await openLibrary(user)).findByText(/no saved tapes yet/i)).toBeInTheDocument();
 
     await addToSideA(user, [track("1", "Around the World"), track("2", "Digital Love")]);
     await user.click(screen.getByRole("radio", { name: /c-90/i }));
+    await selectTab("Studio", user);
     await user.type(screen.getByRole("textbox", { name: "J-Card title" }), "Road trip");
     await user.click(screen.getByRole("button", { name: "Save tape" }));
 
@@ -99,7 +112,7 @@ describe("App: saving tapes", () => {
     await addToSideA(user, [track("1", "Solo")]);
     await user.click(screen.getByRole("button", { name: "Save tape" }));
 
-    const list = await findSavedList();
+    const list = await findSavedList(user);
     expect(await list.findByText("Untitled tape", { selector: "p" })).toBeInTheDocument();
     expect(list.getByText(/Side A: 1 track ·/)).toBeInTheDocument();
   });
@@ -126,9 +139,10 @@ describe("App: saving tapes", () => {
     await screen.findByText("Tape saved on this device.");
     const [first] = (await listTapes()).tapes;
 
+    await selectTab("Studio", user);
     await user.type(screen.getByRole("textbox", { name: "J-Card title" }), "Renamed");
     await user.click(screen.getByRole("button", { name: "Save tape" }));
-    await (await findSavedList()).findByText("Renamed", { selector: "p" });
+    await (await findSavedList(user)).findByText("Renamed", { selector: "p" });
 
     const { tapes } = await listTapes();
     expect(tapes).toHaveLength(1);
@@ -143,6 +157,7 @@ describe("App: saving tapes", () => {
     render(<App />);
     await addToSideA(user, [track("1", "Solo")]);
 
+    // Said once in the toast region: the Library drawer is where it would otherwise be hidden.
     expect(await screen.findByText(/saved tapes aren't available on this device/i)).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Save tape" })).toBeDisabled();
     vi.unstubAllGlobals();
@@ -159,18 +174,21 @@ describe("App: loading tapes", () => {
     const user = userEvent.setup();
     render(<App />);
 
-    await user.click(await screen.findByRole("button", { name: "Load Night drive" }));
+    await clickInLibrary(user, "Load Night drive");
 
     expect(await screen.findByText("Tape loaded.")).toBeInTheDocument();
     expect(screen.getByRole("radio", { name: /c-90/i })).toBeChecked();
     expect(sideA().getByText("Song 1", { selector: "p" })).toBeInTheDocument();
     expect(sideA().getByText("Song 2", { selector: "p" })).toBeInTheDocument();
+    await selectTab("Studio", user);
     expect(screen.getByRole("textbox", { name: "J-Card title" })).toHaveValue("Night drive");
     expect(screen.getByRole("radio", { name: /neon/i })).toBeChecked();
+    await selectTab("Side A", user);
     expect(sideA().queryByText("Unavailable")).not.toBeInTheDocument();
     expect(resolveMock).toHaveBeenCalledTimes(1);
     expect(resolveMock.mock.calls[0][0]).toEqual(["dz_1", "dz_2"]);
-    expect(within(savedList().getByText("Night drive", { selector: "p" }).closest("li")!).getByText("(open)")).toBeInTheDocument();
+    const saved = await findSavedList(user);
+    expect(within(saved.getByText("Night drive", { selector: "p" }).closest("li")!).getByText("(open)")).toBeInTheDocument();
     expect(tape.id).toBe(TAPE_UUID);
   });
 
@@ -181,7 +199,7 @@ describe("App: loading tapes", () => {
     const user = userEvent.setup();
     render(<App />);
 
-    await user.click(await screen.findByRole("button", { name: /^load/i }));
+    await clickInLibrary(user, /^load/i);
 
     expect(await (await findSideA()).findByText("Song 1", { selector: "p" })).toBeInTheDocument();
     expect(sideA().getAllByText("Unavailable")).toHaveLength(2);
@@ -197,7 +215,7 @@ describe("App: loading tapes", () => {
     const user = userEvent.setup();
     render(<App />);
 
-    await user.click(await screen.findByRole("button", { name: /^load/i }));
+    await clickInLibrary(user, /^load/i);
 
     expect(await screen.findByText(/1 track couldn't be refreshed and is marked unavailable/i)).toBeInTheDocument();
     expect(sideA().getByText("Song 2", { selector: "p" })).toBeInTheDocument();
@@ -213,7 +231,7 @@ describe("App: loading tapes", () => {
     const user = userEvent.setup();
     render(<App />);
 
-    await user.click(await screen.findByRole("button", { name: /^load/i }));
+    await clickInLibrary(user, /^load/i);
 
     expect(await screen.findByText(/2 tracks couldn't be refreshed and are marked unavailable/i)).toBeInTheDocument();
     expect(sideA().getAllByText("Unavailable")).toHaveLength(2);
@@ -226,7 +244,7 @@ describe("App: loading tapes", () => {
     const user = userEvent.setup();
     render(<App />);
 
-    await user.click(await screen.findByRole("button", { name: /^load/i }));
+    await clickInLibrary(user, /^load/i);
 
     expect(await screen.findByText(/you're offline/i)).toBeInTheDocument();
     expect(sideA().getByText("Song 1", { selector: "p" })).toBeInTheDocument();
@@ -240,7 +258,7 @@ describe("App: loading tapes", () => {
     const user = userEvent.setup();
     render(<App />);
 
-    await user.click(await screen.findByRole("button", { name: /^load/i }));
+    await clickInLibrary(user, /^load/i);
 
     expect(await (await findSideA()).findByText("Found online", { selector: "p" })).toBeInTheDocument();
     expect(resolveMock.mock.calls[0][0]).toEqual(["dz_1", "dz_7"]);
@@ -252,7 +270,7 @@ describe("App: loading tapes", () => {
     const user = userEvent.setup();
     render(<App />);
 
-    await user.click(await screen.findByRole("button", { name: /^load/i }));
+    await clickInLibrary(user, /^load/i);
 
     expect(await (await findSideA()).findByText("Unavailable track", { selector: "p" })).toBeInTheDocument();
     expect(sideA().getByText("dz_7")).toBeInTheDocument();
@@ -264,7 +282,7 @@ describe("App: loading tapes", () => {
     setOnline(false);
     const user = userEvent.setup();
     render(<App />);
-    await user.click(await screen.findByRole("button", { name: /^load/i }));
+    await clickInLibrary(user, /^load/i);
     await (await findSideA()).findByText("Unavailable track", { selector: "p" });
 
     await user.click(screen.getByRole("button", { name: "Save tape" }));
@@ -284,8 +302,8 @@ describe("App: loading tapes", () => {
     const user = userEvent.setup();
     render(<App />);
 
-    expect(await screen.findByText(/Side B: 1 track/)).toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: /^load/i }));
+    expect(await (await openLibrary(user)).findByText(/Side B: 1 track/)).toBeInTheDocument();
+    await clickInLibrary(user, /^load/i);
     await screen.findByText(/you're offline/i);
     await user.click(screen.getByRole("button", { name: "Save tape" }));
     await screen.findByText("Tape saved on this device.");
@@ -310,10 +328,13 @@ describe("App: loading tapes", () => {
     const user = userEvent.setup();
     render(<App />);
 
-    const buttons = await screen.findAllByRole("button", { name: /^load/i });
-    await user.click(buttons[1]); // older tape (dz_1)
+    const loadNth = async (index: number) => {
+      const library = await openLibrary(user);
+      await user.click((await library.findAllByRole("button", { name: /^load/i }))[index]);
+    };
+    await loadNth(1); // older tape (dz_1)
     await (await findSideA()).findByText("Song 1", { selector: "p" });
-    await user.click(buttons[0]); // newer tape (dz_2)
+    await loadNth(0); // newer tape (dz_2)
     await (await findSideA()).findByText("Song 2", { selector: "p" });
     finishFirst([track("1")]);
 
@@ -326,17 +347,19 @@ describe("App: loading tapes", () => {
     const db = await openMixtapeDB();
     await db.put("tapes", { id: TAPE_UUID, schema_version: 99 } as never);
     db.close();
+    const user = userEvent.setup();
     render(<App />);
+    const library = await openLibrary(user);
 
-    expect(await screen.findByText(/1 saved tape couldn't be read and was skipped/i)).toBeInTheDocument();
-    expect(screen.getAllByRole("button", { name: /^load/i })).toHaveLength(1);
+    expect(await library.findByText(/1 saved tape couldn't be read and was skipped/i)).toBeInTheDocument();
+    expect(library.getAllByRole("button", { name: /^load/i })).toHaveLength(1);
   });
 
   it("says so when the tape disappeared before it was loaded", async () => {
     await seedTape();
     const user = userEvent.setup();
     render(<App />);
-    const load = await screen.findByRole("button", { name: /^load/i });
+    const load = await (await openLibrary(user)).findByRole("button", { name: /^load/i });
     await deleteTape(TAPE_UUID);
 
     await user.click(load);
@@ -353,7 +376,7 @@ describe("App: deleting tapes", () => {
     const user = userEvent.setup();
     render(<App />);
 
-    await user.click(await screen.findByRole("button", { name: /^delete/i }));
+    await clickInLibrary(user, /^delete/i);
 
     expect(confirm).toHaveBeenCalledTimes(1);
     expect(savedList().getByText("Untitled tape", { selector: "p" })).toBeInTheDocument();
@@ -366,7 +389,7 @@ describe("App: deleting tapes", () => {
     const user = userEvent.setup();
     render(<App />);
 
-    await user.click(await screen.findByRole("button", { name: /^delete/i }));
+    await clickInLibrary(user, /^delete/i);
 
     expect(await screen.findByText("Tape deleted.")).toBeInTheDocument();
     expect(await screen.findByText(/no saved tapes yet/i)).toBeInTheDocument();
@@ -379,10 +402,10 @@ describe("App: deleting tapes", () => {
     vi.spyOn(window, "confirm").mockReturnValue(true);
     const user = userEvent.setup();
     render(<App />);
-    await user.click(await screen.findByRole("button", { name: /^load/i }));
+    await clickInLibrary(user, /^load/i);
     await screen.findByText("Tape loaded.");
 
-    await user.click(screen.getByRole("button", { name: /^delete/i }));
+    await clickInLibrary(user, /^delete/i);
     await screen.findByText(/no saved tapes yet/i);
     await user.click(screen.getByRole("button", { name: "Save tape" }));
     await screen.findByText("Tape saved on this device.");

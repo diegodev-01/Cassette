@@ -98,11 +98,7 @@ export function SharePanel({ tape, baseUrl, contactForm }: SharePanelProps) {
   const hasContact = contact.ok && contact.contact !== null;
 
   return (
-    <section aria-labelledby="share-heading" className="flex flex-col gap-3">
-      <h2 id="share-heading" className="font-display text-xl text-amber-400">
-        Share
-      </h2>
-
+    <section aria-label="Share" className="flex flex-col gap-3">
       <fieldset className="flex flex-col gap-2 rounded border border-stone-700 p-3">
         <legend className="px-1 font-mono text-sm text-stone-300">Contact info (optional)</legend>
         <p id="contact-warning" className="font-mono text-xs text-amber-300">

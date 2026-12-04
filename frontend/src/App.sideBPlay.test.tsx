@@ -5,6 +5,7 @@ import * as resolveApi from "./api/resolve";
 import * as searchApi from "./api/search";
 import App from "./App";
 import { HARNESS_START_TIME, flush, makeHarness, type PlayerHarness } from "./test/fakeAudio";
+import { selectTab, toastRegion } from "./test/console";
 import { makeTrack } from "./test/fixtures";
 import type { Track } from "./types/track";
 
@@ -100,6 +101,7 @@ async function openTapeWithSideB(user: ReturnType<typeof userEvent.setup>, ids: 
   await user.type(screen.getByRole("searchbox", { name: /search songs/i }), "query");
   await user.click(await screen.findByRole("button", { name: /add around the world to side a/i }));
   recommendAnswers.push(ids);
+  await selectTab("Side B", user);
   await user.click(button("Generate Side B"));
   await screen.findByRole("list", { name: "Side B tracklist" });
 }
@@ -178,7 +180,8 @@ describe("App: Side B playback", () => {
     await user.click(button("Regenerate Side B"));
 
     await waitFor(() => expect(listTitles()).toEqual(["Song 20", "Song 21"]));
-    expect(screen.getByRole("status", { name: "Player notices" })).toHaveTextContent("Side B was regenerated.");
+    // Inside the app, player notices go to the one toast region.
+    expect(toastRegion()).toHaveTextContent("Side B was regenerated.");
     expect(h.cors.paused).toBe(true);
     expect(screen.getByRole("region", { name: "Player" })).toHaveTextContent("Track 1 of 2");
     expect(sideBList().queryByText("Playing")).not.toBeInTheDocument();

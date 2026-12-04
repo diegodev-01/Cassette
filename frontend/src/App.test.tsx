@@ -2,6 +2,7 @@ import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import * as searchApi from "./api/search";
 import App from "./App";
+import { selectTab } from "./test/console";
 import { makeTrack } from "./test/fixtures";
 import type { Track } from "./types/track";
 
@@ -159,15 +160,17 @@ describe("App", () => {
 });
 
 describe("App case section", () => {
-  it("renders a labelled Case section with the shell selector and preview", () => {
+  it("renders a labelled Case section with the shell selector and preview", async () => {
     render(<App />);
+    await selectTab("Studio");
     const section = screen.getByRole("region", { name: "Case" });
     expect(within(section).getByRole("radio", { name: "Clear plastic 90s" })).toBeChecked();
     expect(within(section).getByText(/Clear plastic 90s shell/)).toBeInTheDocument();
   });
 
-  it("changing the shell updates the preview and leaves the tape untouched", () => {
+  it("changing the shell updates the preview and leaves the tape untouched", async () => {
     render(<App />);
+    await selectTab("Studio");
     const section = within(screen.getByRole("region", { name: "Case" }));
     fireEvent.click(section.getByRole("radio", { name: "Gold Edition" }));
     expect(section.getByText(/Gold Edition shell/)).toBeInTheDocument();
@@ -176,8 +179,9 @@ describe("App case section", () => {
 });
 
 describe("App label editors", () => {
-  it("editing the sticker and the J-Card updates the previews", () => {
+  it("editing the sticker and the J-Card updates the previews", async () => {
     render(<App />);
+    await selectTab("Studio");
     const section = within(screen.getByRole("region", { name: "Case" }));
     fireEvent.change(section.getByRole("textbox", { name: "Sticker text" }), {
       target: { value: "Side A" },
@@ -191,8 +195,9 @@ describe("App label editors", () => {
 });
 
 describe("App dedication", () => {
-  it("shows the dedication in the back case preview", () => {
+  it("shows the dedication in the back case preview", async () => {
     render(<App />);
+    await selectTab("Studio");
     const section = within(screen.getByRole("region", { name: "Case" }));
     fireEvent.change(section.getByRole("textbox", { name: "Dedication" }), {
       target: { value: "For Ana\nlove, D" },

@@ -1,23 +1,25 @@
-import { useMemo, useReducer } from "react";
+import { useEffect, useMemo, useReducer, useRef, useState } from "react";
+import { AppHeader } from "./components/layout/AppHeader";
+import { BottomBar, PANEL_LABELS, type PanelId } from "./components/layout/BottomBar";
+import { ShareModal } from "./components/layout/ShareModal";
+import { SideAPanel } from "./components/layout/SideAPanel";
+import { StudioPanel } from "./components/layout/StudioPanel";
 import { CapacityBar } from "./components/CapacityBar";
-import { DedicationField } from "./components/DedicationField";
-import { FormatSelector } from "./components/FormatSelector";
-import { JCardPreview } from "./components/JCardPreview";
-import { LabelEditor } from "./components/LabelEditor";
 import { Player } from "./components/Player";
 import { SharedTapeCard } from "./components/SharedTapeCard";
-import { SharePanel } from "./components/SharePanel";
 import { ShareSizeMeter } from "./components/ShareSizeMeter";
-import { ShellSelector } from "./components/ShellSelector";
-import { SideAList } from "./components/SideAList";
 import { SideBPanel } from "./components/SideBPanel";
-import { TapePreview } from "./components/TapePreview";
 import { TapeLibrary } from "./components/TapeLibrary";
-import { TrackSearch, type AddAvailability } from "./components/TrackSearch";
+import type { AddAvailability } from "./components/TrackSearch";
+import { Dialog } from "./components/ui/Dialog";
+import { Tabs } from "./components/ui/Tabs";
+import { ToastProvider, useToast } from "./components/ui/Toast";
 import { DEFAULT_TAPE_DESIGN } from "./domain/design";
 import { canAddTrack, remainingSeconds } from "./domain/tape";
 import type { PlayerDeps } from "./player/types";
 import { usePlayer } from "./player/usePlayer";
+import { useOnlineStatus } from "./player/useOnlineStatus";
+import { useLayoutMode } from "./hooks/useLayoutMode";
 import { useTapeLibrary } from "./hooks/useTapeLibrary";
 import { addRejectionMessage } from "./lib/tapeMessages";
 import type { ShareableTape } from "./share/payload";
@@ -35,6 +37,20 @@ interface AppProps {
 }
 
 export default function App({ playerDeps }: AppProps = {}) {
+  return (
+    <ToastProvider>
+      <Console playerDeps={playerDeps} />
+    </ToastProvider>
+  );
+}
+
+/**
+ * The app shell. From 1024px wide it is as tall as the screen and does not scroll: the Deck
+ * (cassette and player) is on the left, and the Workbench (Side A, Side B and Studio tabs) is
+ * on the right and scrolls inside itself. Tablet stacks the two. On mobile the panels are
+ * switched from a bottom bar, and the Library and Share open as sheets.
+ */
+function Console({ playerDeps }: AppProps) {
   // A new tape starts with the language selection used last (any language the first time).
   const [state, dispatch] = useReducer(tapeReducer, initialTapeState, (initial) => ({
     ...initial,
@@ -42,12 +58,43 @@ export default function App({ playerDeps }: AppProps = {}) {
   }));
   const [design, designDispatch] = useReducer(designReducer, DEFAULT_TAPE_DESIGN);
 
+  const mode = useLayoutMode();
+  const mobile = mode === "mobile";
+  const toast = useToast();
+
+  const [panel, setPanel] = useState<PanelId>("sideA");
+  const [libraryOpen, setLibraryOpen] = useState(false);
+  const [shareOpen, setShareOpen] = useState(false);
+  const libraryButtonRef = useRef<HTMLButtonElement>(null);
+  const shareButtonRef = useRef<HTMLButtonElement>(null);
+  const workbenchRef = useRef<HTMLElement>(null);
+
   const library = useTapeLibrary({
     tape: state,
     design,
     dispatch,
     designDispatch,
   });
+
+  // What happened (saved, loaded, deleted...) is announced once, in the toast region.
+  useEffect(() => {
+    if (library.status) toast?.notify(library.status, { key: "library" });
+  }, [library.statusSeq]);
+
+  // The Library drawer says it too, but nobody opens a drawer to find out why Save is off.
+  useEffect(() => {
+    if (library.storageUnavailable) {
+      toast?.notify("Saved tapes aren't available on this device.", { key: "storage" });
+    }
+  }, [library.storageUnavailable]);
+
+  const online = useOnlineStatus();
+  const wasOnline = useRef(online);
+  useEffect(() => {
+    if (wasOnline.current === online) return;
+    wasOnline.current = online;
+    toast?.notify(online ? "Back online." : "You're offline.", { key: "connection" });
+  }, [online]);
 
   // A stable list, so the player is not given a new Side B on every render.
   const sideBTracks = useMemo(() => state.sideB.map((entry) => entry.track), [state.sideB]);
@@ -62,7 +109,7 @@ export default function App({ playerDeps }: AppProps = {}) {
   const shareContact =
     contactForm.contact.ok ? (contactForm.contact.contact ?? undefined) : undefined;
 
-  // What the Share panel encodes. A tape with no Side A track cannot be shared.
+  // What the Share modal encodes. A tape with no Side A track cannot be shared.
   const shareTape: ShareableTape | null = useMemo(
     () =>
       state.sideA.length === 0
@@ -93,6 +140,16 @@ export default function App({ playerDeps }: AppProps = {}) {
     return library.openShared(link.payload);
   };
 
+  const handleNew = () => {
+    if (library.dirty && !window.confirm("Start a new tape? Your unsaved changes will be lost.")) return;
+    library.startNew();
+  };
+
+  const addTrack = (track: Track) => {
+    dispatch({ type: "addTrack", track });
+    toast?.notify(`Added “${track.title}” to Side A.`, { key: "track" });
+  };
+
   const getAddAvailability = (track: Track): AddAvailability => {
     const check = canAddTrack(
       state.format,
@@ -107,124 +164,163 @@ export default function App({ playerDeps }: AppProps = {}) {
     };
   };
 
+  // The Deck shows the capacity of the side the Workbench is on. Mobile has no room for it
+  // there, so the Side A tab shows it, and the Side B tab always has its own.
+  const showSideBCapacity = !mobile && panel === "sideB" && state.sideB.length > 0;
+  const capacityBar = (
+    <CapacityBar
+      format={state.format}
+      tracks={showSideBCapacity ? sideBTracks : state.sideA}
+      label={showSideBCapacity ? "Side B" : "Side A"}
+    />
+  );
+
+  const tapeTitle = design.j_card.title || "Untitled tape";
+
   return (
-    <main className="mx-auto flex min-h-screen max-w-6xl flex-col gap-8 px-5 py-8 text-stone-100 lg:px-8">
-      <header>
-        <h1 className="font-display text-4xl tracking-tight text-amber-400 sm:text-5xl">
-          Cassette
-        </h1>
-      </header>
+    <div className="flex min-h-[100dvh] flex-col text-stone-100 max-md:h-[100dvh] max-md:overflow-hidden lg:h-[100dvh] lg:overflow-hidden">
+      <a
+        href="#workbench"
+        className="ui-skip-link"
+        onClick={(event) => {
+          event.preventDefault();
+          workbenchRef.current?.focus();
+        }}
+      >
+        Skip to workbench
+      </a>
+
+      <AppHeader
+        tapeTitle={tapeTitle}
+        dirty={library.dirty}
+        mobile={mobile}
+        canSave={state.sideA.length > 0}
+        saving={library.saving}
+        storageUnavailable={library.storageUnavailable}
+        onNew={handleNew}
+        onSave={() => void library.save()}
+        onOpenLibrary={() => setLibraryOpen(true)}
+        onOpenShare={() => setShareOpen(true)}
+        libraryButtonRef={libraryButtonRef}
+        shareButtonRef={shareButtonRef}
+      />
 
       {link && (
-        <SharedTapeCard key={link.id} link={link} onOpen={openShared} onDismiss={dismiss} />
+        // A shared tape arrives as a card above the console, not as a modal: it does not block
+        // the tape being edited, and it stays after "Open" for the contact download.
+        <div className="max-h-[45dvh] shrink-0 overflow-y-auto px-3 pt-3 md:px-4 lg:px-6">
+          <SharedTapeCard key={link.id} link={link} onOpen={openShared} onDismiss={dismiss} />
+        </div>
       )}
 
-      <div className="grid gap-10 lg:grid-cols-[minmax(0,24rem)_minmax(0,1fr)] lg:items-start lg:gap-14">
-        {/* The cassette stays in view while the tape is built on the right. */}
-        <div className="lg:sticky lg:top-6">
-          <Player player={player} design={design} />
+      <main className="flex min-h-0 flex-1 flex-col gap-3 p-3 md:gap-4 md:p-4 lg:grid lg:grid-cols-[minmax(0,11fr)_minmax(0,9fr)] lg:gap-6 lg:p-6">
+        <div className="flex flex-col gap-4 lg:min-h-0 lg:overflow-y-auto lg:pr-1">
+          <Player player={player} design={design} compact={mode !== "desktop"} />
+          {!mobile && capacityBar}
+          <ShareSizeMeter tape={shareTape} contact={shareContact} />
         </div>
 
-        <div className="flex min-w-0 flex-col gap-10">
-          <section aria-labelledby="side-a-heading" className="flex flex-col gap-4">
-            <h2 id="side-a-heading" className="font-display text-xl text-amber-400">
-              Side A
-            </h2>
-            <FormatSelector
-              format={state.format}
-              sideA={state.sideA}
-              sideB={state.sideB.map((entry) => entry.track)}
-              onChange={(format) => dispatch({ type: "setFormat", format })}
-            />
-            <CapacityBar format={state.format} tracks={state.sideA} />
-            <ShareSizeMeter tape={shareTape} contact={shareContact} />
-            <SideAList
-              tracks={state.sideA}
-              onRemove={(trackId) => dispatch({ type: "removeTrack", trackId })}
-              onReorder={(from, to) => dispatch({ type: "reorderTrack", from, to })}
-            />
-          </section>
-
-          <TrackSearch
-            getAddAvailability={getAddAvailability}
-            onAdd={(track) => dispatch({ type: "addTrack", track })}
+        <section
+          id="workbench"
+          ref={workbenchRef}
+          tabIndex={-1}
+          aria-label="Workbench"
+          className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-panel border border-line bg-surface focus:outline-none md:min-h-[28rem] lg:min-h-0"
+        >
+          <Tabs
+            label="Workbench panels"
+            value={panel}
+            onValueChange={(id) => setPanel(id as PanelId)}
+            showTabList={!mobile}
+            className="flex min-h-0 flex-1 flex-col"
+            listClassName="flex shrink-0 border-b border-line"
+            tabClassName="ui-tab"
+            panelClassName="min-h-0 flex-1 overflow-y-auto overscroll-contain p-4"
+            tabs={[
+              {
+                id: "sideA",
+                label: PANEL_LABELS.sideA,
+                panel: (
+                  <SideAPanel
+                    format={state.format}
+                    sideA={state.sideA}
+                    sideB={sideBTracks}
+                    onFormatChange={(format) => dispatch({ type: "setFormat", format })}
+                    onAdd={addTrack}
+                    onRemove={(trackId) => dispatch({ type: "removeTrack", trackId })}
+                    onReorder={(from, to) => dispatch({ type: "reorderTrack", from, to })}
+                    getAddAvailability={getAddAvailability}
+                    meters={mobile ? capacityBar : undefined}
+                  />
+                ),
+              },
+              {
+                id: "sideB",
+                label: PANEL_LABELS.sideB,
+                panel: (
+                  <SideBPanel
+                    format={state.format}
+                    sideA={state.sideA}
+                    sideB={state.sideB}
+                    sideBStale={isSideBStale(state)}
+                    player={player}
+                    languages={state.sideBLanguages}
+                    onLanguagesChange={changeSideBLanguages}
+                    onGenerated={(entries) => dispatch({ type: "setSideB", entries })}
+                    onReplaced={(index, trackId, entry) =>
+                      dispatch({ type: "replaceSideBEntry", index, trackId, entry })
+                    }
+                    onClear={() => dispatch({ type: "clearSideB" })}
+                    showCapacity={!showSideBCapacity}
+                  />
+                ),
+              },
+              {
+                id: "studio",
+                label: PANEL_LABELS.studio,
+                panel: <StudioPanel design={design} designDispatch={designDispatch} />,
+              },
+            ]}
           />
+        </section>
+      </main>
 
-          <SideBPanel
-            format={state.format}
-            sideA={state.sideA}
-            sideB={state.sideB}
-            sideBStale={isSideBStale(state)}
-            player={player}
-            languages={state.sideBLanguages}
-            onLanguagesChange={changeSideBLanguages}
-            onGenerated={(entries) => dispatch({ type: "setSideB", entries })}
-            onReplaced={(index, trackId, entry) =>
-              dispatch({ type: "replaceSideBEntry", index, trackId, entry })
-            }
-            onClear={() => dispatch({ type: "clearSideB" })}
-          />
+      {mobile && (
+        <BottomBar
+          activePanel={panel}
+          onSelectPanel={setPanel}
+          libraryOpen={libraryOpen}
+          shareOpen={shareOpen}
+          onOpenLibrary={() => setLibraryOpen(true)}
+          onOpenShare={() => setShareOpen(true)}
+          libraryButtonRef={libraryButtonRef}
+          shareButtonRef={shareButtonRef}
+        />
+      )}
 
-          <section aria-labelledby="case-heading" className="flex flex-col gap-5">
-            <h2 id="case-heading" className="font-display text-xl text-amber-400">
-              Case
-            </h2>
-            <ShellSelector
-              shell={design.shell}
-              onChange={(shell) => designDispatch({ type: "setShell", shell })}
-            />
-            {/* On wide screens the sticky cassette beside the form already shows these changes. */}
-            <div className="lg:hidden">
-              <TapePreview design={design} />
-            </div>
-            <div className="grid gap-6 md:grid-cols-2">
-              <LabelEditor
-                label="center_sticker"
-                heading="Center sticker"
-                textLabel="Sticker text"
-                text={design.center_sticker.text}
-                typography={design.center_sticker.typography}
-                ink={design.center_sticker.ink}
-                onTextChange={(text) =>
-                  designDispatch({ type: "setLabelText", label: "center_sticker", text })
-                }
-                onTypographyChange={(typography) =>
-                  designDispatch({ type: "setLabelTypography", label: "center_sticker", typography })
-                }
-                onInkChange={(ink) =>
-                  designDispatch({ type: "setLabelInk", label: "center_sticker", ink })
-                }
-              />
-              <LabelEditor
-                label="j_card"
-                heading="J-Card"
-                textLabel="J-Card title"
-                text={design.j_card.title}
-                typography={design.j_card.typography}
-                ink={design.j_card.ink}
-                onTextChange={(text) => designDispatch({ type: "setLabelText", label: "j_card", text })}
-                onTypographyChange={(typography) =>
-                  designDispatch({ type: "setLabelTypography", label: "j_card", typography })
-                }
-                onInkChange={(ink) => designDispatch({ type: "setLabelInk", label: "j_card", ink })}
-              />
-            </div>
-            <JCardPreview design={design} />
-            <DedicationField
-              dedication={design.dedication}
-              onChange={(text) => designDispatch({ type: "setDedication", text })}
-            />
-          </section>
+      <Dialog
+        open={libraryOpen}
+        onClose={() => setLibraryOpen(false)}
+        title="Saved tapes"
+        variant={mobile ? "sheet" : "drawer"}
+        dismissible
+        returnFocusRef={libraryButtonRef}
+      >
+        <TapeLibrary
+          library={library}
+          currentTapeId={state.tapeId}
+          onLoadStarted={() => setLibraryOpen(false)}
+        />
+      </Dialog>
 
-          <SharePanel tape={shareTape} contactForm={contactForm} />
-
-          <TapeLibrary
-            library={library}
-            currentTapeId={state.tapeId}
-            canSave={state.sideA.length > 0}
-          />
-        </div>
-      </div>
-    </main>
+      <ShareModal
+        open={shareOpen}
+        onClose={() => setShareOpen(false)}
+        mobile={mobile}
+        tape={shareTape}
+        contactForm={contactForm}
+        returnFocusRef={shareButtonRef}
+      />
+    </div>
   );
 }

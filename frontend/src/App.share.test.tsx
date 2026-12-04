@@ -6,6 +6,7 @@ import * as resolveApi from "./api/resolve";
 import * as searchApi from "./api/search";
 import App from "./App";
 import { INVALID_SHARE_MESSAGE } from "./components/SharedTapeCard";
+import { openLibrary, selectTab } from "./test/console";
 import { makeDesign, makeMixtape, makeTrack } from "./test/fixtures";
 import { encodeShareUrl, type ShareableTape } from "./share/payload";
 import { saveTape } from "./storage/tapes";
@@ -54,6 +55,7 @@ function openWith(hash: string) {
 }
 
 async function addToSideA(user: ReturnType<typeof userEvent.setup>, results: Track[]) {
+  await selectTab("Side A", user);
   searchMock.mockResolvedValue(results);
   const box = screen.getByRole("searchbox", { name: /search songs/i });
   await user.clear(box);
@@ -135,15 +137,18 @@ describe("App: opening a share link", () => {
     expect(resolveMock.mock.calls[0][0]).toEqual(["dz_1", "dz_2", "dz_8"]);
     expect(sideA().getByText("One", { selector: "p" })).toBeInTheDocument();
     expect(sideA().getByText("Two", { selector: "p" })).toBeInTheDocument();
+    expect(screen.getByRole("radio", { name: /c-90/i })).toBeChecked();
+    await selectTab("Side B", user);
     expect(
       within(screen.getByRole("list", { name: "Side B tracklist" })).getByText("Eight", { selector: "p" }),
     ).toBeInTheDocument();
-    expect(screen.getByRole("radio", { name: /c-90/i })).toBeChecked();
+    await selectTab("Studio", user);
     expect(screen.getByRole("radio", { name: /neon/i })).toBeChecked();
     expect(screen.getByRole("textbox", { name: "J-Card title" })).toHaveValue("Road trip");
     // Not saved: no open tape, and nothing in the list.
-    expect(screen.queryByText("(open)")).not.toBeInTheDocument();
-    expect(screen.getByText("No saved tapes yet.")).toBeInTheDocument();
+    const library = await openLibrary(user);
+    expect(library.queryByText("(open)")).not.toBeInTheDocument();
+    expect(library.getByText("No saved tapes yet.")).toBeInTheDocument();
   });
 
   it("marks tracks that cannot be resolved as unavailable placeholders, and keeps their slot", async () => {
@@ -188,7 +193,8 @@ describe("App: opening a share link", () => {
     await user.click(screen.getByRole("button", { name: "Save tape" }));
 
     await screen.findByText("Tape saved on this device.");
-    const list = within(screen.getByRole("list", { name: /saved tapes list/i }));
+    await openLibrary(user);
+    const list = within(await screen.findByRole("list", { name: /saved tapes list/i }));
     expect(list.getAllByRole("listitem")).toHaveLength(1);
     expect(list.getByText("Road trip", { selector: "p" })).toBeInTheDocument();
     expect(list.getByText(/C-90 · Side A: 2 tracks · Side B: 1 track/)).toBeInTheDocument();
@@ -200,7 +206,7 @@ describe("App: opening a share link", () => {
     render(<App />);
     await user.click(await screen.findByRole("button", { name: "Open" }));
     await screen.findByText(/Tape opened/);
-    expect(screen.getByText("No saved tapes yet.")).toBeInTheDocument();
+    expect((await openLibrary(user)).getByText("No saved tapes yet.")).toBeInTheDocument();
   });
 
   it("dismisses the card and leaves the tape as it was", async () => {
@@ -277,6 +283,7 @@ describe("App: Open with unsaved changes", () => {
     const user = userEvent.setup();
     openWith(shareHash());
     render(<App />);
+    await selectTab("Studio", user);
     await user.click(screen.getByRole("radio", { name: /bone/i }));
     await user.click(await screen.findByRole("button", { name: "Open" }));
     expect(confirm).toHaveBeenCalledTimes(1);

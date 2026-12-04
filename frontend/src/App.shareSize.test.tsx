@@ -9,6 +9,7 @@ import { measureShare } from "./share/measure";
 import { currentBaseUrl, encodeShareUrl, type ShareableTape } from "./share/payload";
 import { initialTapeState } from "./state/tapeReducer";
 import { DEFAULT_TAPE_DESIGN } from "./domain/design";
+import { openShare, selectTab } from "./test/console";
 import { makeTrack } from "./test/fixtures";
 import { largestTapeUnder, tapeWith } from "./test/shareTapes";
 import type { Track } from "./types/track";
@@ -53,6 +54,7 @@ function settledLength(tracks: Track[]): number {
 }
 
 async function addTracks(user: ReturnType<typeof userEvent.setup>, results: Track[]) {
+  await selectTab("Side A", user);
   searchMock.mockResolvedValue(results);
   const box = screen.getByRole("searchbox", { name: /search songs/i });
   await user.clear(box);
@@ -110,6 +112,7 @@ describe("App: share size meter", () => {
     await waitFor(() => expect(meterGroup()).not.toBeNull());
     const plain = meterLength();
 
+    await selectTab("Studio", user);
     await user.type(screen.getByRole("textbox", { name: "J-Card title" }), "Summer road trip");
     await waitFor(() => expect(meterLength()).toBeGreaterThan(plain));
     const titled = meterLength();
@@ -122,13 +125,14 @@ describe("App: share size meter", () => {
     await waitFor(() => expect(meterLength()).toBe(plain));
   });
 
-  it("follows the contact typed in the Share panel", async () => {
+  it("follows the contact typed in the Share modal", async () => {
     const user = userEvent.setup();
     render(<App />);
     await addTracks(user, [track(1)]);
     await waitFor(() => expect(meterGroup()).not.toBeNull());
     const without = meterLength();
 
+    await openShare(user);
     await user.type(screen.getByRole("textbox", { name: "Name" }), "Maria Fernandez");
     await waitFor(() => expect(meterLength()).toBeGreaterThan(without));
     const named = meterLength();
@@ -159,8 +163,9 @@ describe("App: share size meter", () => {
     const nearFull = meterLength();
     expect(nearFull).toBeLessThanOrEqual(1000);
 
-    // Pasted, not typed: each keystroke re-renders the app and re-encodes the Share panel link
+    // Pasted, not typed: each keystroke re-renders the app and re-encodes the Share modal link
     // (that part is not debounced), which took about 2 s for these 62 characters.
+    await openShare(user);
     await paste(user, "Name", "Maria Fernandez");
     await paste(user, "Email", "maria.fernandez@example.com");
     await paste(user, "Phone", "+34 600 123 456");
@@ -175,9 +180,10 @@ describe("App: share size meter", () => {
       expect(live).toHaveAttribute("aria-live", "polite");
     });
 
-    // The Share panel keeps its own refusal, and the tape can still be edited.
+    // The Share modal keeps its own refusal, and the tape can still be edited.
     expect(screen.getByText(/too big to share as a link/i)).toBeInTheDocument();
     expect(screen.getByRole("searchbox", { name: /search songs/i })).toBeEnabled();
+    await selectTab("Studio", user);
     expect(screen.getByRole("textbox", { name: "J-Card title" })).toBeEnabled();
 
     // Taking the contact out brings the tape back under the limit.

@@ -6,6 +6,7 @@ import * as searchApi from "./api/search";
 import * as sideBApi from "./api/sideB";
 import App from "./App";
 import { saveTape } from "./storage/tapes";
+import { openLibrary, selectTab } from "./test/console";
 import { makeMixtape, makeProfileMatch, makeSideBResponse, makeTrack } from "./test/fixtures";
 import type { Track } from "./types/track";
 
@@ -33,6 +34,7 @@ const sideA = () => within(screen.getByRole("list", { name: /side a tracklist/i 
 const STALE = "Side A changed since Side B was generated — regenerate?";
 
 async function addToSideA(user: ReturnType<typeof userEvent.setup>, results: Track[]) {
+  await selectTab("Side A", user);
   searchMock.mockResolvedValue(results);
   const box = screen.getByRole("searchbox", { name: /search songs/i });
   await user.clear(box);
@@ -50,8 +52,15 @@ async function generateSideB(user: ReturnType<typeof userEvent.setup>, ids: stri
     reason: null,
     profile_match: makeProfileMatch(),
   }));
+  await selectTab("Side B", user);
   await user.click(screen.getByRole("button", { name: "Generate Side B" }));
   await screen.findByRole("list", { name: "Side B tracklist" });
+}
+
+/** Opens the Library drawer and loads the first saved tape. Loading closes the drawer. */
+async function loadFirstTape(user: ReturnType<typeof userEvent.setup>) {
+  const library = await openLibrary(user);
+  await user.click(await library.findByRole("button", { name: /^load/i }));
 }
 
 beforeEach(() => {
@@ -72,18 +81,23 @@ describe("App: New tape", () => {
     render(<App />);
     await addToSideA(user, [track("1", "Around the World")]);
     await generateSideB(user, ["8"]);
+    await selectTab("Side A", user);
     await user.click(screen.getByRole("radio", { name: /c-90/i }));
+    await selectTab("Studio", user);
     await user.click(screen.getByRole("radio", { name: /neon/i }));
     await user.type(screen.getByRole("textbox", { name: "J-Card title" }), "Road trip");
     await user.click(screen.getByRole("button", { name: "Save tape" }));
-    await screen.findByText("(open)");
+    await (await openLibrary(user)).findByText("(open)");
 
     await user.click(screen.getByRole("button", { name: "New tape" }));
 
     expect(confirm).not.toHaveBeenCalled();
-    expect(screen.queryByRole("list", { name: /side a tracklist/i })).not.toBeInTheDocument();
+    await selectTab("Side B", user);
     expect(screen.queryByRole("list", { name: "Side B tracklist" })).not.toBeInTheDocument();
+    await selectTab("Side A", user);
+    expect(screen.queryByRole("list", { name: /side a tracklist/i })).not.toBeInTheDocument();
     expect(screen.getByRole("radio", { name: /c-60/i })).toBeChecked();
+    await selectTab("Studio", user);
     expect(screen.getByRole("radio", { name: /clear/i })).toBeChecked();
     expect(screen.getByRole("textbox", { name: "J-Card title" })).toHaveValue("");
     expect(screen.queryByText("(open)")).not.toBeInTheDocument();
@@ -95,7 +109,7 @@ describe("App: New tape", () => {
     render(<App />);
     await addToSideA(user, [track("1", "One")]);
     await user.click(screen.getByRole("button", { name: "Save tape" }));
-    await screen.findByText("(open)");
+    await (await openLibrary(user)).findByText("(open)");
 
     await user.click(screen.getByRole("button", { name: "New tape" }));
     await addToSideA(user, [track("2", "Two")]);
@@ -142,6 +156,7 @@ describe("App: New tape", () => {
     const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
     const user = userEvent.setup();
     render(<App />);
+    await selectTab("Studio", user);
     await user.click(screen.getByRole("radio", { name: /neon/i }));
     await user.click(screen.getByRole("button", { name: "New tape" }));
     expect(confirm).toHaveBeenCalledTimes(1);
@@ -153,14 +168,14 @@ describe("App: New tape", () => {
     const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
     const user = userEvent.setup();
     render(<App />);
-    await user.click(await screen.findByRole("button", { name: /^load/i }));
+    await loadFirstTape(user);
     await screen.findByText("Tape loaded.");
 
     await user.click(screen.getByRole("button", { name: "New tape" }));
     expect(confirm).not.toHaveBeenCalled();
 
     // The tape above was reset, so load it again, edit it, and ask.
-    await user.click(await screen.findByRole("button", { name: /^load/i }));
+    await loadFirstTape(user);
     await screen.findByText("Tape loaded.");
     await user.click(screen.getByRole("button", { name: /remove song 1/i }));
     await user.click(screen.getByRole("button", { name: "New tape" }));
@@ -173,7 +188,7 @@ describe("App: New tape", () => {
     render(<App />);
     await addToSideA(user, [track("1", "One")]);
     await user.click(screen.getByRole("button", { name: "Save tape" }));
-    await screen.findByText("(open)");
+    await (await openLibrary(user)).findByText("(open)");
     await user.click(screen.getByRole("radio", { name: /c-90/i }));
 
     await user.click(screen.getByRole("button", { name: "New tape" }));
@@ -186,7 +201,7 @@ describe("App: New tape", () => {
     render(<App />);
     await addToSideA(user, [track("1", "One")]);
     await user.click(screen.getByRole("button", { name: "Save tape" }));
-    await screen.findByText("(open)");
+    await (await openLibrary(user)).findByText("(open)");
     await user.click(screen.getByRole("button", { name: /^delete/i }));
     await screen.findByText("Tape deleted.");
     confirm.mockClear();
@@ -202,7 +217,7 @@ describe("App: New tape", () => {
     resolveMock.mockReturnValue(new Promise((resolve) => (finish = resolve)));
     const user = userEvent.setup();
     render(<App />);
-    await user.click(await screen.findByRole("button", { name: /^load/i }));
+    await loadFirstTape(user);
     await screen.findByText(/refreshing track links/i);
 
     await user.click(screen.getByRole("button", { name: "New tape" }));
@@ -222,7 +237,7 @@ describe("App: Load tape", () => {
     render(<App />);
     await addToSideA(user, [track("9", "Unsaved song")]);
 
-    await user.click(await screen.findByRole("button", { name: /^load/i }));
+    await loadFirstTape(user);
 
     expect(confirm).toHaveBeenCalledTimes(1);
     expect(sideA().getByText("Unsaved song", { selector: "p" })).toBeInTheDocument();
@@ -238,7 +253,7 @@ describe("App: Load tape", () => {
     render(<App />);
     await addToSideA(user, [track("9", "Unsaved song")]);
 
-    await user.click(await screen.findByRole("button", { name: /^load/i }));
+    await loadFirstTape(user);
 
     await screen.findByText("Tape loaded.");
     expect(confirm).toHaveBeenCalledTimes(1);
@@ -251,9 +266,10 @@ describe("App: Load tape", () => {
     const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
     const user = userEvent.setup();
     render(<App />);
+    await selectTab("Studio", user);
     await user.click(screen.getByRole("radio", { name: /neon/i }));
 
-    await user.click(await screen.findByRole("button", { name: /^load/i }));
+    await loadFirstTape(user);
 
     expect(confirm).toHaveBeenCalledTimes(1);
   });
@@ -265,9 +281,9 @@ describe("App: Load tape", () => {
     const user = userEvent.setup();
     render(<App />);
 
-    await user.click(await screen.findByRole("button", { name: /^load/i }));
+    await loadFirstTape(user);
     await screen.findByText("Tape loaded.");
-    await user.click(screen.getByRole("button", { name: /^load/i }));
+    await loadFirstTape(user);
     await screen.findByText("Tape loaded.");
 
     expect(confirm).not.toHaveBeenCalled();
@@ -281,6 +297,7 @@ describe("App: a track on both sides", () => {
     await addToSideA(user, [track("1", "One")]);
     await generateSideB(user, ["8"]);
 
+    await selectTab("Side A", user);
     searchMock.mockResolvedValue([track("8", "Song 8")]);
     const box = screen.getByRole("searchbox", { name: /search songs/i });
     await user.clear(box);
@@ -311,6 +328,7 @@ describe("App: Side B out of date hint", () => {
 
     await addToSideA(user, [track("2", "Two")]);
 
+    await selectTab("Side B", user);
     expect(screen.getByText(STALE)).toBeInTheDocument();
     expect(screen.getByRole("list", { name: "Side B tracklist" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Generate Side B" })).toBeEnabled();
@@ -324,6 +342,7 @@ describe("App: Side B out of date hint", () => {
     await addToSideA(user, [track("2", "Two")]);
     expect(screen.getByText(STALE)).toBeInTheDocument();
 
+    await selectTab("Side B", user);
     await user.click(screen.getByRole("button", { name: "Generate Side B" }));
 
     await waitFor(() => expect(screen.queryByText(STALE)).not.toBeInTheDocument());
@@ -343,6 +362,7 @@ describe("App: Side B out of date hint", () => {
     await addToSideA(user, [track("1", "One")]);
     await generateSideB(user, ["8"]);
     await addToSideA(user, [track("2", "Two")]);
+    await selectTab("Side B", user);
     await user.click(screen.getByRole("button", { name: "Clear Side B" }));
     expect(screen.queryByText(STALE)).not.toBeInTheDocument();
   });

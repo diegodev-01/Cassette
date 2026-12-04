@@ -32,7 +32,7 @@ export function TrackSearch({ onAdd, getAddAvailability = ALWAYS_AVAILABLE }: Tr
         onChange={(event) => setQuery(event.target.value)}
         placeholder="Artist or song title"
         aria-label="Search songs"
-        className="rounded border border-stone-600 bg-stone-800 px-3 py-2 font-mono text-stone-100 placeholder:text-stone-400 focus:border-amber-400 focus:outline-none"
+        className="rounded border border-stone-600 bg-stone-800 px-3 py-2 font-mono text-stone-100 placeholder:text-stone-400 focus:border-amber-400 focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-200"
       />
 
       <div role="status" aria-live="polite" className="font-mono text-sm text-stone-400">
@@ -44,7 +44,7 @@ export function TrackSearch({ onAdd, getAddAvailability = ALWAYS_AVAILABLE }: Tr
       {search.status === "success" && search.tracks.length > 0 && (
         <ul
           aria-label="Search results"
-          className="flex max-h-[26rem] flex-col gap-2 overflow-y-auto overscroll-contain pr-1 sm:max-h-[32rem]"
+          className="flex max-h-[min(20rem,38dvh)] flex-col gap-2 overflow-y-auto overscroll-contain pr-1"
         >
           {search.tracks.map((track) => (
             <TrackResult

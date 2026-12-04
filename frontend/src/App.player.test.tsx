@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import * as searchApi from "./api/search";
 import * as sideBApi from "./api/sideB";
 import App from "./App";
+import { selectTab } from "./test/console";
 import { makeProfileMatch, makeSideBResponse, makeTrack } from "./test/fixtures";
 
 vi.mock("./api/search", async (importOriginal) => ({
@@ -55,6 +56,7 @@ describe("App: player", () => {
     await user.type(screen.getByRole("searchbox", { name: /search songs/i }), "query");
     await user.click(await screen.findByRole("button", { name: /add around the world to side a/i }));
 
+    await selectTab("Side B", user);
     await user.click(screen.getByRole("button", { name: "Generate Side B" }));
 
     expect(await screen.findByRole("button", { name: "Flip to Side B" })).toHaveAttribute("aria-disabled", "false");
