@@ -308,7 +308,8 @@ def test_endpoint_happy_path_per_intent(
     assert body["reason"] is None
     assert body["side_b_tracks"]
     for entry in body["side_b_tracks"]:
-        assert set(entry) == {"track", "explainability_note"}
+        assert set(entry) == {"track", "explainability_note", "origin"}
+        assert entry["origin"] == "catalog"
         track_json = entry["track"]
         Track.model_validate(track_json)
         assert track_json["source_badge"] == "via Deezer"
@@ -1247,7 +1248,8 @@ async def test_logs_only_counts(caplog, small_rows, small_side_a):
         "side b: candidates=5 resolved=5 fitted=5 timed_out=0",
         "side b: intent=SAME_VIBE side_a=1 exact=1 estimated=0 "
         "(artist=0 genre=0 default=0) ignored=0 reason=none fitted=5 "
-        "genres=none same=0 related=0 other=0 quota=none",
+        "genres=none same=0 related=0 other=0 quota=none "
+        "discovery=disabled pool=0 picked=0 fitted_discovery=0 discovery_timed_out=false",
     ]
     assert "http" not in caplog.text
     assert "Artist r1" not in caplog.text
@@ -1259,7 +1261,9 @@ SIDE_B_LINE = re.compile(
     r"reason=(\w+) fitted=(\d+) "
     r"genres=(none|[\w&-]+:\d\.\d\d(?:,[\w&-]+:\d\.\d\d){0,2}) "
     r"same=(\d+) related=(\d+) other=(\d+) "
-    r"quota=(none|[\w&-]+:\d+(?:,[\w&-]+:\d+)*)$"
+    r"quota=(none|[\w&-]+:\d+(?:,[\w&-]+:\d+)*) "
+    r"discovery=(enabled|disabled) pool=(\d+) picked=(\d+) fitted_discovery=(\d+) "
+    r"discovery_timed_out=(true|false)$"
 )
 
 
@@ -1282,7 +1286,7 @@ async def test_one_info_line_per_request_with_counts(caplog, small_rows, small_s
     (match,) = side_b_lines(caplog)
     assert match.groups() == (
         "DEEP_CUT_DISCOVERY", "2", "1", "1", "0", "0", "1", "0", "none", "5",
-        "none", "0", "0", "0", "none",
+        "none", "0", "0", "0", "none", "disabled", "0", "0", "0", "false",
     )
     record = next(r for r in caplog.records if SIDE_B_LINE.match(r.getMessage()))
     assert record.levelno == logging.INFO

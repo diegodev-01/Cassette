@@ -9,7 +9,7 @@ use the plain templates.
 
 from app.dataset.schema import DatasetRow
 from app.recommender.genres import Bucket, GenreMatch
-from app.recommender.models import Intent
+from app.recommender.models import DiscoveryInfo, Intent
 from app.recommender.smoothing import SMOOTH_TRANSITION_BPM, tempo_gap
 
 
@@ -77,18 +77,33 @@ def _plot_twist(row: DatasetRow, profile: dict[str, float], match: GenreMatch | 
     return f"Plot Twist: keeps the energy ({row.energy:.2f}) but {flip}"
 
 
+def _transition(
+    previous_tempo: float | None, tempo: float, estimated: bool
+) -> str:
+    """The BPM transition sentence (with a leading space), or "" when not smooth.
+
+    `estimated` marks a transition where either tempo is an estimate.
+    """
+    if previous_tempo is None or tempo_gap(previous_tempo, tempo) > SMOOTH_TRANSITION_BPM:
+        return ""
+    suffix = " (estimated)" if estimated else ""
+    return f" Smooth transition from {previous_tempo:.0f} to {tempo:.0f} BPM{suffix}."
+
+
 def explain(
     intent: Intent,
     row: DatasetRow,
     profile: dict[str, float],
     previous_tempo: float | None = None,
     match: GenreMatch | None = None,
+    tempo_estimated: bool = False,
 ) -> str:
     """The note for `row`, relative to the Side A `profile`.
 
     `previous_tempo` is the tempo of the preceding Side B track, or None for
     the first one. `match` is the candidate's `SideBCandidate.match`: None means
     the Side A has no genre information, and the plain templates apply.
+    `tempo_estimated` marks a transition where either tempo is an estimate.
     """
     if intent is Intent.SAME_VIBE:
         note = _same_vibe(row, profile, match)
@@ -96,11 +111,50 @@ def explain(
         note = _deep_cut(row, match)
     else:
         note = _plot_twist(row, profile, match)
-    if (
-        previous_tempo is not None
-        and tempo_gap(previous_tempo, row.tempo) <= SMOOTH_TRANSITION_BPM
-    ):
-        note += (
-            f" Smooth transition from {previous_tempo:.0f} to {row.tempo:.0f} BPM."
+    return note + _transition(previous_tempo, row.tempo, tempo_estimated)
+
+
+# --- discovery picks -------------------------------------------------------
+
+_FRESH = "Fresh pick: "
+_OUTSIDE = "found outside our mood catalog."
+
+
+def _plot_twist_mood(tier: str) -> str:
+    """How the note says where the mood came from, by cascade tier."""
+    if tier == "exact":
+        return ""
+    if tier == "genre":
+        return " (mood estimated from genre)"
+    return " (mood estimated)"
+
+
+def explain_discovery(
+    info: DiscoveryInfo,
+    row: DatasetRow,
+    previous_tempo: float | None = None,
+    tempo_estimated: bool = False,
+) -> str:
+    """The note for a discovery pick.
+
+    Every note starts with "Fresh pick: " and names no source and no URL. The
+    artist is the Side A artist the pick comes from, never the pick's own.
+    `row` is the pick's stand-in row, which supplies the tempo.
+    """
+    artist = info.artist or "your Side A"
+    if info.intent is Intent.SAME_VIBE:
+        if info.related:
+            genre = f" ({info.genre})" if info.genre else ""
+            body = f"from an artist related to {artist}{genre}, {_OUTSIDE}"
+        else:
+            body = f"more from {artist}, {_OUTSIDE}"
+    elif info.intent is Intent.DEEP_CUT_DISCOVERY:
+        heard = "lesser-heard " if info.lesser_heard else ""
+        body = f"a {heard}track from an artist related to {artist}, {_OUTSIDE}"
+    else:
+        genre = f"{info.genre} " if info.genre else ""
+        body = (
+            f"a {genre}chart track to flip the mood"
+            f"{_plot_twist_mood(info.tier)}, {_OUTSIDE}"
         )
-    return note
+    return _FRESH + body + _transition(previous_tempo, row.tempo, tempo_estimated)

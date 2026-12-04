@@ -10,6 +10,8 @@ Only counts are logged. Never log URLs, queries or credentials.
 import asyncio
 import logging
 import math
+import random
+import secrets
 from collections import Counter
 from collections.abc import Sequence
 from dataclasses import dataclass, replace
@@ -29,10 +31,18 @@ from app.models.side_b import (
     SideBEntry,
 )
 from app.models.track import Track
-from app.recommender.engine import recommend_side_b
-from app.recommender.explain import explain
+from app.recommender.discovery import DiscoveryProvider
+from app.recommender.discovery_pool import (
+    DiscoveryPick,
+    DiscoveryPool,
+    build_pool,
+    pick_count,
+    select_picks,
+)
+from app.recommender.engine import per_artist_cap, recommend_side_b
+from app.recommender.explain import explain, explain_discovery
 from app.recommender.genres import Bucket, GenreProfile
-from app.recommender.index import VectorIndex
+from app.recommender.index import VectorIndex, artist_key
 from app.recommender.models import Intent, SideBCandidate, SideBReason, SideBResult
 from app.recommender.smoothing import smooth_bpm
 
@@ -139,25 +149,76 @@ def fit_tracks(
     match Side A, or a track already picked, by `track_id` or `dedup_key` are
     dropped. An exact fit is allowed.
     """
-    seen_ids = {t.track_id for t in side_a}
-    seen_keys = {
-        key for t in side_a if _usable(key := dedup_key(t.artist, t.title))
-    }
+    fitter = _Fitter(side_a, max_side_sec)
     picked: list[Resolved] = []
-    total = 0
     for item in resolved:
-        track = item.track
-        key = dedup_key(track.artist, track.title)
-        if track.track_id in seen_ids or (_usable(key) and key in seen_keys):
-            continue
-        if total + track.duration_sec > max_side_sec:
-            continue
-        seen_ids.add(track.track_id)
-        if _usable(key):
-            seen_keys.add(key)
-        picked.append(item)
-        total += track.duration_sec
+        if fitter.take(item.track):
+            picked.append(item)
     return picked
+
+
+def fit_blend(
+    discovery: Sequence[DiscoveryPick],
+    resolved: Sequence[Resolved],
+    side_a: Sequence[Track],
+    max_side_sec: int,
+    per_artist: int,
+) -> tuple[list[DiscoveryPick], list[Resolved]]:
+    """Fit the side with discovery picks reserved first.
+
+    1. The discovery picks, in the order given. One that does not fit is
+       skipped.
+    2. The dataset candidates in their own order, into the remaining time.
+
+    The fitting rules of `fit_tracks` apply across both groups: no Side A
+    track, no track twice (by `track_id` or `dedup_key`), an exact fit is
+    allowed. A dataset candidate is also skipped when its artist already holds
+    `per_artist` slots and has a discovery pick, so a discovery pick never
+    pushes an artist over the per-artist cap. Dataset candidates by other
+    artists are unaffected.
+    """
+    fitter = _Fitter(side_a, max_side_sec)
+    taken: Counter[str] = Counter()
+    fitted_discovery: list[DiscoveryPick] = []
+    for pick in discovery:
+        if fitter.take(pick.track):
+            taken[artist_key(pick.track.artist)] += 1
+            fitted_discovery.append(pick)
+    with_discovery = set(taken)
+    fitted: list[Resolved] = []
+    for item in resolved:
+        artist = artist_key(item.track.artist)
+        if artist in with_discovery and taken[artist] >= per_artist:
+            continue
+        if fitter.take(item.track):
+            taken[artist] += 1
+            fitted.append(item)
+    return fitted_discovery, fitted
+
+
+class _Fitter:
+    """Running state of fitting: what is taken, and the time used."""
+
+    def __init__(self, side_a: Sequence[Track], max_side_sec: int) -> None:
+        self._max = max_side_sec
+        self._ids = {t.track_id for t in side_a}
+        self._keys = {
+            key for t in side_a if _usable(key := dedup_key(t.artist, t.title))
+        }
+        self._total = 0
+
+    def take(self, track: Track) -> bool:
+        """Take `track` if it is new and fits. Return whether it was taken."""
+        key = dedup_key(track.artist, track.title)
+        if track.track_id in self._ids or (_usable(key) and key in self._keys):
+            return False
+        if self._total + track.duration_sec > self._max:
+            return False
+        self._ids.add(track.track_id)
+        if _usable(key):
+            self._keys.add(key)
+        self._total += track.duration_sec
+        return True
 
 
 def _effective(item: Resolved) -> SideBCandidate:
@@ -201,6 +262,59 @@ def _format_quota(fitted: Sequence[SideBCandidate]) -> str:
     return ",".join(f"{genre}:{count}" for genre, count in ordered) or "none"
 
 
+@dataclass(frozen=True)
+class DiscoveryStats:
+    """What discovery did for one request. Counts only, for the INFO line.
+
+    `pool` is the filtered pool size, `picked` how many picks were drawn (D),
+    `fitted` how many of them made it onto the side.
+    """
+
+    enabled: bool = False
+    pool: int = 0
+    picked: int = 0
+    fitted: int = 0
+    timed_out: bool = False
+
+
+async def _discover(
+    intent: Intent,
+    side_a: Sequence[Track],
+    provider: DiscoveryProvider,
+    rng: random.Random,
+    result: SideBResult,
+    vector_index: VectorIndex | None,
+    feature_index: FeatureIndex,
+    settings: Settings,
+) -> tuple[DiscoveryPool, bool]:
+    """Build the discovery pool within the overall deadline.
+
+    Returns the pool and whether the deadline cut it short. Never raises: a
+    pool that is late or failed is empty, and the response goes on without it.
+    """
+    assert result.profile is not None
+    task = asyncio.create_task(
+        build_pool(
+            intent,
+            side_a,
+            provider,
+            rng,
+            vector_index=vector_index,
+            feature_index=feature_index,
+            profile=result.profile,
+            genre_profile=result.genre_profile,
+            artist_sample=settings.side_b_discovery_artist_sample,
+        )
+    )
+    pending = await wait_until_deadline([task], settings.side_b_resolve_deadline_sec)
+    if task.cancelled():
+        return DiscoveryPool(), pending > 0
+    if task.exception() is not None:
+        logger.info("side b: discovery failed (%s)", type(task.exception()).__name__)
+        return DiscoveryPool(), False
+    return task.result(), False
+
+
 def _respond(
     intent: Intent,
     side_a_count: int,
@@ -209,20 +323,23 @@ def _respond(
     reason: SideBReason | None,
     fitted: int,
     fitted_candidates: Sequence[SideBCandidate] = (),
+    discovery: DiscoveryStats = DiscoveryStats(),
 ) -> RecommendSideBResponse:
     """The response, plus the one INFO line per request.
 
     Counts and genre names only. The bucket counts are those of the fitted
-    tracks: `same`, `related` and `other` stay 0 for Plot Twist and when the
-    Side A has no genres. `quota` lists the fitted `same` picks per assigned
-    Side A genre.
+    dataset tracks: `same`, `related` and `other` stay 0 for Plot Twist and
+    when the Side A has no genres. `quota` lists the fitted `same` picks per
+    assigned Side A genre. `fitted` counts every track on the side, discovery
+    picks included, and the `discovery` fields describe discovery alone.
     """
     counts = result.counts
     buckets = _bucket_counts(fitted_candidates)
     logger.info(
         "side b: intent=%s side_a=%d exact=%d estimated=%d "
         "(artist=%d genre=%d default=%d) ignored=%d reason=%s fitted=%d "
-        "genres=%s same=%d related=%d other=%d quota=%s",
+        "genres=%s same=%d related=%d other=%d quota=%s "
+        "discovery=%s pool=%d picked=%d fitted_discovery=%d discovery_timed_out=%s",
         intent.value,
         side_a_count,
         counts.exact,
@@ -238,6 +355,11 @@ def _respond(
         buckets[Bucket.RELATED],
         buckets[Bucket.OTHER],
         _format_quota(fitted_candidates),
+        "enabled" if discovery.enabled else "disabled",
+        discovery.pool,
+        discovery.picked,
+        discovery.fitted,
+        "true" if discovery.timed_out else "false",
     )
     return RecommendSideBResponse(
         side_b_tracks=entries,
@@ -263,10 +385,21 @@ async def build_side_b(
     adapters: Sequence[SourceAdapter],
     client: httpx.AsyncClient,
     settings: Settings,
+    discovery: DiscoveryProvider | None = None,
+    rng: random.Random | None = None,
 ) -> RecommendSideBResponse:
-    """Generate Side B for `side_a`. Never raises for missing data or sources."""
+    """Generate Side B for `side_a`. Never raises for missing data or sources.
+
+    With `discovery` (and `side_b_discovery_enabled`), fresh picks found
+    through catalog lookups are blended in: discovery runs next to candidate
+    resolution under the same deadline, a random subset is reserved first when
+    fitting, and the dataset candidates fill the rest. Discovery that fails or
+    is late changes nothing. `rng` drives every random choice; production
+    leaves it None for a fresh `secrets`-seeded one per request.
+    """
     intent = Intent(intent)
     wanted = candidate_count(max_side_sec)
+    use_discovery = discovery is not None and settings.side_b_discovery_enabled
     # FAISS search is CPU-bound: keep it off the event loop.
     result = await asyncio.to_thread(
         recommend_side_b,
@@ -278,29 +411,93 @@ async def build_side_b(
         False,
     )
     if result.reason is not None:
-        return _respond(intent, len(side_a), result, [], result.reason, 0)
+        return _respond(
+            intent,
+            len(side_a),
+            result,
+            [],
+            result.reason,
+            0,
+            discovery=DiscoveryStats(enabled=use_discovery),
+        )
     if not result.entries:
         # The engine found nothing for this intent (e.g. no row meets the
         # Plot Twist valence contrast). There is nothing to resolve.
-        return _respond(intent, len(side_a), result, [], REASON_NO_CANDIDATES, 0)
+        return _respond(
+            intent,
+            len(side_a),
+            result,
+            [],
+            REASON_NO_CANDIDATES,
+            0,
+            discovery=DiscoveryStats(enabled=use_discovery),
+        )
 
-    resolved, timed_out = await resolve_candidates(
+    rng = rng if rng is not None else random.Random(secrets.randbits(64))
+    pool = DiscoveryPool()
+    discovery_timed_out = False
+    resolution = resolve_candidates(
         result.entries,
         adapters,
         client,
         settings.source_timeout_sec,
         settings.side_b_resolve_deadline_sec,
     )
-    fitted = fit_tracks(resolved, side_a, max_side_sec)
+    if use_discovery:
+        assert discovery is not None
+        (resolved, timed_out), (pool, discovery_timed_out) = await asyncio.gather(
+            resolution,
+            _discover(
+                intent,
+                side_a,
+                discovery,
+                rng,
+                result,
+                vector_index,
+                feature_index,
+                settings,
+            ),
+        )
+    else:
+        resolved, timed_out = await resolution
+
+    # What the dataset candidates alone would put on the side. It sizes the
+    # discovery share.
+    catalog_only = fit_tracks(resolved, side_a, max_side_sec)
+    drawn = select_picks(
+        pool,
+        pick_count(
+            len(catalog_only), settings.side_b_discovery_max_share, len(pool), rng
+        ),
+        side_a,
+        intent,
+        rng,
+    )
+    if drawn:
+        fitted_discovery, fitted = fit_blend(
+            drawn, resolved, side_a, max_side_sec, per_artist_cap(intent)
+        )
+    else:
+        fitted_discovery, fitted = [], catalog_only
+    stats = DiscoveryStats(
+        enabled=use_discovery,
+        pool=len(pool),
+        picked=len(drawn),
+        fitted=len(fitted_discovery),
+        timed_out=discovery_timed_out,
+    )
+    total_fitted = len(fitted) + len(fitted_discovery)
     logger.info(
         "side b: candidates=%d resolved=%d fitted=%d timed_out=%d",
         len(result.entries),
         len(resolved),
-        len(fitted),
+        total_fitted,
         timed_out,
     )
-    if not fitted:
-        return _respond(intent, len(side_a), result, [], REASON_NO_PLAYABLE_MATCHES, 0)
+    if not total_fitted:
+        return _respond(
+            intent, len(side_a), result, [], REASON_NO_PLAYABLE_MATCHES, 0, discovery=stats
+        )
 
     enriched = enrich_tracks([item.track for item in fitted], feature_index)
     picks = [
@@ -310,24 +507,54 @@ async def build_side_b(
     # `last_tempo` and `profile` are set whenever the engine has no reason.
     assert result.last_tempo is not None and result.profile is not None
     track_by_row = {p.candidate.row.dataset_id: p.track for p in picks}
-    ordered = smooth_bpm([p.candidate for p in picks], result.last_tempo)
+    # Discovery tracks get the same dataset enrichment, whatever the provider did.
+    discovery_tracks = enrich_tracks([p.track for p in fitted_discovery], feature_index)
+    track_by_row.update(
+        {
+            p.candidate.row.dataset_id: track
+            for p, track in zip(fitted_discovery, discovery_tracks, strict=True)
+        }
+    )
+    ordered = smooth_bpm(
+        [p.candidate for p in picks] + [p.candidate for p in fitted_discovery],
+        result.last_tempo,
+    )
 
     entries: list[SideBEntry] = []
     previous_tempo: float | None = None
+    previous_estimated = False
     for candidate in ordered:
-        note = explain(
-            intent, candidate.row, result.profile, previous_tempo, candidate.match
-        )
+        # A transition is estimated when either of its tempos is.
+        estimated = previous_estimated or candidate.tempo_estimated
+        if candidate.discovery is not None:
+            note = explain_discovery(
+                candidate.discovery, candidate.row, previous_tempo, estimated
+            )
+        else:
+            note = explain(
+                intent,
+                candidate.row,
+                result.profile,
+                previous_tempo,
+                candidate.match,
+                estimated,
+            )
         entries.append(
-            SideBEntry(track=track_by_row[candidate.row.dataset_id], explainability_note=note)
+            SideBEntry(
+                track=track_by_row[candidate.row.dataset_id],
+                explainability_note=note,
+                origin=candidate.origin,
+            )
         )
         previous_tempo = candidate.row.tempo
+        previous_estimated = candidate.tempo_estimated
     return _respond(
         intent,
         len(side_a),
         result,
         entries,
         None,
-        len(fitted),
+        total_fitted,
         [p.candidate for p in picks],
+        stats,
     )

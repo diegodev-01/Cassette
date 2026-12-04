@@ -9,7 +9,7 @@ from typing import Annotated
 from pydantic import BaseModel, Field, model_validator
 
 from app.models.track import Track
-from app.recommender.models import Intent, SideBReason
+from app.recommender.models import Intent, Origin, SideBReason
 
 
 class RecommendSideBRequest(BaseModel):
@@ -22,6 +22,9 @@ class RecommendSideBRequest(BaseModel):
 class SideBEntry(BaseModel):
     track: Track
     explainability_note: str
+    # `catalog`: picked from the mood dataset. `discovery`: a fresh pick found
+    # through an external catalog lookup.
+    origin: Origin
 
 
 class EstimatedBy(BaseModel):

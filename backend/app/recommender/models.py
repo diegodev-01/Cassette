@@ -13,6 +13,40 @@ class Intent(StrEnum):
     PLOT_TWIST = "PLOT_TWIST"
 
 
+class Origin(StrEnum):
+    """Where a Side B entry came from. The values are the API `origin` strings."""
+
+    CATALOG = "catalog"
+    DISCOVERY = "discovery"
+
+
+@dataclass(frozen=True)
+class DiscoveryInfo:
+    """What the note of a discovery pick may say.
+
+    * `artist`: the Side A artist the pick comes from (None for Plot Twist,
+      whose picks come from a genre chart).
+    * `related`: the track is by an artist related to `artist`, not by `artist`.
+    * `genre`: the main canonical genre of `inferred_genres`, or for Plot Twist
+      the chart's genre. None when there is none.
+    * `inferred_genres`: the genres the track inherited from its source
+      context (see design.md "Side B Engine > Discovery picks"). They are not
+      the track's own tags, which a catalog track does not have.
+    * `tier`: the cascade tier that supplied the mood: `exact`, `artist`,
+      `genre` or `default`.
+    * `lesser_heard`: Deep Cut only. The track's rank is below the median rank
+      of its pool.
+    """
+
+    intent: Intent
+    artist: str | None = None
+    related: bool = False
+    genre: str | None = None
+    inferred_genres: frozenset[str] = frozenset()
+    tier: str = "genre"
+    lesser_heard: bool = False
+
+
 class SideBReason(StrEnum):
     """Why a Side B result is empty. The values are the API `reason` strings."""
 
@@ -28,12 +62,20 @@ class SideBCandidate:
 
     `match` is the genre information the notes use: its bucket and the genre it
     shares or relates to. None when the Side A has no genre information.
+
+    A discovery pick (`origin` is `discovery`) has no dataset row. `row` is a
+    stand-in built from its estimated features, so smoothing and the notes can
+    treat both kinds alike. `discovery` carries what its note may say, and
+    `tempo_estimated` says whether `row.tempo` is an estimate.
     """
 
     row: DatasetRow
     score: float
     explainability_note: str = ""
     match: GenreMatch | None = None
+    origin: Origin = Origin.CATALOG
+    discovery: DiscoveryInfo | None = None
+    tempo_estimated: bool = False
 
 
 @dataclass(frozen=True)

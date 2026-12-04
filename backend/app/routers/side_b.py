@@ -8,6 +8,7 @@ from app.config import Settings, get_settings
 from app.dataset import FeatureIndex
 from app.models.side_b import RecommendSideBRequest, RecommendSideBResponse
 from app.recommender import VectorIndex
+from app.recommender.discovery import DeezerDiscovery
 from app.recommender.resolve import build_side_b
 from app.routers.search import (
     get_adapters,
@@ -37,4 +38,11 @@ async def recommend_side_b(
         adapters=adapters,
         client=client,
         settings=settings,
+        # Discovery shares the request's client and per-source timeout. Without
+        # a client there is nothing to look up with.
+        discovery=(
+            DeezerDiscovery(client, settings.source_timeout_sec, feature_index)
+            if settings.side_b_discovery_enabled and client is not None
+            else None
+        ),
     )

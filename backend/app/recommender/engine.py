@@ -54,6 +54,20 @@ _MIN_VALENCE_CONTRAST = 0.3
 _CONTRAST_EPSILON = 1e-9
 
 
+def passes_valence_contrast(valence: float, profile_valence: float) -> bool:
+    """Whether `valence` is at least 0.3 away from the profile's (Plot Twist)."""
+    return abs(valence - profile_valence) >= _MIN_VALENCE_CONTRAST - _CONTRAST_EPSILON
+
+
+def per_artist_cap(intent: Intent) -> int:
+    """Most tracks by one artist on a side: 1 for Deep Cut, else 2."""
+    return (
+        _MAX_PER_ARTIST_DEEP_CUT
+        if intent is Intent.DEEP_CUT_DISCOVERY
+        else _MAX_PER_ARTIST
+    )
+
+
 @dataclass(frozen=True)
 class _Profile:
     vector: Vector
@@ -190,8 +204,7 @@ def _rank(
             continue
         if (
             intent is Intent.PLOT_TWIST
-            and abs(row.valence - profile.valence)
-            < _MIN_VALENCE_CONTRAST - _CONTRAST_EPSILON
+            and not passes_valence_contrast(row.valence, profile.valence)
         ):
             continue
         score = distance
@@ -249,11 +262,7 @@ def _select(
     limit: int,
 ) -> list[SideBCandidate]:
     total = len(vector_index)
-    per_artist = (
-        _MAX_PER_ARTIST_DEEP_CUT
-        if intent is Intent.DEEP_CUT_DISCOVERY
-        else _MAX_PER_ARTIST
-    )
+    per_artist = per_artist_cap(intent)
     # Same Vibe and Deep Cut fill by proportional genre quota when the Side A
     # has genres. Plot Twist never tiers: cross-genre jumps are the point.
     tiered = intent is not Intent.PLOT_TWIST and bool(genre_profile)
