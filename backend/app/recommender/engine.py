@@ -6,7 +6,7 @@ playable tracks. Resolving them to playable `Track`s is task 2.3.
 """
 
 from collections import Counter
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, replace
 
 import numpy as np
@@ -15,14 +15,26 @@ from app.aggregator.dedup import dedup_key
 from app.dataset.index import FeatureIndex
 from app.dataset.schema import DatasetRow
 from app.models.track import Track
-from app.recommender.explain import explain
-from app.recommender.index import VectorIndex, artist_key
-from app.recommender.models import Intent, SideBCandidate, SideBReason, SideBResult
-from app.recommender.smoothing import smooth_bpm
-from app.recommender.vectors import (
-    Vector,
-    make_vector,
+from app.recommender.estimate import (
+    SideAPoint,
+    Tier,
+    exact_point,
+    resolve_side_a_track,
 )
+from app.recommender.explain import explain
+from app.recommender.genres import GenreMatch, GenreProfile
+from app.recommender.index import VectorIndex, side_a_credit_keys
+from app.recommender.language import ANY_LANGUAGE, LanguagePool, LanguageTier
+from app.recommender.models import (
+    Intent,
+    ProfileCounts,
+    SideBCandidate,
+    SideBReason,
+    SideBResult,
+)
+from app.recommender.quotas import fill_by_quota
+from app.recommender.smoothing import smooth_bpm
+from app.recommender.vectors import Vector
 
 REASON_INSUFFICIENT_FEATURES = SideBReason.INSUFFICIENT_AUDIO_FEATURES
 REASON_NO_DATASET = SideBReason.DATASET_UNAVAILABLE
@@ -30,13 +42,33 @@ REASON_NO_DATASET = SideBReason.DATASET_UNAVAILABLE
 DEFAULT_LIMIT = 20
 # Candidate pool size, as a multiple of `limit`.
 _POOL_FACTOR = 10
+# With genre tiering the pool must reach same-genre rows that are farther away
+# in mood space: `max(limit * 20, 300)`, or the whole index when it is smaller.
+_GENRE_POOL_FACTOR = 20
+_GENRE_POOL_MIN = 300
 _MAX_PER_ARTIST = 2
 _MAX_PER_ARTIST_DEEP_CUT = 1
-_OBSCURITY_WEIGHT = 0.15
+# Weight of the popularity penalty in the Deep Cut score. Live Deep Cut picks use
+# the same weight with a pool-normalized popularity.
+OBSCURITY_WEIGHT = 0.15
 _MIN_VALENCE_CONTRAST = 0.3
 # Float slack so a contrast of exactly 0.3 (e.g. 0.7 vs 0.4, which is
 # 0.29999999999999993 in binary) is not rejected by representation error.
 _CONTRAST_EPSILON = 1e-9
+
+
+def passes_valence_contrast(valence: float, profile_valence: float) -> bool:
+    """Whether `valence` is at least 0.3 away from the profile's (Plot Twist)."""
+    return abs(valence - profile_valence) >= _MIN_VALENCE_CONTRAST - _CONTRAST_EPSILON
+
+
+def per_artist_cap(intent: Intent) -> int:
+    """Most tracks by one artist on a side: 1 for Deep Cut, else 2."""
+    return (
+        _MAX_PER_ARTIST_DEEP_CUT
+        if intent is Intent.DEEP_CUT_DISCOVERY
+        else _MAX_PER_ARTIST
+    )
 
 
 @dataclass(frozen=True)
@@ -45,22 +77,12 @@ class _Profile:
     energy: float
     valence: float
     tempo: float
-    # Tempo of the last Side A track that has features.
+    # Tempo of the last Side A track that contributes to the profile. It may
+    # be an estimate.
     last_tempo: float
 
     def as_dict(self) -> dict[str, float]:
         return {"energy": self.energy, "valence": self.valence, "tempo": self.tempo}
-
-
-@dataclass(frozen=True)
-class _Point:
-    """Features of one matched Side A track."""
-
-    energy: float
-    valence: float
-    tempo: float
-    # None when the dataset has no danceability for the track.
-    danceability: float | None
 
 
 def _usable(key: tuple[str, str]) -> bool:
@@ -68,52 +90,79 @@ def _usable(key: tuple[str, str]) -> bool:
 
 
 def _side_a_points(
-    side_a: Sequence[Track], feature_index: FeatureIndex | None
-) -> tuple[list[_Point], int]:
-    """The Side A tracks that have features, and how many do not.
+    side_a: Sequence[Track],
+    vector_index: VectorIndex,
+    feature_index: FeatureIndex | None,
+) -> tuple[list[SideAPoint], ProfileCounts]:
+    """Features of each Side A track (the cascade), and the counts by tier.
 
-    Features come from the track itself, or else from the dataset lookup.
-    `len(points) + ignored == len(side_a)`.
+    A track is `ignored` only when it cannot be used at all, so
+    `len(points) + counts.ignored == len(side_a)`.
     """
-    points: list[_Point] = []
+    points: list[SideAPoint] = []
+    tiers: Counter[Tier] = Counter()
     ignored = 0
     for track in side_a:
-        row = feature_index.lookup(track.artist, track.title) if feature_index else None
-        features = track.audio_features
-        if features is not None:
-            energy, valence, tempo = features.energy, features.valence, features.tempo
-        elif row is not None:
-            energy, valence, tempo = row.energy, row.valence, row.tempo
-        else:
+        resolved = resolve_side_a_track(track, feature_index, vector_index)
+        if resolved is None:
             ignored += 1
             continue
-        danceability = row.danceability if row is not None else None
-        points.append(_Point(energy, valence, tempo, danceability))
-    return points, ignored
+        points.append(resolved)
+        tiers[resolved.tier] += 1
+    counts = ProfileCounts(
+        exact=tiers[Tier.EXACT],
+        artist=tiers[Tier.ARTIST],
+        genre=tiers[Tier.GENRE],
+        default=tiers[Tier.DEFAULT],
+        ignored=ignored,
+    )
+    return points, counts
+
+
+def _own_feature_counts(side_a: Sequence[Track]) -> ProfileCounts:
+    """Counts without a dataset: only a track's own features count (exact)."""
+    exact = sum(1 for t in side_a if exact_point(t, None) is not None)
+    return ProfileCounts(exact=exact, ignored=len(side_a) - exact)
 
 
 def _side_a_profile(
-    points: Sequence[_Point], default_danceability: float
+    points: Sequence[SideAPoint], default_danceability: float
 ) -> _Profile | None:
-    """Mean of the Side A feature vectors, or None when there are no points."""
-    if not points:
+    """Weighted mean of the Side A feature vectors, or None without points.
+
+    Each track weighs `TIER_WEIGHTS[tier]`. A track that fell back to the
+    dataset centroid carries no information about this Side A, so it only
+    counts when nothing better exists: as soon as one track has an exact,
+    artist or genre tier, `default` tracks contribute nothing (otherwise they
+    would pull the profile toward the dataset average). When every track is
+    `default`, the profile is the centroid.
+    """
+    informative = [p for p in points if p.tier is not Tier.DEFAULT]
+    used = informative or list(points)
+    if not used:
         return None
-    vectors = [
-        make_vector(
-            p.energy,
-            p.valence,
-            p.tempo,
-            default_danceability if p.danceability is None else p.danceability,
-        )
-        for p in points
-    ]
-    tempos = [p.tempo for p in points]
+    weights = np.array([p.weight for p in used], dtype=np.float64)
+    vectors = np.stack([p.point.vector(default_danceability) for p in used])
+
+    def mean(values: Sequence[float]) -> float:
+        return float(np.average(values, weights=weights))
+
     return _Profile(
-        vector=np.mean(np.stack(vectors), axis=0, dtype=np.float32),
-        energy=float(np.mean([p.energy for p in points])),
-        valence=float(np.mean([p.valence for p in points])),
-        tempo=float(np.mean(tempos)),
-        last_tempo=tempos[-1],
+        vector=np.average(vectors, axis=0, weights=weights).astype(np.float32),
+        energy=mean([p.point.energy for p in used]),
+        valence=mean([p.point.valence for p in used]),
+        tempo=mean([p.point.tempo for p in used]),
+        last_tempo=used[-1].point.tempo,
+    )
+
+
+def _side_a_genre_profile(points: Sequence[SideAPoint]) -> GenreProfile:
+    """Genres of the Side A, each track weighted by its tier.
+
+    `default` tracks contribute no genres. Empty when no track has genres.
+    """
+    return GenreProfile.from_tracks(
+        (p.genres, p.weight) for p in points if p.tier is not Tier.DEFAULT
     )
 
 
@@ -130,6 +179,11 @@ def _plot_twist_target(profile: _Profile) -> Vector:
     return target
 
 
+def _query_vector(intent: Intent, profile: _Profile) -> Vector:
+    """The vector candidates are compared with: the profile, or its Plot Twist flip."""
+    return _plot_twist_target(profile) if intent is Intent.PLOT_TWIST else profile.vector
+
+
 def _obscurity_penalty(row: DatasetRow, artist_rows: int, max_rows: int) -> float:
     """0..1, higher for more popular or more prolific artists."""
     if row.popularity is not None:
@@ -143,7 +197,7 @@ def _rank(
     profile: _Profile,
     vector_index: VectorIndex,
     excluded_titles: set[tuple[str, str]],
-    excluded_artists: set[str],
+    excluded_artists: frozenset[str],
 ) -> list[tuple[int, float]]:
     """Filter and score the pool as (row position, score), best first.
 
@@ -158,16 +212,16 @@ def _rank(
             continue
         if (
             intent is Intent.PLOT_TWIST
-            and abs(row.valence - profile.valence)
-            < _MIN_VALENCE_CONTRAST - _CONTRAST_EPSILON
+            and not passes_valence_contrast(row.valence, profile.valence)
         ):
             continue
         score = distance
         if intent is Intent.DEEP_CUT_DISCOVERY:
-            artist = vector_index.artist_key_at(position)
-            if artist in excluded_artists:
+            # Strict: any artist credited on the row that is on Side A excludes it.
+            if vector_index.credit_keys_at(position) & excluded_artists:
                 continue
-            score += _OBSCURITY_WEIGHT * _obscurity_penalty(
+            artist = vector_index.artist_key_at(position)
+            score += OBSCURITY_WEIGHT * _obscurity_penalty(
                 row, vector_index.artist_count(artist), max_count
             )
         scored.append((position, score))
@@ -180,8 +234,9 @@ def _cap_per_artist(
     per_artist: int,
     limit: int,
     vector_index: VectorIndex,
+    taken_before: Mapping[str, int] | None = None,
 ) -> list[tuple[int, float]]:
-    taken: Counter[str] = Counter()
+    taken: Counter[str] = Counter(taken_before or {})
     picked: list[tuple[int, float]] = []
     for position, score in ranked:
         artist = vector_index.artist_key_at(position)
@@ -194,22 +249,66 @@ def _cap_per_artist(
     return picked
 
 
+def _match_candidates(
+    ranked: Sequence[tuple[int, float]],
+    genre_profile: GenreProfile,
+    vector_index: VectorIndex,
+) -> dict[int, GenreMatch]:
+    """Each candidate's genre match (bucket, genre), by row position."""
+    return {
+        position: genre_profile.match(vector_index.genres_at(position))
+        for position, _ in ranked
+    }
+
+
+def _split_tiers(
+    ranked: Sequence[tuple[int, float]],
+    intent: Intent,
+    vector_index: VectorIndex,
+    languages: LanguagePool,
+) -> dict[LanguageTier, list[tuple[int, float]]]:
+    """The ranked pool split by language tier, each part keeping its order.
+
+    Plot Twist then moves the rows whose genres fit none of the selected
+    languages (see `LanguagePool.fits_genres`) behind the others in their tier.
+    They rank below, they are not dropped.
+    """
+    parts: dict[LanguageTier, list[tuple[int, float]]] = {t: [] for t in LanguageTier}
+    for item in ranked:
+        parts[languages.tier(vector_index.language_at(item[0]).language)].append(item)
+    if intent is Intent.PLOT_TWIST:
+        for tier, part in parts.items():
+            part.sort(key=lambda item: not languages.fits_genres(vector_index.genres_at(item[0])))
+    return parts
+
+
 def _select(
     query: Vector,
     intent: Intent,
     profile: _Profile,
+    genre_profile: GenreProfile,
     vector_index: VectorIndex,
     excluded_titles: set[tuple[str, str]],
-    excluded_artists: set[str],
+    excluded_artists: frozenset[str],
     limit: int,
-) -> list[tuple[DatasetRow, float]]:
+    languages: LanguagePool = ANY_LANGUAGE,
+) -> tuple[list[SideBCandidate], list[SideBCandidate]]:
+    """The picks for Side B and, with a language pool, the `out` tier reserve.
+
+    Without a restricted pool the reserve is empty and the picks are those of the
+    intent. With one, the pipeline (quotas, scores, artist caps) runs on the `in`
+    tier first, then on the `unknown` tier for the slots that are left (artist
+    counts carry over). The `out` tier runs on its own for the reserve.
+    """
     total = len(vector_index)
-    per_artist = (
-        _MAX_PER_ARTIST_DEEP_CUT
-        if intent is Intent.DEEP_CUT_DISCOVERY
-        else _MAX_PER_ARTIST
-    )
-    pool = min(total, limit * _POOL_FACTOR)
+    per_artist = per_artist_cap(intent)
+    # Same Vibe and Deep Cut fill by proportional genre quota when the Side A
+    # has genres. Plot Twist never tiers: cross-genre jumps are the point.
+    tiered = intent is not Intent.PLOT_TWIST and bool(genre_profile)
+    if tiered:
+        pool = min(total, max(limit * _GENRE_POOL_FACTOR, _GENRE_POOL_MIN))
+    else:
+        pool = min(total, limit * _POOL_FACTOR)
     while True:
         ranked = _rank(
             vector_index.search_positions(query, pool),
@@ -219,14 +318,76 @@ def _select(
             excluded_titles,
             excluded_artists,
         )
-        picked = _cap_per_artist(ranked, per_artist, limit, vector_index)
-        # Exclusions, artist caps and the Plot Twist contrast filter can
-        # starve a small pool: widen it once. The filter is never relaxed, so
-        # the result may still be shorter than `limit`.
-        if len(picked) >= limit or pool >= total:
+        matches: dict[int, GenreMatch] = {}
+        if tiered:
+            matches = _match_candidates(ranked, genre_profile, vector_index)
+
+        def fill(
+            part: Sequence[tuple[int, float]],
+            want: int,
+            taken: Mapping[str, int] | None = None,
+        ) -> tuple[list[tuple[int, float]], bool]:
+            """(picks, complete): `complete` says the pool cannot change them."""
+            if tiered:
+                quota = fill_by_quota(
+                    part, matches, genre_profile, vector_index, per_artist, want, taken
+                )
+                # Exclusions, artist caps and the Plot Twist contrast filter can
+                # starve a small pool: the caller widens it once. Quotas widen it
+                # too unless every genre filled its own quota: a redistributed,
+                # `related` or `other` pick is only valid once every row of the
+                # Side A genres has been seen, which needs the whole index.
+                return quota.picked, quota.exact
+            got = _cap_per_artist(part, per_artist, want, vector_index, taken)
+            # The filter is never relaxed, so the result may still be shorter
+            # than `want`.
+            return got, len(got) >= want
+
+        reserve_picks: list[tuple[int, float]] = []
+        if not languages.restricted:
+            picked, complete = fill(ranked, limit)
+        else:
+            parts = _split_tiers(ranked, intent, vector_index, languages)
+            picked, complete = fill(parts[LanguageTier.IN], limit)
+            taken: Counter[str] = Counter(vector_index.artist_key_at(p) for p, _ in picked)
+            if len(picked) < limit:
+                more, _ = fill(parts[LanguageTier.UNKNOWN], limit - len(picked), taken)
+                picked = [*picked, *more]
+                taken.update(vector_index.artist_key_at(p) for p, _ in more)
+            reserve_picks, _ = fill(parts[LanguageTier.OUT], limit, taken)
+        if complete or pool >= total:
             rows = vector_index.rows
-            return [(rows[position], score) for position, score in picked]
+
+            def candidates(items: Sequence[tuple[int, float]]) -> list[SideBCandidate]:
+                return [
+                    SideBCandidate(
+                        row=rows[position],
+                        score=score,
+                        match=_match_for(
+                            intent, position, matches, genre_profile, vector_index
+                        ),
+                        language=vector_index.language_at(position).language,
+                    )
+                    for position, score in items
+                ]
+
+            return candidates(picked), candidates(reserve_picks)
         pool = total
+
+
+def _match_for(
+    intent: Intent,
+    position: int,
+    matches: dict[int, GenreMatch],
+    genre_profile: GenreProfile,
+    vector_index: VectorIndex,
+) -> GenreMatch | None:
+    """The genre match a note may use, or None without a genre profile."""
+    if not genre_profile:
+        return None
+    if intent is Intent.PLOT_TWIST:
+        return genre_profile.twist_match(vector_index.genres_at(position))
+    return matches[position]
 
 
 def recommend_side_b(
@@ -236,85 +397,100 @@ def recommend_side_b(
     feature_index: FeatureIndex | None,
     limit: int = DEFAULT_LIMIT,
     smooth: bool = True,
+    languages: LanguagePool = ANY_LANGUAGE,
 ) -> SideBResult:
     """Pick up to `limit` dataset rows for Side B. Never raises for missing data.
 
-    Returns an empty result with a `reason` when there is no dataset or no
-    Side A track has audio features. Every result reports `matched_side_a` and
-    `ignored_side_a`. Without a dataset only a track's own features count.
+    Every Side A track gets features: its own, a dataset match, or an estimate
+    (see `app.recommender.estimate`), so a profile exists whatever the tracks
+    are. The result is empty with a `reason` only when there is no dataset
+    (`dataset_unavailable`; nothing to estimate from and no candidates) or when
+    no Side A track is usable (`insufficient_audio_features`). Every result
+    reports `counts`; without a dataset only a track's own features count.
 
-    With `smooth=False` the entries stay in score order (best first) and carry
-    no note, because a note depends on the final order. The caller then orders
-    them and builds the notes with `explain`. `SideBResult.last_tempo` is the
-    tempo smoothing starts from.
+    Same Vibe and Deep Cut fill by proportional genre quota when the Side A has
+    genres (see `app.recommender.quotas`): each Side A genre takes its share of
+    `limit` by the intent's score, unused slots go to the other Side A genres,
+    then `related`, then `other`. Plot Twist ignores genre.
+
+    With `smooth=False` the entries stay in selection order (the Side A genres
+    merged in proportion to their picks, each by score, then `related`, then
+    `other`) and carry no note, because a note depends on the final order. The caller then orders them and builds the notes with
+    `explain`. `SideBResult.last_tempo` is the tempo smoothing starts from.
+
+    With a restricted `languages` pool the entries are the `in` tier first, then
+    the `unknown` one, and `SideBResult.reserve` holds the `out` tier (see
+    `_select`). Without one nothing changes and the reserve is empty.
     """
     intent = Intent(intent)
-    no_dataset = vector_index is None or len(vector_index) == 0
-    # Counted before the dataset check, so every reason carries them. Without
-    # a dataset there is no lookup: only the tracks' own features count.
-    points, ignored = _side_a_points(side_a, None if no_dataset else feature_index)
-    matched = len(points)
-    if vector_index is None or no_dataset:
+    # Counted before the dataset check, so every reason carries them.
+    if vector_index is None or len(vector_index) == 0:
         return SideBResult(
             intent=intent,
             reason=REASON_NO_DATASET,
-            matched_side_a=matched,
-            ignored_side_a=ignored,
+            counts=_own_feature_counts(side_a),
         )
+    points, counts = _side_a_points(side_a, vector_index, feature_index)
     profile = _side_a_profile(points, vector_index.default_danceability)
+    genre_profile = _side_a_genre_profile(points)
     if profile is None:
         return SideBResult(
-            intent=intent,
-            reason=REASON_INSUFFICIENT_FEATURES,
-            matched_side_a=matched,
-            ignored_side_a=ignored,
+            intent=intent, reason=REASON_INSUFFICIENT_FEATURES, counts=counts
         )
     if limit <= 0:
         return SideBResult(
             intent=intent,
             profile=profile.as_dict(),
-            matched_side_a=matched,
-            ignored_side_a=ignored,
+            counts=counts,
             last_tempo=profile.last_tempo,
+            genre_profile=genre_profile,
+            query_vector=_query_vector(intent, profile),
         )
 
     excluded_titles = {
         key for t in side_a if _usable(key := dedup_key(t.artist, t.title))
     }
-    excluded_artists = {artist_key(t.artist) for t in side_a}
-    query = (
-        _plot_twist_target(profile)
-        if intent is Intent.PLOT_TWIST
-        else profile.vector
-    )
-    picked = _select(
-        query, intent, profile, vector_index, excluded_titles, excluded_artists, limit
+    excluded_artists = side_a_credit_keys(t.artist for t in side_a)
+    query = _query_vector(intent, profile)
+    selection, reserve = _select(
+        query,
+        intent,
+        profile,
+        genre_profile,
+        vector_index,
+        excluded_titles,
+        excluded_artists,
+        limit,
+        languages,
     )
     # Smoothing only reorders the selection. Notes come last because the
     # transition suffix depends on the final order.
-    selection = [SideBCandidate(row=row, score=score) for row, score in picked]
     summary = profile.as_dict()
     if not smooth:
         return SideBResult(
             intent=intent,
             entries=selection,
             profile=summary,
-            matched_side_a=matched,
-            ignored_side_a=ignored,
+            counts=counts,
             last_tempo=profile.last_tempo,
+            genre_profile=genre_profile,
+            query_vector=query,
+            reserve=reserve,
         )
     ordered = smooth_bpm(selection, profile.last_tempo)
     entries: list[SideBCandidate] = []
     previous_tempo: float | None = None
     for candidate in ordered:
-        note = explain(intent, candidate.row, summary, previous_tempo)
+        note = explain(intent, candidate.row, summary, previous_tempo, candidate.match)
         entries.append(replace(candidate, explainability_note=note))
         previous_tempo = candidate.row.tempo
     return SideBResult(
         intent=intent,
         entries=entries,
         profile=summary,
-        matched_side_a=matched,
-        ignored_side_a=ignored,
+        counts=counts,
         last_tempo=profile.last_tempo,
+        genre_profile=genre_profile,
+        query_vector=query,
+        reserve=reserve,
     )

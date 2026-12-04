@@ -277,7 +277,7 @@ describe("App: loading tapes", () => {
 
   it("restores Side B and keeps its notes through load and save", async () => {
     await seedTape(
-      { side_b: [{ track_id: "dz_3", explainability_note: "Similar mood to your Side A." }] },
+      { side_b: [{ track_id: "dz_3", explainability_note: "Similar mood to your Side A.", origin: "catalog" }] },
       [track("1"), track("2"), track("3")],
     );
     setOnline(false);
@@ -292,7 +292,7 @@ describe("App: loading tapes", () => {
 
     const loaded = await loadTape(TAPE_UUID);
     expect(loaded?.tape.side_b).toEqual([
-      { track_id: "dz_3", explainability_note: "Similar mood to your Side A." },
+      { track_id: "dz_3", explainability_note: "Similar mood to your Side A.", origin: "catalog" },
     ]);
     expect(loaded?.tracks.map((t) => t.track_id).sort()).toEqual(["dz_1", "dz_2", "dz_3"]);
   });

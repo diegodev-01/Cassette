@@ -22,3 +22,15 @@ def _isolate_app_logging(monkeypatch):
     logger.handlers[:] = handlers
     logger.setLevel(level)
     logger.propagate = propagate
+
+
+@pytest.fixture(autouse=True)
+def _fresh_live_cache():
+    """The live lookup cache lives on the shared `app`: start every test empty."""
+    from app.main import app
+
+    if hasattr(app.state, "live_cache"):
+        del app.state.live_cache
+    yield
+    if hasattr(app.state, "live_cache"):
+        del app.state.live_cache

@@ -160,4 +160,9 @@ export interface PlayerState {
   canNext: boolean;
   /** Skip and error notices of the current run, oldest first. */
   notices: readonly PlayerNotice[];
+  /**
+   * `track_id`s of tracks that were skipped because they failed to load or play, on either side.
+   * A track leaves the list when it loads. It lives in memory and is not saved.
+   */
+  unavailableIds: readonly string[];
 }

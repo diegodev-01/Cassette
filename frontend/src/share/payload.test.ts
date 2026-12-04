@@ -21,7 +21,7 @@ function tape(overrides: Partial<ShareableTape> & { a?: string[]; b?: string[] }
   return {
     format: "C-60",
     side_a: a.map((track_id) => ({ track_id })),
-    side_b: b.map((track_id) => ({ track_id, explainability_note: "note that is not shared" })),
+    side_b: b.map((track_id) => ({ track_id, explainability_note: "note that is not shared", origin: "catalog" })),
     design: DEFAULT_TAPE_DESIGN,
     ...rest,
   };
@@ -73,6 +73,28 @@ describe("encodeShareUrl", () => {
     const jsonB = JSON.parse(decompressFromEncodedURIComponent(withB.split("#s=")[1]));
     expect(jsonB.b).toEqual(["dz_8", "dz_9"]);
     expect(JSON.stringify(jsonB)).not.toContain("not shared");
+  });
+
+  it("does not carry the origin of Side B entries", () => {
+    const mixed: ShareableTape = {
+      ...tape(),
+      side_b: [
+        { track_id: "dz_8", explainability_note: "Live pick: more.", origin: "live" },
+        { track_id: "dz_9", explainability_note: "Similar mood.", origin: "catalog" },
+      ],
+    };
+    const plain: ShareableTape = {
+      ...mixed,
+      side_b: mixed.side_b.map((entry) => ({ ...entry, origin: "catalog" as const })),
+    };
+    const url = urlOf(encodeShareUrl(mixed, undefined, BASE));
+    expect(url).toBe(urlOf(encodeShareUrl(plain, undefined, BASE)));
+
+    const json = decompressFromEncodedURIComponent(url.split("#s=")[1]);
+    expect(JSON.parse(json).b).toEqual(["dz_8", "dz_9"]);
+    expect(json).not.toContain("origin");
+    expect(json).not.toContain("live");
+    expect(decodeSharePayload(url.slice(url.indexOf("#")))).toMatchObject({ b: ["dz_8", "dz_9"] });
   });
 
   it("serializes the design (sanitized) and drops any fragment already in baseUrl", () => {
@@ -418,5 +440,23 @@ describe("decodeSharePayload never throws", () => {
       expect(decodeSharePayload(fragment(text))).toBeNull();
       expect(decodeSharePayload(`#s=${text}`)).toBeNull();
     }
+  });
+});
+
+describe("the share payload and Side B languages", () => {
+  it("does not carry the language selection or the entry languages", () => {
+    const plain = tape({ a: ["dz_1"], b: ["dz_2", "dz_3"] });
+    const withLanguages: ShareableTape & { side_b_languages: string[] } = {
+      ...plain,
+      side_b: plain.side_b.map((entry) => ({ ...entry, language: "es" as const })),
+      side_b_languages: ["en", "es"],
+    };
+    const first = encodeShareUrl(plain, undefined, BASE);
+    const second = encodeShareUrl(withLanguages, undefined, BASE);
+    expect(second).toEqual(first);
+    const url = urlOf(second);
+    const decoded = decodeSharePayload(url.slice(url.indexOf("#")));
+    expect(Object.keys(decoded ?? {}).sort()).toEqual(["a", "b", "d", "format", "v"]);
+    expect(JSON.stringify(decoded)).not.toMatch(/language|"es"/);
   });
 });

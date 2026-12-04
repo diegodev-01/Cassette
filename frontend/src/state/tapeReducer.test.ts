@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
+import { DEFAULT_TAPE_DESIGN } from "../domain/design";
 import { makeTrack } from "../test/fixtures";
+import { stateSignature } from "./tapeSignature";
 import { initialTapeState, isSideBStale, tapeReducer, type TapeState } from "./tapeReducer";
 
 const track = (id: string, duration_sec = 200) =>
@@ -20,6 +22,7 @@ describe("tapeReducer", () => {
       sideA: [],
       sideB: [],
       sideBBasis: null,
+      sideBLanguages: [],
     });
   });
 
@@ -42,7 +45,7 @@ describe("tapeReducer", () => {
     it("ignores a track that is already on Side B", () => {
       const state = {
         ...withTracks(track("1")),
-        sideB: [{ track: track("2"), explainability_note: "n" }],
+        sideB: [{ track: track("2"), explainability_note: "n", origin: "catalog" as const }],
       };
       expect(tapeReducer(state, { type: "addTrack", track: track("2") })).toBe(state);
     });
@@ -50,7 +53,7 @@ describe("tapeReducer", () => {
     it("lets Side B fill its own capacity without blocking Side A", () => {
       const state = {
         ...initialTapeState,
-        sideB: [{ track: track("2", 1800), explainability_note: "n" }],
+        sideB: [{ track: track("2", 1800), explainability_note: "n", origin: "catalog" as const }],
       };
       expect(ids(tapeReducer(state, { type: "addTrack", track: track("1", 1800) }))).toEqual(["dz_1"]);
     });
@@ -97,7 +100,7 @@ describe("tapeReducer", () => {
         ...initialTapeState,
         format: "C-90",
         sideA: [track("1", 600)],
-        sideB: [{ track: track("2", 1801), explainability_note: "n" }],
+        sideB: [{ track: track("2", 1801), explainability_note: "n", origin: "catalog" as const }],
       };
       expect(tapeReducer(state, { type: "setFormat", format: "C-60" })).toBe(state);
     });
@@ -107,7 +110,7 @@ describe("tapeReducer", () => {
         ...initialTapeState,
         format: "C-90",
         sideA: [track("1", 1800)],
-        sideB: [{ track: track("2", 1800), explainability_note: "n" }],
+        sideB: [{ track: track("2", 1800), explainability_note: "n", origin: "catalog" as const }],
       };
       expect(tapeReducer(state, { type: "setFormat", format: "C-60" }).format).toBe("C-60");
     });
@@ -203,7 +206,7 @@ describe("tapeReducer", () => {
   });
 
   describe("Side B", () => {
-    const entry = (id: string) => ({ track: track(id), explainability_note: `note ${id}` });
+    const entry = (id: string) => ({ track: track(id), explainability_note: `note ${id}`, origin: "catalog" as const });
 
     it("setSideB replaces Side B and keeps Side A", () => {
       const state = { ...withTracks(track("1")), sideB: [entry("8")] };
@@ -221,7 +224,7 @@ describe("tapeReducer", () => {
   });
 
   describe("resetTape and stale Side B", () => {
-    const entry = (id: string) => ({ track: track(id), explainability_note: `note ${id}` });
+    const entry = (id: string) => ({ track: track(id), explainability_note: `note ${id}`, origin: "catalog" as const });
     const withSideB = (): TapeState =>
       tapeReducer(
         { ...withTracks(track("1"), track("2")), tapeId: "11111111-1111-4111-8111-111111111111", format: "C-90" },
@@ -280,7 +283,7 @@ describe("tapeReducer", () => {
   });
 
   describe("saved tapes", () => {
-    const entry = (id: string) => ({ track: track(id), explainability_note: `note ${id}` });
+    const entry = (id: string) => ({ track: track(id), explainability_note: `note ${id}`, origin: "catalog" as const });
     const TAPE = "11111111-1111-4111-8111-111111111111";
 
     it("loadTape replaces format, both sides and the tape id", () => {
@@ -321,14 +324,14 @@ describe("tapeReducer", () => {
         ...initialTapeState,
         tapeId: TAPE,
         sideA: [stale, track("2")],
-        sideB: [{ track: stale, explainability_note: "kept" }],
+        sideB: [{ track: stale, explainability_note: "kept", origin: "catalog" as const }],
       };
 
       it("swaps in fresh tracks on both sides and keeps notes and order", () => {
         const next = tapeReducer(open, { type: "refreshTracks", tapeId: TAPE, tracks: [fresh] });
         expect(next.sideA[0]).toBe(fresh);
         expect(ids(next)).toEqual(["dz_1", "dz_2"]);
-        expect(next.sideB[0]).toEqual({ track: fresh, explainability_note: "kept" });
+        expect(next.sideB[0]).toEqual({ track: fresh, explainability_note: "kept", origin: "catalog" });
       });
 
       it("never adds a track that is no longer on the tape", () => {
@@ -347,5 +350,146 @@ describe("tapeReducer", () => {
         ).toBe(initialTapeState);
       });
     });
+  });
+  describe("replaceSideBEntry", () => {
+    const entry = (id: string, origin: "live" | "catalog" = "catalog", note = `note ${id}`) => ({
+      track: track(id),
+      explainability_note: note,
+      origin,
+    });
+    const withSideB = (...ids: string[]): TapeState => ({
+      ...withTracks(track("1")),
+      sideB: ids.map((id) => entry(id)),
+      sideBBasis: ["dz_1"],
+    });
+
+    it("swaps the entry at the index in place, with its new note and origin", () => {
+      const state = withSideB("8", "9", "10");
+      const next = tapeReducer(state, {
+        type: "replaceSideBEntry",
+        index: 1,
+        trackId: "dz_9",
+        entry: entry("20", "live", "new note"),
+      });
+      expect(next.sideB.map((e) => e.track.track_id)).toEqual(["dz_8", "dz_20", "dz_10"]);
+      expect(next.sideB[1]).toMatchObject({ explainability_note: "new note", origin: "live" });
+      expect(next.sideB[0]).toBe(state.sideB[0]);
+      expect(next.sideB[2]).toBe(state.sideB[2]);
+      expect(next.sideBBasis).toEqual(["dz_1"]);
+      expect(next.sideA).toBe(state.sideA);
+    });
+
+    it("does not change the state it was given", () => {
+      const state = withSideB("8", "9");
+      tapeReducer(state, { type: "replaceSideBEntry", index: 0, trackId: "dz_8", entry: entry("20") });
+      expect(state.sideB.map((e) => e.track.track_id)).toEqual(["dz_8", "dz_9"]);
+    });
+
+    it.each([[-1], [2], [0.5], [Number.NaN]])("ignores the out-of-range index %s", (index) => {
+      const state = withSideB("8", "9");
+      expect(
+        tapeReducer(state, { type: "replaceSideBEntry", index, trackId: "dz_8", entry: entry("20") }),
+      ).toBe(state);
+    });
+
+    it("ignores an answer for a track that is no longer at that index", () => {
+      const state = withSideB("8", "9");
+      expect(
+        tapeReducer(state, { type: "replaceSideBEntry", index: 0, trackId: "dz_9", entry: entry("20") }),
+      ).toBe(state);
+    });
+
+    it("ignores a replacement that is already on Side B at another index", () => {
+      const state = withSideB("8", "9");
+      expect(
+        tapeReducer(state, { type: "replaceSideBEntry", index: 0, trackId: "dz_8", entry: entry("9") }),
+      ).toBe(state);
+    });
+
+    it("changes the signature the editor compares, so the tape counts as edited", () => {
+      const state = withSideB("8", "9");
+      const next = tapeReducer(state, {
+        type: "replaceSideBEntry",
+        index: 0,
+        trackId: "dz_8",
+        entry: entry("20"),
+      });
+      expect(stateSignature(next, DEFAULT_TAPE_DESIGN)).not.toBe(stateSignature(state, DEFAULT_TAPE_DESIGN));
+    });
+  });
+});
+
+describe("tapeReducer: Side B languages", () => {
+  it("setSideBLanguages stores the selection in display order, without repeats", () => {
+    const next = tapeReducer(initialTapeState, {
+      type: "setSideBLanguages",
+      languages: ["es", "en", "es"],
+    });
+    expect(next.sideBLanguages).toEqual(["en", "es"]);
+  });
+
+  it("returns the same state when the selection does not change", () => {
+    const state = tapeReducer(initialTapeState, { type: "setSideBLanguages", languages: ["es"] });
+    expect(tapeReducer(state, { type: "setSideBLanguages", languages: ["es"] })).toBe(state);
+    expect(tapeReducer(initialTapeState, { type: "setSideBLanguages", languages: [] })).toBe(
+      initialTapeState,
+    );
+  });
+
+  it("does not touch Side B, its basis or Side A", () => {
+    const entry = { track: track("8"), explainability_note: "n", origin: "live" as const };
+    const state = tapeReducer(
+      { ...initialTapeState, sideA: [track("1")], sideB: [entry], sideBBasis: ["dz_1"] },
+      { type: "setSideBLanguages", languages: ["ja"] },
+    );
+    expect(state.sideB).toEqual([entry]);
+    expect(state.sideBBasis).toEqual(["dz_1"]);
+    expect(state.sideA.map((t) => t.track_id)).toEqual(["dz_1"]);
+    expect(isSideBStale(state)).toBe(false);
+  });
+
+  it("loadTape restores the selection of a saved tape, and any language when it has none", () => {
+    const load = { type: "loadTape" as const, tapeId: "t", format: "C-60" as const, sideA: [], sideB: [] };
+    expect(tapeReducer(initialTapeState, { ...load, sideBLanguages: ["fr", "en"] }).sideBLanguages).toEqual([
+      "en",
+      "fr",
+    ]);
+    const had = tapeReducer(initialTapeState, { type: "setSideBLanguages", languages: ["ja"] });
+    expect(tapeReducer(had, load).sideBLanguages).toEqual([]);
+  });
+
+  it("resetTape starts a blank tape with the default selection, or any language", () => {
+    const had = tapeReducer(initialTapeState, { type: "setSideBLanguages", languages: ["ja"] });
+    expect(tapeReducer(had, { type: "resetTape" })).toBe(initialTapeState);
+    expect(tapeReducer(had, { type: "resetTape", sideBLanguages: [] })).toBe(initialTapeState);
+    const fresh = tapeReducer(had, { type: "resetTape", sideBLanguages: ["es", "en"] });
+    expect(fresh.sideBLanguages).toEqual(["en", "es"]);
+    expect(fresh).toMatchObject({ tapeId: null, format: "C-60", sideA: [], sideB: [] });
+  });
+
+  it("keeps the language of an entry through a replacement and a refresh", () => {
+    const entry = (id: string, language: "es" | "en") => ({
+      track: track(id),
+      explainability_note: "n",
+      origin: "live" as const,
+      language,
+    });
+    const state = { ...initialTapeState, tapeId: "t", sideB: [entry("8", "es"), entry("9", "es")] };
+    const replaced = tapeReducer(state, {
+      type: "replaceSideBEntry",
+      index: 0,
+      trackId: "dz_8",
+      entry: entry("20", "en"),
+    });
+    expect(replaced.sideB.map((e) => e.language)).toEqual(["en", "es"]);
+    const refreshed = tapeReducer(replaced, { type: "refreshTracks", tapeId: "t", tracks: [track("9")] });
+    expect(refreshed.sideB.map((e) => e.language)).toEqual(["en", "es"]);
+  });
+
+  it("does not count as a Side B edit for the editor's signature (it is a setting, not content)", () => {
+    const state = tapeReducer(initialTapeState, { type: "setSideBLanguages", languages: ["ja"] });
+    expect(stateSignature(state, DEFAULT_TAPE_DESIGN)).toBe(
+      stateSignature(initialTapeState, DEFAULT_TAPE_DESIGN),
+    );
   });
 });

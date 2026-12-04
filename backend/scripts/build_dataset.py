@@ -50,7 +50,8 @@ hash-spread order, not by popularity).
 
 HEURISTICS
 ----------
-All tables are named constants below (``GENRE_PRIORS``, ``MOOD_*_DELTA``,
+All tables are named constants in ``app/dataset/heuristics.py``, which the
+Side B engine shares (``GENRE_PRIORS``, ``MOOD_*_DELTA``,
 ``MODE_VALENCE_DELTA``, weights, ranges). Each feature is a weighted mean of
 its available terms, plus additive deltas, plus a deterministic jitter, then
 clipped to [0, 1]. The jitter is derived from ``sha256(track_id:feature)`` and
@@ -80,6 +81,14 @@ DURATION FILTER
 Tracks longer than ``MAX_DURATION_SEC`` (1200 s, override with
 ``--max-duration``) are skipped and counted in the summary. They are mixes,
 DJ sets or podcasts, and they would not fit a tape side as a single song.
+
+PER-GENRE LIMITS
+----------------
+By default each genre accepts ``per_genre_cap(target, share, genres)`` tracks
+(Deezer gets 75 percent of the target, Audius 25, both oversampled by 10
+percent). ``--per-genre-deezer N`` and ``--per-genre-audius N`` set that cap
+directly, to build a deeper dataset. ``--max`` is at most ``MAX_ROWS_LIMIT``
+(1500). The artist cap (``MAX_TRACKS_PER_ARTIST``) still applies.
 
 POPULARITY
 ----------
@@ -118,7 +127,7 @@ import sys
 import tempfile
 import time
 from collections import Counter, defaultdict, deque
-from collections.abc import Awaitable, Callable, Iterable, Iterator, Mapping, Sequence
+from collections.abc import Awaitable, Callable, Iterator, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, TypeVar
@@ -129,6 +138,49 @@ from pydantic import ValidationError
 
 from app.aggregator.dedup import dedup_key
 from app.dataset import DatasetRow, FeatureIndex, load_dataset
+from app.dataset.deezer_genres import DEEZER_GENRES
+
+# The heuristic tables and estimators live in `app.dataset.heuristics`, shared
+# with the Side B engine. They are imported here so this module (and its tests)
+# keep exposing them under their old names.
+from app.dataset.heuristics import (  # noqa: F401
+    BPM_PLAUSIBLE,
+    DANCE_TEMPO_PEAK,
+    DANCE_TEMPO_SPAN,
+    DANCE_WEIGHTS,
+    DEFAULT_PRIOR,
+    ENERGY_WEIGHTS,
+    GAIN_LOUD,
+    GAIN_PLAUSIBLE,
+    GAIN_QUIET,
+    GENRE_BPM_RANGE,
+    GENRE_PRIORS,
+    JITTER_MAX,
+    MODE_VALENCE_DELTA,
+    MOOD_ENERGY_DELTA,
+    MOOD_VALENCE_DELTA,
+    TEMPO_HIGH,
+    TEMPO_LOW,
+    TEMPO_MAX,
+    TEMPO_MIN,
+    VALENCE_WEIGHTS,
+    GenrePrior,
+    TempoResult,
+    as_float,
+    clip01,
+    correct_double_time,
+    dance_tempo_term,
+    estimate_danceability,
+    estimate_energy,
+    estimate_valence,
+    fold_tempo,
+    jitter,
+    loudness_term,
+    parse_mode,
+    prior_for,
+    resolve_tempo,
+    tempo_term,
+)
 
 log = logging.getLogger("build_dataset")
 
@@ -168,21 +220,9 @@ APP_NAME = "mixtape-resurrection"
 DEEZER_API = "https://api.deezer.com"
 AUDIUS_API = "https://api.audius.co"
 
-# Deezer genre IDs are matched against `/genre`; the names there are localised.
-DEEZER_GENRES: dict[int, str] = {
-    132: "pop",
-    152: "rock",
-    85: "alternative",
-    106: "electronic",
-    116: "hip-hop",
-    165: "r&b",
-    129: "jazz",
-    98: "classical",
-    144: "reggae",
-    197: "latin",
-    464: "metal",
-    466: "folk",
-}
+# `DEEZER_GENRES` (genre ID -> label) lives in `app.dataset.deezer_genres`, shared
+# with Side B discovery. IDs are matched against `/genre`; the names there are
+# localised.
 # Audius trending `genre` parameter -> canonical lowercase label.
 AUDIUS_GENRES: dict[str, str] = {
     "Electronic": "electronic",
@@ -208,6 +248,8 @@ CHART_LIMIT = 300
 AUDIUS_TRENDING_LIMIT = 100
 # Tracks longer than this are mixes, DJ sets and podcasts, not songs for a tape side.
 MAX_DURATION_SEC = 1200
+# Upper bound of `--max`: a larger file is not what the local tools are sized for.
+MAX_ROWS_LIMIT = 1500
 
 # --------------------------------------------------------------------------
 # Politeness
@@ -221,316 +263,6 @@ MAX_RETRIES = 4
 BACKOFF_BASE_SEC = 1.0
 BACKOFF_CAP_SEC = 30.0
 DEEZER_QUOTA_ERROR_CODE = 4
-
-# --------------------------------------------------------------------------
-# Tempo
-# --------------------------------------------------------------------------
-
-TEMPO_MIN = 60.0
-TEMPO_MAX = 200.0
-# Raw BPM outside this range is bad data, not a half/double-time outlier.
-BPM_PLAUSIBLE = (20.0, 400.0)
-
-# --------------------------------------------------------------------------
-# Heuristic tables (estimates, not measurements)
-# --------------------------------------------------------------------------
-
-
-@dataclass(frozen=True)
-class GenrePrior:
-    energy: float
-    valence: float
-    danceability: float
-    tempo: float  # typical BPM, used only by `--tempo-fallback genre-default`
-
-
-# Rough, hand-set priors from general knowledge of each genre.
-GENRE_PRIORS: dict[str, GenrePrior] = {
-    "pop": GenrePrior(0.70, 0.62, 0.70, 118),
-    "rock": GenrePrior(0.78, 0.50, 0.50, 125),
-    "alternative": GenrePrior(0.65, 0.42, 0.52, 120),
-    "electronic": GenrePrior(0.80, 0.52, 0.72, 126),
-    "hip-hop": GenrePrior(0.68, 0.50, 0.78, 92),
-    "r&b": GenrePrior(0.55, 0.55, 0.68, 98),
-    "jazz": GenrePrior(0.38, 0.55, 0.50, 115),
-    "classical": GenrePrior(0.18, 0.35, 0.25, 100),
-    "reggae": GenrePrior(0.55, 0.75, 0.75, 85),
-    "latin": GenrePrior(0.72, 0.75, 0.78, 100),
-    "metal": GenrePrior(0.92, 0.28, 0.38, 140),
-    "folk": GenrePrior(0.35, 0.48, 0.42, 105),
-    "ambient": GenrePrior(0.15, 0.30, 0.22, 90),
-    "acoustic": GenrePrior(0.30, 0.50, 0.45, 100),
-}
-DEFAULT_PRIOR = GenrePrior(0.50, 0.50, 0.50, 110)
-
-# Plausible (low, high) BPM per genre, inclusive, used by `correct_double_time`.
-# Calibrated on the tempo distribution of the first generated dataset. Every
-# range lies inside [TEMPO_MIN, TEMPO_MAX], so a corrected value never needs the fold.
-GENRE_BPM_RANGE: dict[str, tuple[float, float]] = {
-    "pop": (70.0, 150.0),
-    "rock": (70.0, 170.0),
-    "alternative": (70.0, 165.0),
-    "electronic": (75.0, 180.0),
-    "hip-hop": (65.0, 165.0),
-    "r&b": (60.0, 135.0),
-    "jazz": (60.0, 140.0),
-    "classical": (60.0, 160.0),
-    "reggae": (60.0, 130.0),
-    "latin": (70.0, 180.0),
-    "metal": (65.0, 190.0),
-    "folk": (60.0, 140.0),
-    "ambient": (60.0, 130.0),
-    "acoustic": (60.0, 140.0),
-}
-
-# Audius `mood` -> additive delta (energy, valence). Keys are lowercase.
-MOOD_ENERGY_DELTA: dict[str, float] = {
-    "energizing": 0.15,
-    "aggressive": 0.18,
-    "upbeat": 0.10,
-    "excited": 0.14,
-    "fiery": 0.14,
-    "rowdy": 0.14,
-    "defiant": 0.10,
-    "empowering": 0.10,
-    "gritty": 0.06,
-    "stirring": 0.05,
-    "melancholy": -0.10,
-    "peaceful": -0.15,
-    "romantic": -0.05,
-    "sentimental": -0.08,
-    "tender": -0.12,
-    "easygoing": -0.08,
-    "cool": -0.03,
-    "sensual": -0.03,
-    "brooding": -0.02,
-    "yearning": -0.05,
-    "sophisticated": -0.02,
-    "serious": 0.0,
-    "other": 0.0,
-}
-MOOD_VALENCE_DELTA: dict[str, float] = {
-    "energizing": 0.10,
-    "aggressive": -0.12,
-    "upbeat": 0.18,
-    "excited": 0.16,
-    "fiery": 0.0,
-    "rowdy": 0.05,
-    "defiant": -0.08,
-    "empowering": 0.10,
-    "gritty": -0.10,
-    "stirring": 0.0,
-    "melancholy": -0.20,
-    "peaceful": 0.05,
-    "romantic": 0.10,
-    "sentimental": -0.05,
-    "tender": 0.05,
-    "easygoing": 0.10,
-    "cool": 0.03,
-    "sensual": 0.04,
-    "brooding": -0.18,
-    "yearning": -0.12,
-    "sophisticated": 0.0,
-    "serious": -0.10,
-    "other": 0.0,
-}
-# Audius `musical_key` mode -> additive valence delta.
-MODE_VALENCE_DELTA: dict[str, float] = {"major": 0.06, "minor": -0.06}
-
-# Term weights. Each feature is a weighted mean of the terms it has.
-ENERGY_WEIGHTS = {"prior": 0.5, "tempo": 0.2, "loudness": 0.3}
-VALENCE_WEIGHTS = {"prior": 0.8, "tempo": 0.2}
-DANCE_WEIGHTS = {"prior": 0.6, "tempo": 0.4}
-
-# tempo term for energy and valence: linear from 0 at TEMPO_LOW to 1 at TEMPO_HIGH.
-TEMPO_LOW = 70.0
-TEMPO_HIGH = 170.0
-# danceability tempo term: triangular peak at DANCE_TEMPO_PEAK, 0 at +-DANCE_TEMPO_SPAN.
-DANCE_TEMPO_PEAK = 115.0
-DANCE_TEMPO_SPAN = 60.0
-# Deezer `gain` (dB) -> loudness term: GAIN_QUIET maps to 0, GAIN_LOUD to 1.
-GAIN_QUIET = -16.0
-GAIN_LOUD = -5.0
-GAIN_PLAUSIBLE = (-40.0, 5.0)
-
-JITTER_MAX = 0.03
-
-# --------------------------------------------------------------------------
-# Pure helpers: tempo
-# --------------------------------------------------------------------------
-
-
-def clip01(value: float) -> float:
-    return max(0.0, min(1.0, value))
-
-
-def fold_tempo(bpm: float) -> float:
-    """Fold a half- or double-time outlier into [TEMPO_MIN, TEMPO_MAX]."""
-    while bpm < TEMPO_MIN:
-        bpm *= 2
-    while bpm > TEMPO_MAX:
-        bpm /= 2
-    return bpm
-
-
-def correct_double_time(bpm: float, genre: str) -> tuple[float, str | None]:
-    """Halve or double a BPM that sits outside the genre's plausible range.
-
-    Returns `(bpm, None)` when the value is inside the range, the genre has no
-    range, or the corrected value would still be outside it. At most one
-    correction is applied. It is a heuristic: without audio there is no way to
-    know the true beat, so a genuinely fast track in a slow genre gets halved.
-    """
-    bounds = GENRE_BPM_RANGE.get(genre)
-    if bounds is None:
-        return bpm, None
-    low, high = bounds
-    if bpm > high and low <= bpm / 2 <= high:
-        return bpm / 2, "halved"
-    if bpm < low and low <= bpm * 2 <= high:
-        return bpm * 2, "doubled"
-    return bpm, None
-
-
-@dataclass(frozen=True)
-class TempoResult:
-    tempo: float
-    # e.g. deezer_bpm, deezer_bpm_halved, audius_bpm_doubled, audius_bpm_folded,
-    # genre_default
-    tag: str
-
-
-def resolve_tempo(
-    raw_bpm: Any, genre: str, *, source: str, fallback: str = "skip"
-) -> TempoResult | None:
-    """Real BPM, else the fallback, else None.
-
-    A real BPM first gets the genre-range half/double correction (at most
-    one), then the 60-200 fold. `fallback` is `skip` (return None) or
-    `genre-default`.
-    """
-    bpm = _as_float(raw_bpm)
-    if bpm is not None and BPM_PLAUSIBLE[0] <= bpm <= BPM_PLAUSIBLE[1]:
-        corrected, correction = correct_double_time(bpm, genre)
-        folded = fold_tempo(corrected)
-        tag = f"{source}_bpm"
-        if correction:
-            tag += f"_{correction}"
-        if folded != corrected:
-            tag += "_folded"
-        return TempoResult(round(folded, 1), tag)
-    if fallback == "genre-default":
-        return TempoResult(float(prior_for(genre).tempo), "genre_default")
-    return None
-
-
-def prior_for(genre: str) -> GenrePrior:
-    return GENRE_PRIORS.get(genre, DEFAULT_PRIOR)
-
-
-def _as_float(value: Any) -> float | None:
-    if isinstance(value, bool) or not isinstance(value, (int, float)):
-        return None
-    return float(value) if math.isfinite(value) else None
-
-
-# --------------------------------------------------------------------------
-# Pure helpers: heuristic features
-# --------------------------------------------------------------------------
-
-
-def jitter(track_id: str, feature: str) -> float:
-    """Deterministic offset in [-JITTER_MAX, +JITTER_MAX] from a hash."""
-    digest = hashlib.sha256(f"{track_id}:{feature}".encode()).digest()
-    unit = int.from_bytes(digest[:8], "big") / (2**64 - 1)
-    return (unit * 2 - 1) * JITTER_MAX
-
-
-def tempo_term(tempo: float) -> float:
-    return clip01((tempo - TEMPO_LOW) / (TEMPO_HIGH - TEMPO_LOW))
-
-
-def dance_tempo_term(tempo: float) -> float:
-    return clip01(1 - abs(tempo - DANCE_TEMPO_PEAK) / DANCE_TEMPO_SPAN)
-
-
-def loudness_term(gain: float | None) -> float | None:
-    """Deezer `gain` as a 0-1 loudness proxy, or None when unusable."""
-    value = _as_float(gain)
-    if value is None or not (GAIN_PLAUSIBLE[0] <= value <= GAIN_PLAUSIBLE[1]):
-        return None
-    return clip01((value - GAIN_QUIET) / (GAIN_LOUD - GAIN_QUIET))
-
-
-def _weighted_mean(parts: Iterable[tuple[float, float]]) -> float:
-    pairs = list(parts)
-    total = sum(weight for weight, _ in pairs)
-    return sum(weight * value for weight, value in pairs) / total
-
-
-def _mood_key(mood: str | None) -> str:
-    return (mood or "").strip().lower()
-
-
-def _finish(base: float, track_id: str, feature: str) -> float:
-    return round(clip01(base + jitter(track_id, feature)), 3)
-
-
-def estimate_energy(
-    track_id: str,
-    genre: str,
-    tempo: float,
-    *,
-    gain: float | None = None,
-    mood: str | None = None,
-) -> float:
-    parts = [
-        (ENERGY_WEIGHTS["prior"], prior_for(genre).energy),
-        (ENERGY_WEIGHTS["tempo"], tempo_term(tempo)),
-    ]
-    loud = loudness_term(gain)
-    if loud is not None:
-        parts.append((ENERGY_WEIGHTS["loudness"], loud))
-    base = _weighted_mean(parts) + MOOD_ENERGY_DELTA.get(_mood_key(mood), 0.0)
-    return _finish(base, track_id, "energy")
-
-
-def estimate_valence(
-    track_id: str,
-    genre: str,
-    tempo: float,
-    *,
-    mood: str | None = None,
-    mode: str | None = None,
-) -> float:
-    base = _weighted_mean(
-        [
-            (VALENCE_WEIGHTS["prior"], prior_for(genre).valence),
-            (VALENCE_WEIGHTS["tempo"], tempo_term(tempo)),
-        ]
-    )
-    base += MOOD_VALENCE_DELTA.get(_mood_key(mood), 0.0)
-    base += MODE_VALENCE_DELTA.get((mode or "").lower(), 0.0)
-    return _finish(base, track_id, "valence")
-
-
-def estimate_danceability(track_id: str, genre: str, tempo: float) -> float:
-    base = _weighted_mean(
-        [
-            (DANCE_WEIGHTS["prior"], prior_for(genre).danceability),
-            (DANCE_WEIGHTS["tempo"], dance_tempo_term(tempo)),
-        ]
-    )
-    return _finish(base, track_id, "danceability")
-
-
-def parse_mode(musical_key: Any) -> str | None:
-    """`major` or `minor` from an Audius key such as `E flat minor`."""
-    if not isinstance(musical_key, str):
-        return None
-    last = musical_key.strip().lower().rsplit(" ", 1)[-1]
-    return last if last in MODE_VALENCE_DELTA else None
-
 
 # --------------------------------------------------------------------------
 # Pure helpers: popularity
@@ -633,7 +365,7 @@ def parse_deezer(
     tempo = resolve_tempo(detail.get("bpm"), genre, source="deezer", fallback=fallback)
     if tempo is None:
         return None, "no_bpm"
-    rank = _as_float(detail.get("rank", chart_item.get("rank")))
+    rank = as_float(detail.get("rank", chart_item.get("rank")))
     return (
         Candidate(
             source="deezer",
@@ -645,7 +377,7 @@ def parse_deezer(
             tempo_tag=tempo.tag,
             duration_sec=int(duration),
             popularity_raw=rank,
-            gain=_as_float(detail.get("gain")),
+            gain=as_float(detail.get("gain")),
         ),
         None,
     )
@@ -687,7 +419,7 @@ def parse_audius(
             tempo=tempo.tempo,
             tempo_tag=tempo.tag,
             duration_sec=int(duration),
-            popularity_raw=_as_float(raw.get("play_count")),
+            popularity_raw=as_float(raw.get("play_count")),
             mood=mood,
             mode=parse_mode(raw.get("musical_key")),
         ),
@@ -984,7 +716,12 @@ async def collect_deezer(
     fallback: str,
     stats: Counter[str],
     max_duration: int = MAX_DURATION_SEC,
+    per_genre: int | None = None,
 ) -> list[Candidate]:
+    """Deezer candidates, at most `per_genre` per genre.
+
+    `per_genre` defaults to the cap derived from `target` (`per_genre_cap`).
+    """
     genre_list = await fetcher.get_json(f"{DEEZER_API}/genre")
     available = {
         g.get("id")
@@ -998,7 +735,7 @@ async def collect_deezer(
     }
     for gid in DEEZER_GENRES.keys() - genres.keys():
         log.warning("deezer genre id %s not in /genre; skipped", gid)
-    cap = per_genre_cap(target, DEEZER_SHARE, len(genres))
+    cap = per_genre or per_genre_cap(target, DEEZER_SHARE, len(genres))
 
     out: list[Candidate] = []
     attempted: set[int] = set()
@@ -1048,8 +785,10 @@ async def collect_audius(
     fallback: str,
     stats: Counter[str],
     max_duration: int = MAX_DURATION_SEC,
+    per_genre: int | None = None,
 ) -> list[Candidate]:
-    cap = per_genre_cap(target, 1 - DEEZER_SHARE, len(AUDIUS_GENRES))
+    """Audius candidates, at most `per_genre` per genre (default: derived from `target`)."""
+    cap = per_genre or per_genre_cap(target, 1 - DEEZER_SHARE, len(AUDIUS_GENRES))
     out: list[Candidate] = []
     seen: set[str] = set()
     artists: Counter[str] = Counter()
@@ -1308,7 +1047,27 @@ def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
     )
     parser.add_argument("--out", type=Path, default=Path(DEFAULT_OUT))
     parser.add_argument("--target", type=int, default=400, help="rows to aim for")
-    parser.add_argument("--max", type=int, default=500, dest="max_rows", help="hard row cap")
+    parser.add_argument(
+        "--max",
+        type=int,
+        default=500,
+        dest="max_rows",
+        help=f"hard row cap, at most {MAX_ROWS_LIMIT} (default: 500)",
+    )
+    parser.add_argument(
+        "--per-genre-deezer",
+        type=int,
+        default=None,
+        metavar="N",
+        help="accept at most N tracks per Deezer genre (default: derived from --target)",
+    )
+    parser.add_argument(
+        "--per-genre-audius",
+        type=int,
+        default=None,
+        metavar="N",
+        help="accept at most N tracks per Audius genre (default: derived from --target)",
+    )
     parser.add_argument(
         "--dry-run", action="store_true", help="fetch and print the summary only"
     )
@@ -1329,6 +1088,12 @@ def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
     args = parser.parse_args(argv)
     if args.target < 1 or args.max_rows < args.target:
         parser.error("--target must be >= 1 and --max must be >= --target")
+    if args.max_rows > MAX_ROWS_LIMIT:
+        parser.error(f"--max must be <= {MAX_ROWS_LIMIT}")
+    for flag in ("per_genre_deezer", "per_genre_audius"):
+        value = getattr(args, flag)
+        if value is not None and value < 1:
+            parser.error(f"--{flag.replace('_', '-')} must be >= 1")
     if args.max_duration < 1:
         parser.error("--max-duration must be >= 1")
     return args
@@ -1344,10 +1109,20 @@ async def run(args: argparse.Namespace) -> int:
         # Deezer is the slow, rate-limited source; Audius runs alongside it.
         deezer_c, audius_c = await asyncio.gather(
             collect_deezer(
-                deezer, args.target, args.tempo_fallback, stats, args.max_duration
+                deezer,
+                args.target,
+                args.tempo_fallback,
+                stats,
+                args.max_duration,
+                args.per_genre_deezer,
             ),
             collect_audius(
-                audius, args.target, args.tempo_fallback, stats, args.max_duration
+                audius,
+                args.target,
+                args.tempo_fallback,
+                stats,
+                args.max_duration,
+                args.per_genre_audius,
             ),
         )
 

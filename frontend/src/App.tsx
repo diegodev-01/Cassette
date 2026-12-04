@@ -16,6 +16,8 @@ import { TapeLibrary } from "./components/TapeLibrary";
 import { TrackSearch, type AddAvailability } from "./components/TrackSearch";
 import { DEFAULT_TAPE_DESIGN } from "./domain/design";
 import { canAddTrack, remainingSeconds } from "./domain/tape";
+import type { PlayerDeps } from "./player/types";
+import { usePlayer } from "./player/usePlayer";
 import { useTapeLibrary } from "./hooks/useTapeLibrary";
 import { addRejectionMessage } from "./lib/tapeMessages";
 import type { ShareableTape } from "./share/payload";
@@ -23,10 +25,21 @@ import { useContactForm } from "./share/useContactForm";
 import { useSharedLink } from "./share/useSharedLink";
 import { designReducer } from "./state/designReducer";
 import { initialTapeState, isSideBStale, tapeReducer } from "./state/tapeReducer";
+import { readStoredSideBLanguages, writeStoredSideBLanguages } from "./storage/languagePreference";
+import type { LanguageCode } from "./types/sideB";
 import type { Track } from "./types/track";
 
-export default function App() {
-  const [state, dispatch] = useReducer(tapeReducer, initialTapeState);
+interface AppProps {
+  /** Browser objects for the player. Tests pass fakes. */
+  playerDeps?: PlayerDeps;
+}
+
+export default function App({ playerDeps }: AppProps = {}) {
+  // A new tape starts with the language selection used last (any language the first time).
+  const [state, dispatch] = useReducer(tapeReducer, initialTapeState, (initial) => ({
+    ...initial,
+    sideBLanguages: readStoredSideBLanguages(),
+  }));
   const [design, designDispatch] = useReducer(designReducer, DEFAULT_TAPE_DESIGN);
 
   const library = useTapeLibrary({
@@ -38,6 +51,9 @@ export default function App() {
 
   // A stable list, so the player is not given a new Side B on every render.
   const sideBTracks = useMemo(() => state.sideB.map((entry) => entry.track), [state.sideB]);
+
+  // One engine for the player and the Side B list, so a row can play, and a new Side B can reset it.
+  const player = usePlayer(state.sideA, sideBTracks, playerDeps);
 
   const { link, dismiss } = useSharedLink();
 
@@ -57,11 +73,17 @@ export default function App() {
             side_b: state.sideB.map((entry) => ({
               track_id: entry.track.track_id,
               explainability_note: entry.explainability_note,
+              origin: entry.origin,
             })),
             design,
           },
     [state.format, state.sideA, state.sideB, design],
   );
+
+  const changeSideBLanguages = (languages: LanguageCode[]) => {
+    dispatch({ type: "setSideBLanguages", languages });
+    writeStoredSideBLanguages(languages);
+  };
 
   const openShared = async (): Promise<boolean> => {
     if (link?.kind !== "valid") return false;
@@ -97,28 +119,10 @@ export default function App() {
         <SharedTapeCard key={link.id} link={link} onOpen={openShared} onDismiss={dismiss} />
       )}
 
-      <section aria-labelledby="side-a-heading" className="flex flex-col gap-3">
-        <h2 id="side-a-heading" className="font-mono text-lg font-bold text-amber-400">
-          Side A
-        </h2>
-        <FormatSelector
-          format={state.format}
-          sideA={state.sideA}
-          sideB={state.sideB.map((entry) => entry.track)}
-          onChange={(format) => dispatch({ type: "setFormat", format })}
-        />
-        <CapacityBar format={state.format} tracks={state.sideA} />
-        <ShareSizeMeter tape={shareTape} contact={shareContact} />
-        <SideAList
-          tracks={state.sideA}
-          onRemove={(trackId) => dispatch({ type: "removeTrack", trackId })}
-          onReorder={(from, to) => dispatch({ type: "reorderTrack", from, to })}
-        />
-      </section>
       <div className="grid gap-10 lg:grid-cols-[minmax(0,24rem)_minmax(0,1fr)] lg:items-start lg:gap-14">
         {/* The cassette stays in view while the tape is built on the right. */}
         <div className="lg:sticky lg:top-6">
-          <Player sideA={state.sideA} sideB={sideBTracks} design={design} />
+          <Player player={player} design={design} />
         </div>
 
         <div className="flex min-w-0 flex-col gap-10">
@@ -133,6 +137,7 @@ export default function App() {
               onChange={(format) => dispatch({ type: "setFormat", format })}
             />
             <CapacityBar format={state.format} tracks={state.sideA} />
+            <ShareSizeMeter tape={shareTape} contact={shareContact} />
             <SideAList
               tracks={state.sideA}
               onRemove={(trackId) => dispatch({ type: "removeTrack", trackId })}
@@ -150,7 +155,13 @@ export default function App() {
             sideA={state.sideA}
             sideB={state.sideB}
             sideBStale={isSideBStale(state)}
+            player={player}
+            languages={state.sideBLanguages}
+            onLanguagesChange={changeSideBLanguages}
             onGenerated={(entries) => dispatch({ type: "setSideB", entries })}
+            onReplaced={(index, trackId, entry) =>
+              dispatch({ type: "replaceSideBEntry", index, trackId, entry })
+            }
             onClear={() => dispatch({ type: "clearSideB" })}
           />
 
@@ -205,8 +216,7 @@ export default function App() {
             />
           </section>
 
-      <SharePanel tape={shareTape} contactForm={contactForm} />
-          <SharePanel tape={shareTape} />
+          <SharePanel tape={shareTape} contactForm={contactForm} />
 
           <TapeLibrary
             library={library}

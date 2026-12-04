@@ -3,7 +3,7 @@ import type { TapeDesign } from "../domain/design";
 import { formatClock } from "../lib/format";
 import type { PlayerEngine, ScrubToken } from "../player/engine";
 import type { PlayerDeps, ScrubDirection } from "../player/types";
-import { usePlayer } from "../player/usePlayer";
+import { usePlayer, type UsePlayerResult } from "../player/usePlayer";
 import { useOnlineStatus } from "../player/useOnlineStatus";
 import type { Track } from "../types/track";
 import { ForwardIcon, NextIcon, PauseIcon, PlayIcon, PreviousIcon, RewindIcon } from "./icons";
@@ -13,15 +13,27 @@ import { TapePreview } from "./TapePreview";
 export const OFFLINE_MESSAGE = "Playback needs a connection — your tapes and labels are still here.";
 export const PREVIEW_LABEL = "30s preview";
 
-interface PlayerProps {
-  sideA: readonly Track[];
-  /** Empty when the tape has no Side B. */
-  sideB?: readonly Track[];
+interface PlayerBaseProps {
   /** Shell and sticker of the cassette that shows the reels. */
   design: TapeDesign;
-  /** Browser objects. Tests pass fakes. */
-  deps?: PlayerDeps;
 }
+
+/**
+ * Either an engine owned by someone else (`player`, for example the app, which shares it with the
+ * Side B list), or the tracks of both sides for the component to play with its own engine.
+ */
+type PlayerProps = PlayerBaseProps &
+  (
+    | { player: UsePlayerResult }
+    | {
+        player?: undefined;
+        sideA: readonly Track[];
+        /** Empty when the tape has no Side B. */
+        sideB?: readonly Track[];
+        /** Browser objects. Tests pass fakes. */
+        deps?: PlayerDeps;
+      }
+  );
 
 const BUTTON =
   "inline-flex h-11 min-w-11 items-center justify-center rounded-lg border border-stone-600 bg-stone-900 px-3 font-mono text-sm text-stone-200 hover:border-amber-400 hover:text-amber-300 aria-pressed:border-amber-400 aria-pressed:bg-stone-700 aria-pressed:text-amber-300 disabled:cursor-not-allowed disabled:border-stone-700 disabled:text-stone-500";
@@ -113,8 +125,23 @@ function ScrubButton({ engine, direction, label, icon, active, disabled }: Scrub
 
 const NO_TRACKS: readonly Track[] = [];
 
-export function Player({ sideA, sideB = NO_TRACKS, design, deps }: PlayerProps) {
-  const { engine, state } = usePlayer(sideA, sideB, deps);
+export function Player(props: PlayerProps) {
+  if (props.player) return <PlayerView design={props.design} player={props.player} />;
+  return <OwnedPlayer {...props} />;
+}
+
+function OwnedPlayer({
+  sideA,
+  sideB = NO_TRACKS,
+  design,
+  deps,
+}: PlayerBaseProps & { sideA: readonly Track[]; sideB?: readonly Track[]; deps?: PlayerDeps }) {
+  const player = usePlayer(sideA, sideB, deps);
+  return <PlayerView design={design} player={player} />;
+}
+
+function PlayerView({ design, player }: PlayerBaseProps & { player: UsePlayerResult }) {
+  const { engine, state } = player;
   const online = useOnlineStatus();
 
   const hasTracks = state.queueLength > 0;

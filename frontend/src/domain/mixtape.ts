@@ -3,8 +3,11 @@
  * or `playback` URLs (design.md "Player and Sharing"). Track metadata is cached separately.
  */
 import { isOneOf, parseTapeDesign, sanitizeText, type TapeDesign } from "./design";
+import { parseLanguage, parseLanguageSelection } from "./language";
+import { parseOrigin } from "./sideBOrigin";
 import { TAPE_FORMAT_IDS, type TapeFormat } from "./tape";
 import { MAX_TRACKS_PER_SIDE, isTrackId } from "./trackId";
+import type { LanguageCode, SideBOrigin } from "../types/sideB";
 
 export const MIXTAPE_SCHEMA_VERSION = 1 as const;
 
@@ -18,6 +21,10 @@ export interface SideAEntry {
 export interface SideBRef {
   readonly track_id: string;
   readonly explainability_note: string;
+  /** Older tapes have no `origin`: `parseMixtape` reads them as `catalog`. */
+  readonly origin: SideBOrigin;
+  /** The detected language of the track. Absent for older tapes and for tracks of unknown language. */
+  readonly language?: LanguageCode;
 }
 
 export interface Mixtape {
@@ -28,6 +35,11 @@ export interface Mixtape {
   readonly side_a: readonly SideAEntry[];
   /** An empty list means the tape has no Side B. */
   readonly side_b: readonly SideBRef[];
+  /**
+   * The languages Side B was restricted to, in display order. Absent (older tapes) or empty means
+   * any language. It is not part of the share payload.
+   */
+  readonly side_b_languages?: readonly LanguageCode[];
   readonly design: TapeDesign;
   /** ISO 8601 strings. */
   readonly created_at: string;
@@ -93,9 +105,12 @@ export function parseMixtape(value: unknown): Mixtape | null {
     // A missing `side_b` is no Side B.
     const sideB = readSide<SideBRef>(source.side_b ?? [], (entry) => {
       if (!isTrackId(entry.track_id) || typeof entry.explainability_note !== "string") return null;
+      const language = parseLanguage(entry.language);
       return {
         track_id: entry.track_id,
         explainability_note: sanitizeText(entry.explainability_note, MAX_NOTE_LENGTH),
+        origin: parseOrigin(entry.origin),
+        ...(language ? { language } : {}),
       };
     });
     if (!sideA || !sideB) return null;
@@ -103,12 +118,16 @@ export function parseMixtape(value: unknown): Mixtape | null {
     const design = parseTapeDesign(source.design);
     if (!design) return null;
 
+    // A missing or invalid selection is "any language": it never makes the tape unreadable.
+    const sideBLanguages = parseLanguageSelection(source.side_b_languages);
+
     return {
       schema_version: MIXTAPE_SCHEMA_VERSION,
       id,
       format: source.format,
       side_a: sideA,
       side_b: sideB,
+      ...(sideBLanguages && sideBLanguages.length > 0 ? { side_b_languages: sideBLanguages } : {}),
       design,
       created_at: source.created_at,
       updated_at: source.updated_at,

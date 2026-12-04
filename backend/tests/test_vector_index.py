@@ -182,6 +182,24 @@ def test_search_positions_match_search_and_precomputed_keys(sample_rows):
     assert index.max_artist_count == 4
 
 
+def test_index_precomputes_the_detected_language_of_every_row():
+    rows = [
+        row("a", title="Mañana", artist="Los Prisioneros"),
+        row("b", title="Love Me Like You Do", artist="Ellie Goulding"),
+        row("c", title="夜に駆ける", artist="YOASOBI"),
+        row("d", title="Zzz", artist="Qqq", tags=["k-pop"]),
+        row("z9"),
+    ]
+    index = VectorIndex.from_rows(rows)
+    assert [(index.language_at(i).language, index.language_at(i).confidence) for i in range(5)] == [
+        ("es", "high"),
+        ("en", "high"),
+        ("ja", "high"),
+        ("ko", "low"),
+        (None, "low"),
+    ]
+
+
 def test_search_accepts_a_non_contiguous_float64_query():
     index = VectorIndex.from_rows([row("a"), row("b", energy=0.9)])
     wide = np.zeros((4, 2), dtype=np.float64)

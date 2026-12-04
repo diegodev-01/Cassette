@@ -1,0 +1,71 @@
+{
+  "data": [
+    {
+      "id": 3819908,
+      "readable": true,
+      "title": "Duality",
+      "title_short": "Duality",
+      "duration": 252,
+      "rank": 879754,
+      "explicit_lyrics": false,
+      "type": "track",
+      "preview": "https://cdnt-preview.dzcdn.net/api/1/1/0/7/1/0/071903d9430ded2ec139793ad3e9c09d.mp3?hdnea=exp=9999999999~acl=/fake/preview.mp3*~hmac=fake0000",
+      "artist": {
+        "id": 117,
+        "name": "Slipknot",
+        "type": "artist"
+      },
+      "album": {
+        "id": 356130,
+        "title": "Vol. 3: The Subliminal Verses (Special Edition)",
+        "cover_medium": "https://cdn-images.dzcdn.net/images/cover/35b093d22fe1539003d5d18dd8f309eb/250x250-000000-80-0-0.jpg",
+        "type": "album"
+      }
+    },
+    {
+      "id": 1195560,
+      "readable": true,
+      "title": "Psychosocial",
+      "title_short": "Psychosocial",
+      "duration": 284,
+      "rank": 834310,
+      "explicit_lyrics": false,
+      "type": "track",
+      "preview": "https://cdnt-preview.dzcdn.net/api/1/1/0/c/9/0/0c9ffeb2bd4eec7a262df56ec16be1eb.mp3?hdnea=exp=9999999999~acl=/fake/preview.mp3*~hmac=fake0000",
+      "artist": {
+        "id": 117,
+        "name": "Slipknot",
+        "type": "artist"
+      },
+      "album": {
+        "id": 127402,
+        "title": "All Hope Is Gone",
+        "cover_medium": "https://cdn-images.dzcdn.net/images/cover/3d4d0fe601be67cb2e13654d40d7101a/250x250-000000-80-0-0.jpg",
+        "type": "album"
+      }
+    },
+    {
+      "id": 3819914,
+      "readable": true,
+      "title": "Before I Forget",
+      "title_short": "Before I Forget",
+      "duration": 278,
+      "rank": 799850,
+      "explicit_lyrics": false,
+      "type": "track",
+      "preview": "https://cdnt-preview.dzcdn.net/api/1/1/a/d/6/0/ad6ebb23a1e1a3a35263a6a6986685a5.mp3?hdnea=exp=9999999999~acl=/fake/preview.mp3*~hmac=fake0000",
+      "artist": {
+        "id": 117,
+        "name": "Slipknot",
+        "type": "artist"
+      },
+      "album": {
+        "id": 356130,
+        "title": "Vol. 3: The Subliminal Verses (Special Edition)",
+        "cover_medium": "https://cdn-images.dzcdn.net/images/cover/35b093d22fe1539003d5d18dd8f309eb/250x250-000000-80-0-0.jpg",
+        "type": "album"
+      }
+    }
+  ],
+  "total": 3
+}

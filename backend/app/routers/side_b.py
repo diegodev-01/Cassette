@@ -6,17 +6,50 @@ from fastapi import APIRouter, Depends
 from app.aggregator.base import SourceAdapter
 from app.config import Settings, get_settings
 from app.dataset import FeatureIndex
-from app.models.side_b import RecommendSideBRequest, RecommendSideBResponse
+from app.models.side_b import (
+    RecommendSideBRequest,
+    RecommendSideBResponse,
+    ReplaceSideBRequest,
+    ReplaceSideBResponse,
+)
 from app.recommender import VectorIndex
+from app.recommender.discovery import LiveDiscovery
+from app.recommender.live_cache import LiveCache
+from app.recommender.replace import build_replacement
 from app.recommender.resolve import build_side_b
 from app.routers.search import (
     get_adapters,
     get_feature_index,
     get_http_client,
+    get_live_cache,
     get_vector_index,
 )
 
 router = APIRouter()
+
+
+def _live_provider(
+    client: httpx.AsyncClient | None,
+    settings: Settings,
+    feature_index: FeatureIndex,
+    cache: LiveCache,
+    max_requests: int,
+) -> LiveDiscovery | None:
+    """The live provider of one request, or None when live is off or has no client.
+
+    It shares the request's client and per-source timeout, and the process-wide
+    cache.
+    """
+    if not settings.side_b_live_enabled or client is None:
+        return None
+    return LiveDiscovery(
+        client,
+        settings.source_timeout_sec,
+        feature_index,
+        max_requests=max_requests,
+        cache=cache,
+        audius_app_name=settings.audius_app_name,
+    )
 
 
 @router.post("/recommend-side-b", response_model=RecommendSideBResponse)
@@ -27,6 +60,7 @@ async def recommend_side_b(
     settings: Annotated[Settings, Depends(get_settings)],
     feature_index: Annotated[FeatureIndex, Depends(get_feature_index)],
     vector_index: Annotated[VectorIndex | None, Depends(get_vector_index)],
+    cache: Annotated[LiveCache, Depends(get_live_cache)],
 ) -> RecommendSideBResponse:
     return await build_side_b(
         body.side_a_tracks,
@@ -37,4 +71,39 @@ async def recommend_side_b(
         adapters=adapters,
         client=client,
         settings=settings,
+        live=_live_provider(
+            client, settings, feature_index, cache, settings.side_b_live_request_cap
+        ),
+        exclude_track_ids=body.exclude_track_ids,
+        languages=body.languages,
+    )
+
+
+@router.post("/recommend-side-b/replace", response_model=ReplaceSideBResponse)
+async def replace_side_b_track(
+    body: ReplaceSideBRequest,
+    client: Annotated[httpx.AsyncClient, Depends(get_http_client)],
+    adapters: Annotated[list[SourceAdapter], Depends(get_adapters)],
+    settings: Annotated[Settings, Depends(get_settings)],
+    feature_index: Annotated[FeatureIndex, Depends(get_feature_index)],
+    vector_index: Annotated[VectorIndex | None, Depends(get_vector_index)],
+    cache: Annotated[LiveCache, Depends(get_live_cache)],
+) -> ReplaceSideBResponse:
+    return await build_replacement(
+        body.side_a_tracks,
+        body.intent,
+        body.max_side_sec,
+        body.side_b_tracks,
+        body.replace_index,
+        vector_index=vector_index,
+        feature_index=feature_index,
+        adapters=adapters,
+        client=client,
+        settings=settings,
+        # Half the full request cap: one slot needs fewer lookups.
+        live=_live_provider(
+            client, settings, feature_index, cache, max(1, settings.side_b_live_request_cap // 2)
+        ),
+        exclude_track_ids=body.exclude_track_ids,
+        languages=body.languages,
     )

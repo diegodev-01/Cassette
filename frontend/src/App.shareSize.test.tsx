@@ -5,7 +5,10 @@ import * as resolveApi from "./api/resolve";
 import * as searchApi from "./api/search";
 import App from "./App";
 import { OVERAGE_HINTS, OVER_MESSAGE } from "./components/ShareSizeMeter";
-import { encodeShareUrl } from "./share/payload";
+import { measureShare } from "./share/measure";
+import { currentBaseUrl, encodeShareUrl, type ShareableTape } from "./share/payload";
+import { initialTapeState } from "./state/tapeReducer";
+import { DEFAULT_TAPE_DESIGN } from "./domain/design";
 import { makeTrack } from "./test/fixtures";
 import { largestTapeUnder, tapeWith } from "./test/shareTapes";
 import type { Track } from "./types/track";
@@ -37,6 +40,17 @@ const meterLength = (): number => {
   if (!match) throw new Error(`unexpected meter text: ${text}`);
   return Number(match[1]);
 };
+
+/** The link length the meter settles on for a tape of `tracks` on Side A with the default design. */
+function settledLength(tracks: Track[]): number {
+  const tape: ShareableTape = {
+    format: initialTapeState.format,
+    side_a: tracks.map((item) => ({ track_id: item.track_id })),
+    side_b: [],
+    design: DEFAULT_TAPE_DESIGN,
+  };
+  return measureShare(tape, undefined, currentBaseUrl()).length;
+}
 
 async function addTracks(user: ReturnType<typeof userEvent.setup>, results: Track[]) {
   searchMock.mockResolvedValue(results);
@@ -78,8 +92,12 @@ describe("App: share size meter", () => {
     const one = meterLength();
 
     await addTracks(user, [track(2), track(3)]);
-    await waitFor(() => expect(meterLength()).toBeGreaterThan(one));
-    const three = meterLength();
+    // The meter is debounced, so wait for the 3-track value itself. Waiting for "more than one"
+    // can read the 2-track value while track 3 is still pending, which makes the removal check
+    // below compare against a stale baseline.
+    const three = settledLength([track(1), track(2), track(3)]);
+    expect(three).toBeGreaterThan(one);
+    await waitFor(() => expect(meterLength()).toBe(three), { timeout: 3000 });
 
     await user.click(screen.getByRole("button", { name: /remove song 3/i }));
     await waitFor(() => expect(meterLength()).toBeLessThan(three));

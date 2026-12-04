@@ -17,6 +17,7 @@ from app.dataset import (
 )
 from app.logging_config import configure_logging
 from app.recommender import VectorIndex, build_vector_index
+from app.recommender.live_cache import LiveCache
 from app.routers import search, side_b, tracks
 
 logger = logging.getLogger(__name__)
@@ -62,6 +63,10 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     ) as client:
         app.state.http_client = client
         app.state.adapters = build_adapters(settings)
+        # Shared by every request: live Side B lookups are cached per process.
+        app.state.live_cache = LiveCache(
+            settings.side_b_live_cache_ttl_sec, settings.side_b_live_cache_max_entries
+        )
         # Both indexes are built from the same rows, loaded once.
         rows = load_rows_safe(settings.dataset_path)
         app.state.feature_index, app.state.vector_index = _build_indexes(
