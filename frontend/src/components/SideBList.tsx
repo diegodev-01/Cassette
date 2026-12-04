@@ -1,6 +1,7 @@
 import { isPlayable } from "../domain/trackMeta";
 import { formatDuration } from "../lib/format";
 import type { SideBEntry } from "../types/sideB";
+import { FreshPickBadge } from "./FreshPickBadge";
 import { MoodDataBadge } from "./MoodDataBadge";
 import { AlbumArt } from "./TrackSearch";
 
@@ -12,7 +13,7 @@ interface SideBListProps {
 export function SideBList({ entries }: SideBListProps) {
   return (
     <ol aria-label="Side B tracklist" className="flex flex-col gap-2">
-      {entries.map(({ track, explainability_note }, index) => (
+      {entries.map(({ track, explainability_note, origin }, index) => (
         <li
           key={track.track_id}
           className="flex items-start gap-3 rounded border border-stone-700 bg-stone-800 p-2"
@@ -29,6 +30,7 @@ export function SideBList({ entries }: SideBListProps) {
                 {track.source_badge}
               </span>
               <MoodDataBadge track={track} />
+              <FreshPickBadge origin={origin} />
               {!isPlayable(track) && (
                 <>
                   {" · "}

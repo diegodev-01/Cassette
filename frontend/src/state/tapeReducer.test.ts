@@ -42,7 +42,7 @@ describe("tapeReducer", () => {
     it("ignores a track that is already on Side B", () => {
       const state = {
         ...withTracks(track("1")),
-        sideB: [{ track: track("2"), explainability_note: "n" }],
+        sideB: [{ track: track("2"), explainability_note: "n", origin: "catalog" as const }],
       };
       expect(tapeReducer(state, { type: "addTrack", track: track("2") })).toBe(state);
     });
@@ -50,7 +50,7 @@ describe("tapeReducer", () => {
     it("lets Side B fill its own capacity without blocking Side A", () => {
       const state = {
         ...initialTapeState,
-        sideB: [{ track: track("2", 1800), explainability_note: "n" }],
+        sideB: [{ track: track("2", 1800), explainability_note: "n", origin: "catalog" as const }],
       };
       expect(ids(tapeReducer(state, { type: "addTrack", track: track("1", 1800) }))).toEqual(["dz_1"]);
     });
@@ -97,7 +97,7 @@ describe("tapeReducer", () => {
         ...initialTapeState,
         format: "C-90",
         sideA: [track("1", 600)],
-        sideB: [{ track: track("2", 1801), explainability_note: "n" }],
+        sideB: [{ track: track("2", 1801), explainability_note: "n", origin: "catalog" as const }],
       };
       expect(tapeReducer(state, { type: "setFormat", format: "C-60" })).toBe(state);
     });
@@ -107,7 +107,7 @@ describe("tapeReducer", () => {
         ...initialTapeState,
         format: "C-90",
         sideA: [track("1", 1800)],
-        sideB: [{ track: track("2", 1800), explainability_note: "n" }],
+        sideB: [{ track: track("2", 1800), explainability_note: "n", origin: "catalog" as const }],
       };
       expect(tapeReducer(state, { type: "setFormat", format: "C-60" }).format).toBe("C-60");
     });
@@ -203,7 +203,7 @@ describe("tapeReducer", () => {
   });
 
   describe("Side B", () => {
-    const entry = (id: string) => ({ track: track(id), explainability_note: `note ${id}` });
+    const entry = (id: string) => ({ track: track(id), explainability_note: `note ${id}`, origin: "catalog" as const });
 
     it("setSideB replaces Side B and keeps Side A", () => {
       const state = { ...withTracks(track("1")), sideB: [entry("8")] };
@@ -221,7 +221,7 @@ describe("tapeReducer", () => {
   });
 
   describe("resetTape and stale Side B", () => {
-    const entry = (id: string) => ({ track: track(id), explainability_note: `note ${id}` });
+    const entry = (id: string) => ({ track: track(id), explainability_note: `note ${id}`, origin: "catalog" as const });
     const withSideB = (): TapeState =>
       tapeReducer(
         { ...withTracks(track("1"), track("2")), tapeId: "11111111-1111-4111-8111-111111111111", format: "C-90" },
@@ -280,7 +280,7 @@ describe("tapeReducer", () => {
   });
 
   describe("saved tapes", () => {
-    const entry = (id: string) => ({ track: track(id), explainability_note: `note ${id}` });
+    const entry = (id: string) => ({ track: track(id), explainability_note: `note ${id}`, origin: "catalog" as const });
     const TAPE = "11111111-1111-4111-8111-111111111111";
 
     it("loadTape replaces format, both sides and the tape id", () => {
@@ -321,14 +321,14 @@ describe("tapeReducer", () => {
         ...initialTapeState,
         tapeId: TAPE,
         sideA: [stale, track("2")],
-        sideB: [{ track: stale, explainability_note: "kept" }],
+        sideB: [{ track: stale, explainability_note: "kept", origin: "catalog" as const }],
       };
 
       it("swaps in fresh tracks on both sides and keeps notes and order", () => {
         const next = tapeReducer(open, { type: "refreshTracks", tapeId: TAPE, tracks: [fresh] });
         expect(next.sideA[0]).toBe(fresh);
         expect(ids(next)).toEqual(["dz_1", "dz_2"]);
-        expect(next.sideB[0]).toEqual({ track: fresh, explainability_note: "kept" });
+        expect(next.sideB[0]).toEqual({ track: fresh, explainability_note: "kept", origin: "catalog" });
       });
 
       it("never adds a track that is no longer on the tape", () => {

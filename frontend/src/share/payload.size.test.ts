@@ -66,7 +66,7 @@ function worstCase(kind: TextKind, withContact: boolean) {
   const tape: ShareableTape = {
     format: "C-90",
     side_a: ids.slice(0, 25).map((track_id) => ({ track_id })),
-    side_b: ids.slice(25).map((track_id) => ({ track_id, explainability_note: "" })),
+    side_b: ids.slice(25).map((track_id) => ({ track_id, explainability_note: "", origin: "catalog" })),
     design,
   };
 
@@ -151,7 +151,7 @@ describe("how many tracks fit in 1000 characters", () => {
       const tape: ShareableTape = {
         format: "C-90",
         side_a: ids.slice(0, half).map((track_id) => ({ track_id })),
-        side_b: ids.slice(half, count).map((track_id) => ({ track_id, explainability_note: "" })),
+        side_b: ids.slice(half, count).map((track_id) => ({ track_id, explainability_note: "", origin: "catalog" })),
         design: DEFAULT_TAPE_DESIGN,
       };
       if (!encodeShareUrl(tape, undefined, BASE).ok) break;

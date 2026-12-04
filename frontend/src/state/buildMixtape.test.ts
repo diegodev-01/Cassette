@@ -11,7 +11,7 @@ const state: TapeState = {
   ...initialTapeState,
   format: "C-90",
   sideA: [makeTrack({ track_id: "dz_1" }), makeTrack({ track_id: "it_2" })],
-  sideB: [{ track: makeTrack({ track_id: "dz_3" }), explainability_note: "Because." }],
+  sideB: [{ track: makeTrack({ track_id: "dz_3" }), explainability_note: "Because.", origin: "catalog" }],
 };
 
 describe("buildMixtape", () => {
@@ -28,9 +28,22 @@ describe("buildMixtape", () => {
     const tape = buildMixtape(state, DEFAULT_TAPE_DESIGN, undefined, NOW);
     expect(tape.format).toBe("C-90");
     expect(tape.side_a).toEqual([{ track_id: "dz_1" }, { track_id: "it_2" }]);
-    expect(tape.side_b).toEqual([{ track_id: "dz_3", explainability_note: "Because." }]);
+    expect(tape.side_b).toEqual([{ track_id: "dz_3", explainability_note: "Because.", origin: "catalog" }]);
     expect(JSON.stringify(tape)).not.toContain("playback");
     expect(JSON.stringify(tape)).not.toContain("cdnt-preview");
+  });
+
+  it("keeps the origin of each Side B entry", () => {
+    const mixed: TapeState = {
+      ...state,
+      sideB: [
+        { track: makeTrack({ track_id: "dz_3" }), explainability_note: "a", origin: "catalog" },
+        { track: makeTrack({ track_id: "dz_4" }), explainability_note: "Fresh pick: b", origin: "discovery" },
+      ],
+    };
+    const tape = buildMixtape(mixed, DEFAULT_TAPE_DESIGN, undefined, NOW);
+    expect(tape.side_b.map((entry) => entry.origin)).toEqual(["catalog", "discovery"]);
+    expect(parseMixtape(tape)).toEqual(tape);
   });
 
   it("has an empty side_b when there is no Side B", () => {

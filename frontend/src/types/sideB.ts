@@ -14,10 +14,20 @@ export type SideBReason =
   | "no_candidates"
   | "no_playable_matches";
 
-/** A Side B track plus the note that explains why it was picked. The note is not part of `Track`. */
+/**
+ * Where a Side B entry came from. `catalog`: picked from the mood dataset. `discovery`: a fresh
+ * pick found through an external catalog lookup.
+ */
+export type SideBOrigin = "catalog" | "discovery";
+
+/**
+ * A Side B track plus the note that explains why it was picked. The note and the origin are not
+ * part of `Track`.
+ */
 export interface SideBEntry {
   track: Track;
   explainability_note: string;
+  origin: SideBOrigin;
 }
 
 export interface RecommendSideBRequest {

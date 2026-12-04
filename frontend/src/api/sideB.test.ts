@@ -80,6 +80,31 @@ describe("recommendSideB", () => {
     ]);
   });
 
+  it("keeps origin: discovery and maps a missing or unknown origin to catalog", async () => {
+    mockFetch(async () =>
+      jsonResponse({
+        side_b_tracks: [
+          { ...entry("dz_1"), origin: "discovery" },
+          { ...entry("dz_2"), origin: "catalog" },
+          entry("dz_3"),
+          { ...entry("dz_4"), origin: "mystery" },
+          { ...entry("dz_5"), origin: null },
+          { ...entry("dz_6"), origin: 7 },
+        ],
+        reason: null,
+      }),
+    );
+    const result = await recommendSideB(request);
+    expect(result.side_b_tracks.map((e) => [e.track.track_id, e.origin])).toEqual([
+      ["dz_1", "discovery"],
+      ["dz_2", "catalog"],
+      ["dz_3", "catalog"],
+      ["dz_4", "catalog"],
+      ["dz_5", "catalog"],
+      ["dz_6", "catalog"],
+    ]);
+  });
+
   it.each([
     "insufficient_audio_features",
     "dataset_unavailable",

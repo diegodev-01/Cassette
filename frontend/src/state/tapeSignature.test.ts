@@ -16,12 +16,12 @@ describe("tape signature", () => {
   it("matches between a tape state and the Mixtape built from it", () => {
     const tape = state({
       format: "C-90",
-      sideB: [{ track: track("8"), explainability_note: "Similar mood." }],
+      sideB: [{ track: track("8"), explainability_note: "Similar mood.", origin: "catalog" }],
     });
     const mixtape = makeMixtape({
       format: "C-90",
       side_a: [{ track_id: "dz_1" }, { track_id: "dz_2" }],
-      side_b: [{ track_id: "dz_8", explainability_note: "Similar mood." }],
+      side_b: [{ track_id: "dz_8", explainability_note: "Similar mood.", origin: "catalog" }],
     });
     expect(stateSignature(tape, DEFAULT_TAPE_DESIGN)).toBe(mixtapeSignature(mixtape));
   });
@@ -35,7 +35,7 @@ describe("tape signature", () => {
     ["format", state({ format: "C-90" })],
     ["Side A order", state({ sideA: [track("2"), track("1")] })],
     ["Side A tracks", state({ sideA: [track("1")] })],
-    ["Side B", state({ sideB: [{ track: track("8"), explainability_note: "n" }] })],
+    ["Side B", state({ sideB: [{ track: track("8"), explainability_note: "n", origin: "catalog" }] })],
   ])("changes with the %s", (_name, changed) => {
     expect(stateSignature(changed, DEFAULT_TAPE_DESIGN)).not.toBe(
       stateSignature(state(), DEFAULT_TAPE_DESIGN),

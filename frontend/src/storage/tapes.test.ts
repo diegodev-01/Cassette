@@ -70,7 +70,7 @@ describe("saveTape and loadTape", () => {
     const tape = makeMixtape({
       format: "C-90",
       side_a: [{ track_id: "dz_1" }, { track_id: "dz_2" }],
-      side_b: [{ track_id: "dz_3", explainability_note: "Similar mood to your Side A." }],
+      side_b: [{ track_id: "dz_3", explainability_note: "Similar mood to your Side A.", origin: "catalog" }],
       design: { ...DEFAULT_TAPE_DESIGN, shell: "neon", dedication: "For you" },
     });
     await saveTape(tape, [track("1"), track("2"), track("3", { duration_sec: 301 })]);
@@ -83,6 +83,37 @@ describe("saveTape and loadTape", () => {
       duration_sec: 301,
       source_badge: "via Deezer",
     });
+  });
+
+  it("keeps the origin of Side B entries through save and load", async () => {
+    const tape = makeMixtape({
+      side_b: [
+        { track_id: "dz_3", explainability_note: "Fresh pick: more from Artist 1.", origin: "discovery" },
+        { track_id: "dz_4", explainability_note: "Similar mood.", origin: "catalog" },
+      ],
+    });
+    await saveTape(tape, [track("1"), track("2"), track("3"), track("4")]);
+
+    expect((await loadTape(tape.id))?.tape.side_b.map((e) => e.origin)).toEqual(["discovery", "catalog"]);
+    expect((await listTapes()).tapes[0].side_b.map((e) => e.origin)).toEqual(["discovery", "catalog"]);
+    const [stored] = await raw("tapes");
+    expect((stored.side_b as { origin: string }[]).map((e) => e.origin)).toEqual(["discovery", "catalog"]);
+  });
+
+  it("loads a tape saved before origin existed, as catalog, without a database upgrade", async () => {
+    await putRaw("tapes", {
+      ...makeMixtape(),
+      side_b: [{ track_id: "dz_3", explainability_note: "Similar mood to your Side A." }],
+    });
+
+    const loaded = await loadTape(makeMixtape().id);
+    expect(loaded?.tape.side_b).toEqual([
+      { track_id: "dz_3", explainability_note: "Similar mood to your Side A.", origin: "catalog" },
+    ]);
+    expect((await listTapes()).skipped).toBe(0);
+    const db = await openMixtapeDB();
+    expect(db.version).toBe(1);
+    db.close();
   });
 
   it("upserts: saving the same id again replaces the tape", async () => {
@@ -113,7 +144,7 @@ describe("saveTape and loadTape", () => {
 
   it("never persists playback: raw store contents carry no playback or URL", async () => {
     const tape = makeMixtape({
-      side_b: [{ track_id: "dz_3", explainability_note: "note" }],
+      side_b: [{ track_id: "dz_3", explainability_note: "note", origin: "catalog" }],
     });
     const tracks = [
       track("1"),

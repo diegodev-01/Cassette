@@ -147,6 +147,7 @@ export function useTapeLibrary({
           sideB: loaded.tape.side_b.map((entry) => ({
             track: lookup(entry.track_id),
             explainability_note: entry.explainability_note,
+            origin: entry.origin,
           })),
         });
         designDispatch({ type: "load", design: loaded.tape.design });
@@ -218,8 +219,12 @@ export function useTapeLibrary({
           tapeId: null,
           format: payload.format,
           sideA: payload.a.map(lookup),
-          // Side B notes are not shared.
-          sideB: (payload.b ?? []).map((trackId) => ({ track: lookup(trackId), explainability_note: "" })),
+          // Side B notes and origins are not shared.
+          sideB: (payload.b ?? []).map((trackId) => ({
+            track: lookup(trackId),
+            explainability_note: "",
+            origin: "catalog" as const,
+          })),
         });
         designDispatch({ type: "load", design: payload.d });
         // The shared tape is not saved, so it counts as unsaved changes until the user saves it.

@@ -46,7 +46,7 @@ async function addToSideA(user: ReturnType<typeof userEvent.setup>, results: Tra
 
 async function generateSideB(user: ReturnType<typeof userEvent.setup>, ids: string[]) {
   recommendMock.mockResolvedValue({
-    side_b_tracks: ids.map((id) => ({ track: track(id), explainability_note: `note ${id}` })),
+    side_b_tracks: ids.map((id) => ({ track: track(id), explainability_note: `note ${id}`, origin: "catalog" })),
     reason: null,
     profile_match: makeProfileMatch(),
   });

@@ -45,7 +45,7 @@ describe("App: player", () => {
 
   it("offers the flip once Side B is generated", async () => {
     recommendMock.mockResolvedValue({
-      side_b_tracks: [{ track: track("8", "Digital Love"), explainability_note: "Similar mood." }],
+      side_b_tracks: [{ track: track("8", "Digital Love"), explainability_note: "Similar mood.", origin: "catalog" }],
       reason: null,
       profile_match: makeProfileMatch(),
     });

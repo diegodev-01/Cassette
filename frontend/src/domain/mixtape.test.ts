@@ -10,10 +10,44 @@ describe("parseMixtape", () => {
   it("round-trips a valid mixtape through JSON", () => {
     const tape = makeMixtape({
       format: "C-90",
-      side_b: [{ track_id: "it_9", explainability_note: "Similar mood." }],
+      side_b: [{ track_id: "it_9", explainability_note: "Similar mood.", origin: "catalog" }],
     });
     expect(parseMixtape(JSON.parse(JSON.stringify(tape)))).toEqual(tape);
   });
+
+  it("keeps a discovery origin through JSON", () => {
+    const tape = makeMixtape({
+      side_b: [
+        { track_id: "dz_8", explainability_note: "Fresh pick: more.", origin: "discovery" },
+        { track_id: "dz_9", explainability_note: "Similar mood.", origin: "catalog" },
+      ],
+    });
+    expect(parseMixtape(JSON.parse(JSON.stringify(tape)))?.side_b.map((e) => e.origin)).toEqual([
+      "discovery",
+      "catalog",
+    ]);
+  });
+
+  it("reads an older tape without origin as catalog", () => {
+    const old = {
+      ...makeMixtape(),
+      side_b: [{ track_id: "dz_8", explainability_note: "Similar mood." }],
+    };
+    expect(parseMixtape(old)?.side_b).toEqual([
+      { track_id: "dz_8", explainability_note: "Similar mood.", origin: "catalog" },
+    ]);
+  });
+
+  it.each([["Discovery"], ["fresh"], [""], [null], [1], [{}], [["discovery"]]])(
+    "reads an unknown origin (%j) as catalog",
+    (origin) => {
+      const tape = {
+        ...makeMixtape(),
+        side_b: [{ track_id: "dz_8", explainability_note: "n", origin }],
+      };
+      expect(parseMixtape(tape)?.side_b[0].origin).toBe("catalog");
+    },
+  );
 
   it("accepts a tape without Side B and treats a missing side_b as none", () => {
     expect(parseMixtape(makeMixtape())?.side_b).toEqual([]);
@@ -45,7 +79,7 @@ describe("parseMixtape", () => {
   it("rejects an invalid track_id on either side", () => {
     expect(parseMixtape({ ...makeMixtape(), side_a: [{ track_id: "nope" }] })).toBeNull();
     expect(
-      parseMixtape({ ...makeMixtape(), side_b: [{ track_id: "xx_1", explainability_note: "n" }] }),
+      parseMixtape({ ...makeMixtape(), side_b: [{ track_id: "xx_1", explainability_note: "n", origin: "catalog" }] }),
     ).toBeNull();
   });
 
@@ -59,7 +93,7 @@ describe("parseMixtape", () => {
   it("allows exactly 100 tracks per side and rejects 101", () => {
     expect(parseMixtape(makeMixtape({ side_a: ids(100) }))?.side_a).toHaveLength(100);
     expect(parseMixtape(makeMixtape({ side_a: ids(101) }))).toBeNull();
-    const sideB = ids(101, "it").map((e) => ({ ...e, explainability_note: "n" }));
+    const sideB = ids(101, "it").map((e) => ({ ...e, explainability_note: "n", origin: "catalog" as const }));
     expect(parseMixtape(makeMixtape({ side_b: sideB }))).toBeNull();
   });
 
@@ -72,7 +106,7 @@ describe("parseMixtape", () => {
     const parsed = parseMixtape({
       ...makeMixtape(),
       design: { ...DEFAULT_TAPE_DESIGN, j_card: { ...DEFAULT_TAPE_DESIGN.j_card, title: "  Hi\u202E  there " } },
-      side_b: [{ track_id: "dz_5", explainability_note: " a\u0000b\n c " }],
+      side_b: [{ track_id: "dz_5", explainability_note: " a\u0000b\n c ", origin: "catalog" }],
     });
     expect(parsed?.design.j_card.title).toBe("Hi there");
     expect(parsed?.side_b[0].explainability_note).toBe("ab c");

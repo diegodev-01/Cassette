@@ -3,8 +3,10 @@
  * or `playback` URLs (design.md "Player and Sharing"). Track metadata is cached separately.
  */
 import { isOneOf, parseTapeDesign, sanitizeText, type TapeDesign } from "./design";
+import { parseOrigin } from "./sideBOrigin";
 import { TAPE_FORMAT_IDS, type TapeFormat } from "./tape";
 import { MAX_TRACKS_PER_SIDE, isTrackId } from "./trackId";
+import type { SideBOrigin } from "../types/sideB";
 
 export const MIXTAPE_SCHEMA_VERSION = 1 as const;
 
@@ -18,6 +20,8 @@ export interface SideAEntry {
 export interface SideBRef {
   readonly track_id: string;
   readonly explainability_note: string;
+  /** Older tapes have no `origin`: `parseMixtape` reads them as `catalog`. */
+  readonly origin: SideBOrigin;
 }
 
 export interface Mixtape {
@@ -96,6 +100,7 @@ export function parseMixtape(value: unknown): Mixtape | null {
       return {
         track_id: entry.track_id,
         explainability_note: sanitizeText(entry.explainability_note, MAX_NOTE_LENGTH),
+        origin: parseOrigin(entry.origin),
       };
     });
     if (!sideA || !sideB) return null;

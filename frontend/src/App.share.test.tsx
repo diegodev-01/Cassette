@@ -36,7 +36,7 @@ function sharedTape(overrides: Partial<ShareableTape> = {}): ShareableTape {
   return {
     format: "C-90",
     side_a: [{ track_id: "dz_1" }, { track_id: "dz_2" }],
-    side_b: [{ track_id: "dz_8", explainability_note: "" }],
+    side_b: [{ track_id: "dz_8", explainability_note: "", origin: "catalog" }],
     design: makeDesign({ j_card: { title: "Road trip", typography: "marker", ink: "blue" }, shell: "neon" }),
     ...overrides,
   };

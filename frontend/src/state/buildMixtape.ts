@@ -22,6 +22,7 @@ export function buildMixtape(
     side_b: tape.sideB.map((entry) => ({
       track_id: entry.track.track_id,
       explainability_note: entry.explainability_note,
+      origin: entry.origin,
     })),
     design: serializeTapeDesign(design),
     created_at: existing?.created_at ?? timestamp,

@@ -5,6 +5,7 @@ import * as resolveApi from "./api/resolve";
 import * as searchApi from "./api/search";
 import * as sideBApi from "./api/sideB";
 import App from "./App";
+import { openMixtapeDB } from "./storage/db";
 import { listTapes, loadTape, saveTape } from "./storage/tapes";
 import { TAPE_UUID, makeMixtape, makeProfileMatch, makeTrack } from "./test/fixtures";
 import type { SideBEntry } from "./types/sideB";
@@ -33,6 +34,7 @@ const track = (id: string, title = `Song ${id}`, duration_sec = 200) =>
 const sideBEntry = (id: string, note: string, duration_sec = 200): SideBEntry => ({
   track: track(id, `Song ${id}`, duration_sec),
   explainability_note: note,
+  origin: "catalog",
 });
 
 const sideBList = () => within(screen.getByRole("list", { name: "Side B tracklist" }));
@@ -123,8 +125,8 @@ describe("App: Side B", () => {
     // What is stored: references and notes, no track data and no URLs.
     const { tapes } = await listTapes();
     expect(tapes[0].side_b).toEqual([
-      { track_id: "dz_8", explainability_note: "Similar mood to your Side A." },
-      { track_id: "dz_9", explainability_note: "Flips the mood from valence 0.8 to 0.2." },
+      { track_id: "dz_8", explainability_note: "Similar mood to your Side A.", origin: "catalog" },
+      { track_id: "dz_9", explainability_note: "Flips the mood from valence 0.8 to 0.2.", origin: "catalog" },
     ]);
     const stored = await loadTape(tapes[0].id);
     expect(stored?.tracks.map((t) => t.track_id).sort()).toEqual(["dz_1", "dz_8", "dz_9"]);
@@ -144,6 +146,61 @@ describe("App: Side B", () => {
     expect(resolveMock.mock.calls[0][0]).toEqual(["dz_1", "dz_8", "dz_9"]);
     expect(await screen.findByText("Tape loaded.")).toBeInTheDocument();
     expect(sideBList().queryByText("Unavailable")).not.toBeInTheDocument();
+  });
+
+  it("keeps fresh picks through save and load, and shows the badge on the loaded tape", async () => {
+    recommendMock.mockResolvedValue({
+      side_b_tracks: [
+        sideBEntry("8", "Similar mood to your Side A."),
+        { ...sideBEntry("9", "Fresh pick: more from Daft Punk, found outside our mood catalog."), origin: "discovery" },
+      ],
+      reason: null,
+      profile_match: makeProfileMatch(),
+    });
+    const user = userEvent.setup();
+    const first = render(<App />);
+    await addToSideA(user, [track("1", "Around the World")]);
+    await user.click(screen.getByRole("button", { name: "Generate Side B" }));
+    await screen.findByRole("list", { name: "Side B tracklist" });
+    expect(sideBList().getAllByText("Fresh pick")).toHaveLength(1);
+    await user.click(screen.getByRole("button", { name: "Save tape" }));
+    await screen.findByText("Tape saved on this device.");
+
+    const { tapes } = await listTapes();
+    expect(tapes[0].side_b.map((e) => [e.track_id, e.origin])).toEqual([
+      ["dz_8", "catalog"],
+      ["dz_9", "discovery"],
+    ]);
+
+    first.unmount();
+    resolveMock.mockResolvedValue([track("1", "Around the World"), track("8"), track("9")]);
+    render(<App />);
+    await user.click(await screen.findByRole("button", { name: /^load/i }));
+    await screen.findByText("Tape loaded.");
+
+    const [catalog, fresh] = sideBList().getAllByRole("listitem");
+    expect(within(catalog).queryByText("Fresh pick")).not.toBeInTheDocument();
+    expect(within(fresh).getByText("Fresh pick")).toBeInTheDocument();
+  });
+
+  it("loads a saved tape from before origin existed, with no fresh pick badge", async () => {
+    await saveTape(makeMixtape(), [track("1"), track("2")]);
+    // The record as an older version wrote it: no `origin` on the Side B entry.
+    const db = await openMixtapeDB();
+    await db.put("tapes", {
+      ...makeMixtape(),
+      side_b: [{ track_id: "dz_3", explainability_note: "Deep cut note." }],
+    } as never);
+    db.close();
+    vi.spyOn(window.navigator, "onLine", "get").mockReturnValue(false);
+    const user = userEvent.setup();
+    render(<App />);
+
+    await user.click(await screen.findByRole("button", { name: /^load/i }));
+
+    expect(await screen.findByRole("list", { name: "Side B tracklist" })).toBeInTheDocument();
+    expect(sideBList().getByText("Deep cut note.")).toBeInTheDocument();
+    expect(sideBList().queryByText("Fresh pick")).not.toBeInTheDocument();
   });
 
   it("loads a tape without Side B as a tape without Side B", async () => {
@@ -172,7 +229,7 @@ describe("App: Side B", () => {
     await saveTape(
       makeMixtape({
         id: TAPE_UUID,
-        side_b: [{ track_id: "dz_3", explainability_note: "Deep cut note." }],
+        side_b: [{ track_id: "dz_3", explainability_note: "Deep cut note.", origin: "catalog" }],
       }),
       [track("1"), track("2"), track("3")],
     );

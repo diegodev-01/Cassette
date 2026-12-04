@@ -21,7 +21,7 @@ function tape(overrides: Partial<ShareableTape> & { a?: string[]; b?: string[] }
   return {
     format: "C-60",
     side_a: a.map((track_id) => ({ track_id })),
-    side_b: b.map((track_id) => ({ track_id, explainability_note: "note that is not shared" })),
+    side_b: b.map((track_id) => ({ track_id, explainability_note: "note that is not shared", origin: "catalog" })),
     design: DEFAULT_TAPE_DESIGN,
     ...rest,
   };
@@ -73,6 +73,28 @@ describe("encodeShareUrl", () => {
     const jsonB = JSON.parse(decompressFromEncodedURIComponent(withB.split("#s=")[1]));
     expect(jsonB.b).toEqual(["dz_8", "dz_9"]);
     expect(JSON.stringify(jsonB)).not.toContain("not shared");
+  });
+
+  it("does not carry the origin of Side B entries", () => {
+    const mixed: ShareableTape = {
+      ...tape(),
+      side_b: [
+        { track_id: "dz_8", explainability_note: "Fresh pick: more.", origin: "discovery" },
+        { track_id: "dz_9", explainability_note: "Similar mood.", origin: "catalog" },
+      ],
+    };
+    const plain: ShareableTape = {
+      ...mixed,
+      side_b: mixed.side_b.map((entry) => ({ ...entry, origin: "catalog" as const })),
+    };
+    const url = urlOf(encodeShareUrl(mixed, undefined, BASE));
+    expect(url).toBe(urlOf(encodeShareUrl(plain, undefined, BASE)));
+
+    const json = decompressFromEncodedURIComponent(url.split("#s=")[1]);
+    expect(JSON.parse(json).b).toEqual(["dz_8", "dz_9"]);
+    expect(json).not.toContain("origin");
+    expect(json).not.toContain("discovery");
+    expect(decodeSharePayload(url.slice(url.indexOf("#")))).toMatchObject({ b: ["dz_8", "dz_9"] });
   });
 
   it("serializes the design (sanitized) and drops any fragment already in baseUrl", () => {

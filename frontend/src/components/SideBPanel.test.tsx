@@ -24,6 +24,7 @@ const track = (id: string, overrides: Partial<Track> = {}) =>
 const entry = (id: string, note = `Because of ${id}.`, overrides: Partial<Track> = {}): SideBEntry => ({
   track: track(id, overrides),
   explainability_note: note,
+  origin: "catalog",
 });
 
 function Harness({ initial = {} }: { initial?: Partial<TapeState> }) {
@@ -525,6 +526,72 @@ describe("SideBPanel: mood data badge on Side B entries", () => {
     );
     expect(within(first).getByText("Has mood data")).toBeInTheDocument();
     expect(within(second).queryByText("Has mood data")).not.toBeInTheDocument();
+  });
+});
+
+describe("SideBPanel: fresh pick badge on Side B entries", () => {
+  const listItems = () =>
+    within(screen.getByRole("list", { name: "Side B tracklist" })).getAllByRole("listitem");
+
+  it("marks discovery entries with visible text and an accessible name, and not catalog entries", () => {
+    render(
+      <Harness
+        initial={{
+          ...withSideA(track("1")),
+          sideB: [
+            { ...entry("2", "Fresh pick: more from Artist 1, found outside our mood catalog."), origin: "discovery" },
+            entry("3"),
+          ],
+        }}
+      />,
+    );
+    const [fresh, catalog] = listItems();
+    expect(within(fresh).getByText("Fresh pick")).toBeVisible();
+    expect(within(fresh).getByText(/^Fresh pick, found outside the mood catalog$/)).toBeInTheDocument();
+    expect(within(catalog).queryByText("Fresh pick")).not.toBeInTheDocument();
+    expect(within(catalog).queryByText(/found outside the mood catalog/)).not.toBeInTheDocument();
+  });
+
+  it("is independent of the Mood data badge", () => {
+    const features = { energy: 0.5, valence: 0.4, tempo: 120 };
+    render(
+      <Harness
+        initial={{
+          ...withSideA(track("1")),
+          sideB: [
+            { ...entry("2", "n", { audio_features: features }), origin: "discovery" },
+            { ...entry("3"), origin: "discovery" },
+            entry("4", "n", { audio_features: features }),
+          ],
+        }}
+      />,
+    );
+    const [withBoth, freshOnly, moodOnly] = listItems();
+    expect(within(withBoth).getByText("Fresh pick")).toBeInTheDocument();
+    expect(within(withBoth).getByText("Has mood data")).toBeInTheDocument();
+    expect(within(freshOnly).getByText("Fresh pick")).toBeInTheDocument();
+    expect(within(freshOnly).queryByText("Has mood data")).not.toBeInTheDocument();
+    expect(within(moodOnly).queryByText("Fresh pick")).not.toBeInTheDocument();
+    expect(within(moodOnly).getByText("Has mood data")).toBeInTheDocument();
+  });
+
+  it("shows the badge for a generated result, and maps a response without origin to catalog", async () => {
+    const user = userEvent.setup();
+    recommendMock.mockResolvedValue({
+      side_b_tracks: [
+        { ...entry("2"), origin: "discovery" },
+        // What the API client returns for an older backend that sends no origin.
+        entry("3"),
+      ],
+      reason: null,
+      profile_match: makeProfileMatch(),
+    });
+    render(<Harness initial={withSideA(track("1"))} />);
+    await user.click(generate());
+    await screen.findByRole("list", { name: "Side B tracklist" });
+    const [fresh, catalog] = listItems();
+    expect(within(fresh).getByText("Fresh pick")).toBeInTheDocument();
+    expect(within(catalog).queryByText("Fresh pick")).not.toBeInTheDocument();
   });
 });
 

@@ -1,4 +1,5 @@
 import { config } from "../config";
+import { parseOrigin } from "../domain/sideBOrigin";
 import type {
   ProfileMatch,
   RecommendSideBRequest,
@@ -14,6 +15,7 @@ export type {
   RecommendSideBRequest,
   RecommendSideBResponse,
   SideBEntry,
+  SideBOrigin,
   SideBReason,
 } from "../types/sideB";
 
@@ -94,7 +96,8 @@ function isEntry(value: unknown): value is SideBEntry {
  * When `side_b_tracks` is empty, `reason` says why. An unknown reason becomes `null`.
  * A missing or malformed `profile_match` (an older backend) counts every Side A track as exact, so
  * no profile line is shown. The older `{matched, ignored}` shape is read as `exact` and `ignored`.
- * An aborted request rejects with the original `AbortError`.
+ * An aborted request rejects with the original `AbortError`. Each entry's `origin` is `catalog`
+ * unless the backend says `discovery`: a missing or unknown value maps to `catalog`.
  */
 export async function recommendSideB(
   request: RecommendSideBRequest,
@@ -134,5 +137,10 @@ export async function recommendSideB(
     ignored: 0,
     estimated_by: { artist: 0, genre: 0, default: 0 },
   };
-  return { side_b_tracks: body.side_b_tracks, reason, profile_match };
+  // A missing or unknown `origin` (an older backend) is a catalog pick.
+  const side_b_tracks = body.side_b_tracks.map((entry) => ({
+    ...entry,
+    origin: parseOrigin((entry as { origin?: unknown }).origin),
+  }));
+  return { side_b_tracks, reason, profile_match };
 }

@@ -57,6 +57,7 @@ export default function App() {
             side_b: state.sideB.map((entry) => ({
               track_id: entry.track.track_id,
               explainability_note: entry.explainability_note,
+              origin: entry.origin,
             })),
             design,
           },
