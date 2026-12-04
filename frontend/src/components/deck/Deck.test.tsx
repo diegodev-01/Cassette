@@ -304,12 +304,15 @@ describe("Deck", () => {
       expect(keywell.parentElement).toBe(main.parentElement);
     });
 
-    it("keeps the hiss toggle and the equalizer in the telemetry column", () => {
+    it("keeps the hiss toggle, the equalizer and the flip button in a row under the telemetry", () => {
       const { container } = renderDeck([track(1)]);
+      const main = container.querySelector(".deck-main")!;
       const side = container.querySelector(".deck-side")!;
-      expect(side.contains(screen.getByRole("checkbox", { name: "Analog hiss" }))).toBe(true);
-      expect(side.contains(screen.getByTestId("eq"))).toBe(true);
-      expect(side.contains(button("No Side B"))).toBe(true);
+      const hiss = screen.getByRole("checkbox", { name: "Analog hiss" });
+      for (const control of [hiss, screen.getByTestId("eq"), button("No Side B")]) {
+        expect(main.contains(control)).toBe(true);
+        expect(side.contains(control)).toBe(false);
+      }
     });
 
     it("shows the status as PLAY, PAUSE and STOP in the telemetry", async () => {
