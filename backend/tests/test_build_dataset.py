@@ -759,3 +759,73 @@ def test_per_genre_cap_and_spread_order_are_deterministic():
 def test_dataset_row_import_is_the_loader_schema():
     # The script must validate with the same class the loader uses.
     assert bd.DatasetRow is DatasetRow
+
+
+# --- output is unchanged by moving the heuristics to app/dataset/heuristics ---
+
+# Captured from the builder before the heuristics moved out of it.
+GOLDEN_ROWS = [
+    (
+        bd.Candidate(
+            "deezer", "3135556", "Daft Punk", "Harder, Better, Faster, Stronger",
+            "electronic", 123.4, "deezer_bpm", 226, 810329.0, gain=-12.4,
+        ),
+        {"energy": "0.591", "valence": "0.499", "danceability": "0.760", "tempo": "123.4"},
+    ),
+    (
+        bd.Candidate(
+            "audius", "3AMEjOV", "artikko", "aloe vera", "electronic",
+            151.0, "audius_bpm", 211, 369.0, mood="fiery", mode="minor",
+        ),
+        {"energy": "0.915", "valence": "0.531", "danceability": "0.612", "tempo": "151.0"},
+    ),
+    (
+        bd.Candidate(
+            "deezer", "99", "Some Jazz", "Blue", "jazz",
+            76.0, "deezer_bpm_halved", 300, 1000.0,
+        ),
+        {"energy": "0.276", "valence": "0.440", "danceability": "0.453", "tempo": "76.0"},
+    ),
+    (
+        bd.Candidate(
+            "audius", "77", "X", "Y", "unknown-genre",
+            110.0, "audius_bpm", 100, None, mood="melancholy", mode="major",
+        ),
+        {"energy": "0.356", "valence": "0.312", "danceability": "0.659", "tempo": "110.0"},
+    ),
+]
+
+
+@pytest.mark.parametrize(("candidate", "expected"), GOLDEN_ROWS)
+def test_builder_output_matches_the_pre_move_golden_values(candidate, expected):
+    cells = bd.map_candidate(candidate, 42)
+    assert {key: cells[key] for key in expected} == expected
+
+
+def test_a_full_builder_row_is_byte_identical_to_before_the_move():
+    cells = bd.map_candidate(GOLDEN_ROWS[1][0], 42)
+    assert cells == {
+        "track_id": "au3AMEjOV",
+        "artist": "artikko",
+        "title": "aloe vera",
+        "energy": "0.915",
+        "valence": "0.531",
+        "tempo": "151.0",
+        "danceability": "0.612",
+        "tags": "electronic|fiery",
+        "duration_sec": "211",
+        "popularity": "42",
+        "feature_source": (
+            "tempo:audius_bpm;energy:heuristic;valence:heuristic;"
+            "danceability:heuristic;popularity:audius_play_count;model:heuristic_v1"
+        ),
+    }
+
+
+def test_the_builder_shares_the_heuristic_tables_with_the_engine_module():
+    from app.dataset import heuristics
+
+    assert bd.GENRE_PRIORS is heuristics.GENRE_PRIORS
+    assert bd.GENRE_BPM_RANGE is heuristics.GENRE_BPM_RANGE
+    assert bd.MOOD_ENERGY_DELTA is heuristics.MOOD_ENERGY_DELTA
+    assert bd.estimate_energy is heuristics.estimate_energy
