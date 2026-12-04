@@ -100,7 +100,15 @@ end note
 class SideBEntry {
     +Track track
     +string explainability_note
+    +string origin
 }
+
+note right of SideBEntry
+  origin es "catalog" o "discovery".
+  catalog: candidato del dataset.
+  discovery: pick fresco encontrado en un
+  catálogo externo (Deezer).
+end note
 
 enum ShellStyle {
     CLEAR_90S
