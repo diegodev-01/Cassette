@@ -94,6 +94,21 @@ class Settings(BaseSettings):
     # or empty.
     allowed_origins: Annotated[list[str] | None, NoDecode] = None
 
+    # Reverse proxies in front of the app whose `X-Forwarded-For` entry is
+    # trusted for the client IP (see `app.net.client_ip`). 0 uses the socket
+    # address. On Render set 1: the platform's proxy appends the address it
+    # saw, and the entries before it are whatever the client sent.
+    trusted_proxy_hops: int = Field(default=0, ge=0, le=3)
+
+    # Per-IP rate limits (see `app.net.rate_limit`): requests per minute for
+    # each route group. In memory, per process.
+    rate_limit_enabled: bool = True
+    rate_limit_search_per_min: int = Field(default=60, ge=1, le=1000)
+    rate_limit_resolve_per_min: int = Field(default=30, ge=1, le=1000)
+    rate_limit_side_b_per_min: int = Field(default=10, ge=1, le=1000)
+    rate_limit_replace_per_min: int = Field(default=30, ge=1, le=1000)
+    rate_limit_telemetry_per_min: int = Field(default=120, ge=1, le=1000)
+
     spotify_client_id: SecretStr | None = None
     spotify_client_secret: SecretStr | None = None
     soundcloud_client_id: SecretStr | None = None
@@ -108,6 +123,17 @@ class Settings(BaseSettings):
     # Local audio-features dataset (.csv or .json). Optional: without it,
     # `audio_features` stays null. Loading from S3 arrives in a later task.
     dataset_path: Path | None = None
+
+    @property
+    def rate_limits(self) -> dict[str, int]:
+        """Requests per minute by route group."""
+        return {
+            "search": self.rate_limit_search_per_min,
+            "resolve": self.rate_limit_resolve_per_min,
+            "side_b": self.rate_limit_side_b_per_min,
+            "replace": self.rate_limit_replace_per_min,
+            "telemetry": self.rate_limit_telemetry_per_min,
+        }
 
     @field_validator("cors_origins", mode="before")
     @classmethod

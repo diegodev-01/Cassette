@@ -16,6 +16,7 @@ from app.dataset import (
     load_rows_safe,
 )
 from app.logging_config import configure_logging
+from app.net.rate_limit import RateLimiter
 from app.recommender import VectorIndex, build_vector_index
 from app.recommender.live_cache import LiveCache
 from app.routers import search, side_b, tracks
@@ -58,6 +59,12 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     if settings.origins_conflict:
         # Names only: the values are never logged.
         logger.warning("ALLOWED_ORIGINS and CORS_ORIGINS are both set; using ALLOWED_ORIGINS")
+    # Per-process limiter, keyed by a hash of the client IP (see `app.net`).
+    app.state.rate_limiter = RateLimiter(
+        settings.rate_limits,
+        enabled=settings.rate_limit_enabled,
+        trusted_hops=settings.trusted_proxy_hops,
+    )
     # One shared client for all sources; per-source timeouts are enforced by
     # the aggregator.
     async with httpx.AsyncClient(
@@ -86,6 +93,8 @@ app.add_middleware(
     allow_credentials=CORS_ALLOW_CREDENTIALS,
     allow_methods=["*"],
     allow_headers=["*"],
+    # Lets the browser read the rate-limit headers.
+    expose_headers=["Retry-After", "X-RateLimit-Limit", "X-RateLimit-Remaining"],
 )
 
 app.include_router(search.router)

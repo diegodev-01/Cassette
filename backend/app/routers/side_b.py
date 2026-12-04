@@ -12,6 +12,7 @@ from app.models.side_b import (
     ReplaceSideBRequest,
     ReplaceSideBResponse,
 )
+from app.net.rate_limit import rate_limit
 from app.recommender import VectorIndex
 from app.recommender.discovery import LiveDiscovery
 from app.recommender.live_cache import LiveCache
@@ -52,7 +53,11 @@ def _live_provider(
     )
 
 
-@router.post("/recommend-side-b", response_model=RecommendSideBResponse)
+@router.post(
+    "/recommend-side-b",
+    response_model=RecommendSideBResponse,
+    dependencies=[Depends(rate_limit("side_b"))],
+)
 async def recommend_side_b(
     body: RecommendSideBRequest,
     client: Annotated[httpx.AsyncClient, Depends(get_http_client)],
@@ -79,7 +84,11 @@ async def recommend_side_b(
     )
 
 
-@router.post("/recommend-side-b/replace", response_model=ReplaceSideBResponse)
+@router.post(
+    "/recommend-side-b/replace",
+    response_model=ReplaceSideBResponse,
+    dependencies=[Depends(rate_limit("replace"))],
+)
 async def replace_side_b_track(
     body: ReplaceSideBRequest,
     client: Annotated[httpx.AsyncClient, Depends(get_http_client)],

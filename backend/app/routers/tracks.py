@@ -9,6 +9,7 @@ from app.aggregator.lookup import resolve_track_ids
 from app.config import Settings, get_settings
 from app.dataset import FeatureIndex
 from app.models.track import TRACK_ID_PATTERN, Track
+from app.net.rate_limit import rate_limit
 from app.routers.search import get_adapters, get_feature_index, get_http_client
 
 router = APIRouter()
@@ -26,7 +27,11 @@ class ResolveResponse(BaseModel):
     tracks: list[Track]
 
 
-@router.post("/tracks/resolve", response_model=ResolveResponse)
+@router.post(
+    "/tracks/resolve",
+    response_model=ResolveResponse,
+    dependencies=[Depends(rate_limit("resolve"))],
+)
 async def resolve_tracks(
     body: ResolveRequest,
     client: Annotated[httpx.AsyncClient, Depends(get_http_client)],

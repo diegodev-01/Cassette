@@ -34,3 +34,22 @@ def _fresh_live_cache():
     yield
     if hasattr(app.state, "live_cache"):
         del app.state.live_cache
+
+
+@pytest.fixture(autouse=True)
+def _fresh_app_state():
+    """Per-process objects the lifespan puts on the shared `app` must not leak.
+
+    A limiter left behind by a lifespan test would throttle every later test.
+    Tests that need one set it themselves.
+    """
+    from app.main import app
+
+    def clear() -> None:
+        for name in ("rate_limiter",):
+            if hasattr(app.state, name):
+                delattr(app.state, name)
+
+    clear()
+    yield
+    clear()

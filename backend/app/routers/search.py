@@ -8,6 +8,7 @@ from app.aggregator import aggregate
 from app.aggregator.base import SourceAdapter
 from app.config import Settings, get_settings
 from app.dataset import FeatureIndex, enrich_tracks
+from app.net.rate_limit import rate_limit
 from app.models.track import Track
 from app.recommender import VectorIndex
 from app.recommender.live_cache import LiveCache
@@ -50,7 +51,11 @@ def get_live_cache(
     return cache
 
 
-@router.get("/search", response_model=SearchResponse)
+@router.get(
+    "/search",
+    response_model=SearchResponse,
+    dependencies=[Depends(rate_limit("search"))],
+)
 async def search(
     q: Annotated[str, Query(min_length=1, max_length=200, pattern=r"\S")],
     client: Annotated[httpx.AsyncClient, Depends(get_http_client)],
