@@ -17,6 +17,7 @@ import { CSS } from "@dnd-kit/utilities";
 import { isPlayable } from "../domain/trackMeta";
 import { formatDuration } from "../lib/format";
 import type { Track } from "../types/track";
+import { CloseIcon } from "./icons";
 import { AlbumArt } from "./TrackSearch";
 
 interface SideAListProps {
@@ -117,7 +118,9 @@ function SortableTrackRow({ track, index, onRemove }: SortableTrackRowProps) {
         onClick={() => onRemove(track.track_id)}
         className="shrink-0 rounded border border-stone-600 px-3 py-1 font-mono text-sm text-stone-300 hover:border-red-400 hover:text-red-300 focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-200"
       >
-        Remove<span className="sr-only"> {track.title}</span>
+        <span className="max-sm:sr-only">Remove</span>
+        <span className="sm:hidden"><CloseIcon /></span>
+        <span className="sr-only"> {track.title}</span>
       </button>
     </li>
   );

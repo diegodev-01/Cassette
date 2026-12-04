@@ -234,7 +234,9 @@ export function Player({ sideA, sideB = NO_TRACKS, design, deps }: PlayerProps) 
         Press and hold to scrub through the track.
       </p>
 
-      <TapeEq engine={engine} running={state.status === "playing"} />
+      <div className="hidden sm:block">
+        <TapeEq engine={engine} running={state.status === "playing"} />
+      </div>
 
       <label className="flex w-fit cursor-pointer items-center gap-2 font-mono text-sm text-stone-300">
         <input

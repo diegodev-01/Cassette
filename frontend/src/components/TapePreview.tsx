@@ -26,7 +26,7 @@ export function TapePreview({ design, engine }: TapePreviewProps) {
     <figure data-shell={design.shell} className="flex flex-col gap-2">
       <div
         aria-hidden="true"
-        className={`relative mx-auto flex aspect-[8/5] w-full max-w-sm flex-col gap-3 overflow-hidden rounded-xl border-2 p-4 shadow-[0_18px_30px_-12px_rgb(0_0_0/0.7)] ${theme.body}`}
+        className={`relative mx-auto flex aspect-[8/5] w-full max-w-[15rem] sm:max-w-sm flex-col gap-3 overflow-hidden rounded-xl border-2 p-4 shadow-[0_18px_30px_-12px_rgb(0_0_0/0.7)] ${theme.body}`}
       >
         {/* Gloss across the top of the shell, and the four corner screws. */}
         <div className="pointer-events-none absolute inset-x-0 top-0 h-1/2 bg-gradient-to-b from-white/15 to-transparent" />

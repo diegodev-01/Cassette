@@ -41,7 +41,10 @@ export function TrackSearch({ onAdd, getAddAvailability = ALWAYS_AVAILABLE }: Tr
       </div>
 
       {search.status === "success" && search.tracks.length > 0 && (
-        <ul aria-label="Search results" className="flex flex-col gap-2">
+        <ul
+          aria-label="Search results"
+          className="flex max-h-[26rem] flex-col gap-2 overflow-y-auto overscroll-contain pr-1 sm:max-h-[32rem]"
+        >
           {search.tracks.map((track) => (
             <TrackResult
               key={track.track_id}
@@ -90,14 +93,18 @@ function TrackResult({ track, availability, onAdd }: TrackResultProps) {
         onClick={() => onAdd(track)}
         className="shrink-0 rounded bg-amber-500 px-3 py-1 font-mono text-sm font-bold text-stone-900 hover:bg-amber-400 focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-200 disabled:cursor-not-allowed disabled:bg-stone-700 disabled:text-stone-400"
       >
-        Add<span className="sr-only"> {track.title}</span> to Side A
+        Add<span className="sr-only"> {track.title}</span>
+        <span className="max-sm:sr-only"> to Side A</span>
       </button>
     </li>
   );
 }
 
 export function AlbumArt({ track }: { track: Track }) {
-  if (!track.album_art_url) {
+  // The URL that failed to load. Keeping the URL (not a flag) means a new cover gets a fresh try.
+  const [failedUrl, setFailedUrl] = useState<string | null>(null);
+
+  if (!track.album_art_url || failedUrl === track.album_art_url) {
     return (
       <div
         data-testid="album-art-placeholder"
@@ -113,6 +120,7 @@ export function AlbumArt({ track }: { track: Track }) {
       src={track.album_art_url}
       alt={`Album art for ${track.title}`}
       loading="lazy"
+      onError={() => setFailedUrl(track.album_art_url)}
       className="h-12 w-12 shrink-0 rounded object-cover"
     />
   );
