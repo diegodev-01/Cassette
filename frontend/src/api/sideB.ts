@@ -5,6 +5,8 @@ import type {
   ProfileMatch,
   RecommendSideBRequest,
   RecommendSideBResponse,
+  ReplaceSideBRequest,
+  ReplaceSideBResponse,
   SideBEntry,
   SideBReason,
   SourceMix,
@@ -17,6 +19,9 @@ export type {
   ProfileMatch,
   RecommendSideBRequest,
   RecommendSideBResponse,
+  ReplaceReason,
+  ReplaceSideBRequest,
+  ReplaceSideBResponse,
   SideBEntry,
   SideBOrigin,
   SideBReason,
@@ -193,6 +198,64 @@ export async function recommendSideB(
     reason,
     profile_match,
     source_mix: parseSourceMix(body.source_mix, side_b_tracks),
+    fallback_reason: parseFallbackReason(body.fallback_reason),
+  };
+}
+
+/**
+ * Calls `POST /recommend-side-b/replace` to swap one track of the current Side B. The answer has
+ * the replacement `entry`, or `entry: null` with `reason: "no_replacement"` when nothing else fits
+ * (a normal result, not an error). A missing or malformed `profile_match` is read as in
+ * `recommendSideB`, and an unknown `fallback_reason` is `none`. The entry's `origin` is read the
+ * same way. A network failure, a non-2xx status (including 422) or a malformed body throws
+ * `SideBUnavailableError`, and an aborted request rejects with the original `AbortError`.
+ */
+export async function replaceSideBTrack(
+  request: ReplaceSideBRequest,
+  { signal }: RecommendOptions = {},
+): Promise<ReplaceSideBResponse> {
+  let response: Response;
+  try {
+    response = await fetch(`${config.apiBaseUrl}/recommend-side-b/replace`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(request),
+      signal,
+    });
+  } catch (error) {
+    if (signal?.aborted) throw error;
+    throw new SideBUnavailableError();
+  }
+
+  if (!response.ok) throw new SideBUnavailableError();
+
+  type Body = {
+    entry?: unknown;
+    reason?: unknown;
+    profile_match?: unknown;
+    fallback_reason?: unknown;
+  };
+  let body: Body;
+  try {
+    body = (await response.json()) as Body;
+  } catch (error) {
+    if (signal?.aborted) throw error;
+    throw new SideBUnavailableError();
+  }
+  if (!isRecord(body)) throw new SideBUnavailableError();
+
+  const hasEntry = body.entry !== null && body.entry !== undefined;
+  if (hasEntry && !isEntry(body.entry)) throw new SideBUnavailableError();
+
+  return {
+    entry: hasEntry ? readEntry(body.entry) : null,
+    reason: hasEntry ? null : "no_replacement",
+    profile_match: parseProfileMatch(body.profile_match) ?? {
+      exact: request.side_a_tracks.length,
+      estimated: 0,
+      ignored: 0,
+      estimated_by: { artist: 0, genre: 0, default: 0 },
+    },
     fallback_reason: parseFallbackReason(body.fallback_reason),
   };
 }

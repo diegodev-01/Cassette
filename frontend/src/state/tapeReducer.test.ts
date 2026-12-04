@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
+import { DEFAULT_TAPE_DESIGN } from "../domain/design";
 import { makeTrack } from "../test/fixtures";
+import { stateSignature } from "./tapeSignature";
 import { initialTapeState, isSideBStale, tapeReducer, type TapeState } from "./tapeReducer";
 
 const track = (id: string, duration_sec = 200) =>
@@ -346,6 +348,72 @@ describe("tapeReducer", () => {
           tapeReducer(initialTapeState, { type: "refreshTracks", tapeId: TAPE, tracks: [fresh] }),
         ).toBe(initialTapeState);
       });
+    });
+  });
+  describe("replaceSideBEntry", () => {
+    const entry = (id: string, origin: "live" | "catalog" = "catalog", note = `note ${id}`) => ({
+      track: track(id),
+      explainability_note: note,
+      origin,
+    });
+    const withSideB = (...ids: string[]): TapeState => ({
+      ...withTracks(track("1")),
+      sideB: ids.map((id) => entry(id)),
+      sideBBasis: ["dz_1"],
+    });
+
+    it("swaps the entry at the index in place, with its new note and origin", () => {
+      const state = withSideB("8", "9", "10");
+      const next = tapeReducer(state, {
+        type: "replaceSideBEntry",
+        index: 1,
+        trackId: "dz_9",
+        entry: entry("20", "live", "new note"),
+      });
+      expect(next.sideB.map((e) => e.track.track_id)).toEqual(["dz_8", "dz_20", "dz_10"]);
+      expect(next.sideB[1]).toMatchObject({ explainability_note: "new note", origin: "live" });
+      expect(next.sideB[0]).toBe(state.sideB[0]);
+      expect(next.sideB[2]).toBe(state.sideB[2]);
+      expect(next.sideBBasis).toEqual(["dz_1"]);
+      expect(next.sideA).toBe(state.sideA);
+    });
+
+    it("does not change the state it was given", () => {
+      const state = withSideB("8", "9");
+      tapeReducer(state, { type: "replaceSideBEntry", index: 0, trackId: "dz_8", entry: entry("20") });
+      expect(state.sideB.map((e) => e.track.track_id)).toEqual(["dz_8", "dz_9"]);
+    });
+
+    it.each([[-1], [2], [0.5], [Number.NaN]])("ignores the out-of-range index %s", (index) => {
+      const state = withSideB("8", "9");
+      expect(
+        tapeReducer(state, { type: "replaceSideBEntry", index, trackId: "dz_8", entry: entry("20") }),
+      ).toBe(state);
+    });
+
+    it("ignores an answer for a track that is no longer at that index", () => {
+      const state = withSideB("8", "9");
+      expect(
+        tapeReducer(state, { type: "replaceSideBEntry", index: 0, trackId: "dz_9", entry: entry("20") }),
+      ).toBe(state);
+    });
+
+    it("ignores a replacement that is already on Side B at another index", () => {
+      const state = withSideB("8", "9");
+      expect(
+        tapeReducer(state, { type: "replaceSideBEntry", index: 0, trackId: "dz_8", entry: entry("9") }),
+      ).toBe(state);
+    });
+
+    it("changes the signature the editor compares, so the tape counts as edited", () => {
+      const state = withSideB("8", "9");
+      const next = tapeReducer(state, {
+        type: "replaceSideBEntry",
+        index: 0,
+        trackId: "dz_8",
+        entry: entry("20"),
+      });
+      expect(stateSignature(next, DEFAULT_TAPE_DESIGN)).not.toBe(stateSignature(state, DEFAULT_TAPE_DESIGN));
     });
   });
 });

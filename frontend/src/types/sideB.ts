@@ -89,3 +89,28 @@ export interface RecommendSideBResponse {
   /** Why the catalog filled in. An unknown value reads as `none`. */
   fallback_reason: FallbackReason;
 }
+
+/** Why `POST /recommend-side-b/replace` gave no entry. */
+export type ReplaceReason = "no_replacement";
+
+/** Mirrors `POST /recommend-side-b/replace`: swap one track of a Side B. */
+export interface ReplaceSideBRequest {
+  side_a_tracks: Track[];
+  intent: Intent;
+  /** Full Side B capacity in seconds, 60 to 2700. */
+  max_side_sec: number;
+  /** The current Side B in tape order, up to 60 tracks. */
+  side_b_tracks: Track[];
+  /** Index in `side_b_tracks` of the track to replace. */
+  replace_index: number;
+  /** Tracks that must not come back, up to 300 `track_id`s. */
+  exclude_track_ids?: string[];
+}
+
+export interface ReplaceSideBResponse {
+  /** The replacement, or `null` when nothing fits (`reason` is then `no_replacement`). */
+  entry: SideBEntry | null;
+  reason: ReplaceReason | null;
+  profile_match: ProfileMatch;
+  fallback_reason: FallbackReason;
+}

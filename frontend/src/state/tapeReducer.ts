@@ -24,6 +24,12 @@ export type TapeAction =
   /** Replaces Side B with generated entries. An empty list clears it. */
   | { type: "setSideB"; entries: SideBEntry[] }
   | { type: "clearSideB" }
+  /**
+   * Swaps the Side B entry at `index` for `entry`, in place. Ignored unless the entry at `index`
+   * is still the track `trackId` (Side B changed while the replacement was being fetched), and
+   * unless the new track is not already on Side B.
+   */
+  | { type: "replaceSideBEntry"; index: number; trackId: string; entry: SideBEntry }
   /** Replaces the whole tape with a saved one, or with an unsaved one when `tapeId` is `null`. */
   | { type: "loadTape"; tapeId: string | null; format: TapeFormat; sideA: Track[]; sideB: SideBEntry[] }
   /** The tape was written to storage under this id. */
@@ -90,6 +96,19 @@ export function tapeReducer(state: TapeState, action: TapeAction): TapeState {
         sideB: action.entries,
         sideBBasis: action.entries.length === 0 ? null : sideAIds(state.sideA),
       };
+    }
+    case "replaceSideBEntry": {
+      const { index, trackId, entry } = action;
+      if (!isIndex(index, state.sideB.length) || state.sideB[index].track.track_id !== trackId) {
+        return state;
+      }
+      const incoming = entry.track.track_id;
+      if (state.sideB.some((other, i) => i !== index && other.track.track_id === incoming)) {
+        return state;
+      }
+      const sideB = [...state.sideB];
+      sideB[index] = entry;
+      return { ...state, sideB };
     }
     case "clearSideB": {
       return state.sideB.length === 0 ? state : { ...state, sideB: [], sideBBasis: null };

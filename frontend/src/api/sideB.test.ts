@@ -1,8 +1,13 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { config } from "../config";
 import { makeProfileMatch, makeTrack } from "../test/fixtures";
-import type { ProfileMatch, RecommendSideBRequest, RecommendSideBResponse } from "../types/sideB";
-import { SideBUnavailableError, recommendSideB } from "./sideB";
+import type {
+  ProfileMatch,
+  RecommendSideBRequest,
+  RecommendSideBResponse,
+  ReplaceSideBRequest,
+} from "../types/sideB";
+import { SideBUnavailableError, recommendSideB, replaceSideBTrack } from "./sideB";
 
 function mockFetch(impl: (...args: Parameters<typeof fetch>) => Promise<Response>) {
   const fn = vi.fn(impl);
@@ -298,6 +303,126 @@ describe("recommendSideB", () => {
       throw init?.signal?.reason;
     });
     await expect(recommendSideB(request, { signal: controller.signal })).rejects.toMatchObject({
+      name: "AbortError",
+    });
+  });
+});
+
+describe("replaceSideBTrack", () => {
+  const replaceRequest: ReplaceSideBRequest = {
+    side_a_tracks: [makeTrack({ track_id: "dz_1" })],
+    intent: "SAME_VIBE",
+    max_side_sec: 1800,
+    side_b_tracks: [makeTrack({ track_id: "dz_8" }), makeTrack({ track_id: "dz_9" })],
+    replace_index: 1,
+    exclude_track_ids: ["dz_30"],
+  };
+
+  it("POSTs the request as JSON to /recommend-side-b/replace and passes the signal", async () => {
+    const fetchMock = mockFetch(async () => jsonResponse({ entry: { ...entry("dz_5"), origin: "live" } }));
+    const controller = new AbortController();
+
+    await replaceSideBTrack(replaceRequest, { signal: controller.signal });
+
+    const [url, init] = fetchMock.mock.calls[0];
+    expect(url).toBe(`${config.apiBaseUrl}/recommend-side-b/replace`);
+    expect(init?.method).toBe("POST");
+    expect(init?.headers).toEqual({ "Content-Type": "application/json" });
+    expect(init?.signal).toBe(controller.signal);
+    expect(JSON.parse(init?.body as string)).toEqual(JSON.parse(JSON.stringify(replaceRequest)));
+  });
+
+  it("returns the replacement with its note and origin, and the profile and fallback", async () => {
+    mockFetch(async () =>
+      jsonResponse({
+        entry: { ...entry("dz_5", "Smooth."), origin: "live" },
+        reason: null,
+        profile_match: makeProfileMatch({ exact: 3 }),
+        fallback_reason: "too_few_live",
+      }),
+    );
+    const result = await replaceSideBTrack(replaceRequest);
+    expect(result.entry).toMatchObject({ explainability_note: "Smooth.", origin: "live" });
+    expect(result.entry?.track.track_id).toBe("dz_5");
+    expect(result.reason).toBeNull();
+    expect(result.profile_match).toEqual(makeProfileMatch({ exact: 3 }));
+    expect(result.fallback_reason).toBe("too_few_live");
+  });
+
+  it.each([
+    ["live", "live"],
+    ["discovery", "live"],
+    ["catalog", "catalog"],
+    [undefined, "catalog"],
+    ["mystery", "catalog"],
+  ])("reads the entry origin %j as %s", async (origin, expected) => {
+    mockFetch(async () => jsonResponse({ entry: { ...entry("dz_5"), origin } }));
+    expect((await replaceSideBTrack(replaceRequest)).entry?.origin).toBe(expected);
+  });
+
+  it("returns no entry and no_replacement when nothing fits", async () => {
+    mockFetch(async () =>
+      jsonResponse({
+        entry: null,
+        reason: "no_replacement",
+        profile_match: makeProfileMatch(),
+        fallback_reason: "live_timeout",
+      }),
+    );
+    expect(await replaceSideBTrack(replaceRequest)).toEqual({
+      entry: null,
+      reason: "no_replacement",
+      profile_match: makeProfileMatch(),
+      fallback_reason: "live_timeout",
+    });
+  });
+
+  it("reads a missing entry as no_replacement even when the reason is missing or unknown", async () => {
+    for (const body of [{}, { entry: null, reason: "other" }]) {
+      mockFetch(async () => jsonResponse(body));
+      const result = await replaceSideBTrack(replaceRequest);
+      expect(result.entry).toBeNull();
+      expect(result.reason).toBe("no_replacement");
+    }
+  });
+
+  it("counts every Side A track as exact and reads an unknown fallback as none for an older body", async () => {
+    mockFetch(async () => jsonResponse({ entry: entry("dz_5"), fallback_reason: "later" }));
+    const result = await replaceSideBTrack(replaceRequest);
+    expect(result.profile_match).toEqual(makeProfileMatch({ exact: 1 }));
+    expect(result.fallback_reason).toBe("none");
+  });
+
+  it("throws SideBUnavailableError when the network fails", async () => {
+    mockFetch(async () => {
+      throw new TypeError("Failed to fetch");
+    });
+    await expect(replaceSideBTrack(replaceRequest)).rejects.toBeInstanceOf(SideBUnavailableError);
+  });
+
+  it.each([400, 422, 500, 503])("throws SideBUnavailableError on status %i", async (status) => {
+    mockFetch(async () => jsonResponse({ detail: "no" }, { status }));
+    await expect(replaceSideBTrack(replaceRequest)).rejects.toBeInstanceOf(SideBUnavailableError);
+  });
+
+  it.each([
+    ["a body that is not JSON", () => new Response("<html>", { status: 200 })],
+    ["a null body", () => jsonResponse(null)],
+    ["an entry without a note", () => jsonResponse({ entry: { track: makeTrack() } })],
+    ["an entry without a track", () => jsonResponse({ entry: { explainability_note: "n" } })],
+    ["an entry that is not an object", () => jsonResponse({ entry: "dz_5" })],
+  ])("throws SideBUnavailableError for %s", async (_name, respond) => {
+    mockFetch(async () => respond());
+    await expect(replaceSideBTrack(replaceRequest)).rejects.toBeInstanceOf(SideBUnavailableError);
+  });
+
+  it("rejects with the original AbortError when aborted", async () => {
+    const controller = new AbortController();
+    mockFetch(async (_url, init) => {
+      controller.abort();
+      throw init?.signal?.reason;
+    });
+    await expect(replaceSideBTrack(replaceRequest, { signal: controller.signal })).rejects.toMatchObject({
       name: "AbortError",
     });
   });

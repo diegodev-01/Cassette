@@ -39,6 +39,9 @@ function Harness({ initial = {} }: { initial?: Partial<TapeState> }) {
         sideA={state.sideA}
         sideB={state.sideB}
         onGenerated={(entries) => dispatch({ type: "setSideB", entries })}
+        onReplaced={(index, trackId, replacement) =>
+          dispatch({ type: "replaceSideBEntry", index, trackId, entry: replacement })
+        }
         onClear={() => dispatch({ type: "clearSideB" })}
       />
     </>

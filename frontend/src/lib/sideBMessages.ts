@@ -97,3 +97,19 @@ export function fallbackMessage(reason: FallbackReason): string | null {
       return null;
   }
 }
+
+/** Row message: the backend found no other track that fits in place of this one. */
+export const SIDE_B_NO_REPLACEMENT_MESSAGE = "No other track fits here right now.";
+
+/** Row message: the replace request failed (offline, or the backend answered with an error). */
+export const SIDE_B_REPLACE_FAILED_MESSAGE =
+  "Couldn't replace this track right now. Try again in a moment.";
+
+/** Why the replace button of the track that is playing is disabled. */
+export const SIDE_B_REPLACE_PLAYING_REASON = "Playing — pause to replace";
+
+/** Shown (to screen readers) on a replace button while another track is being replaced. */
+export const SIDE_B_REPLACE_BUSY_REASON = "Another track is being replaced";
+
+/** Shown (to screen readers) on a replace button while Side B is being generated. */
+export const SIDE_B_GENERATING_REASON = "Side B is being generated";

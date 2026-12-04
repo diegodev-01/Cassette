@@ -1,4 +1,4 @@
-import { render, screen, within } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import * as resolveApi from "./api/resolve";
@@ -22,11 +22,13 @@ vi.mock("./api/resolve", async (importOriginal) => ({
 vi.mock("./api/sideB", async (importOriginal) => ({
   ...(await importOriginal<typeof import("./api/sideB")>()),
   recommendSideB: vi.fn(),
+  replaceSideBTrack: vi.fn(),
 }));
 
 const searchMock = vi.mocked(searchApi.searchTracks);
 const resolveMock = vi.mocked(resolveApi.resolveTracks);
 const recommendMock = vi.mocked(sideBApi.recommendSideB);
+const replaceMock = vi.mocked(sideBApi.replaceSideBTrack);
 
 const track = (id: string, title = `Song ${id}`, duration_sec = 200) =>
   makeTrack({ track_id: `dz_${id}`, title, duration_sec });
@@ -55,6 +57,7 @@ beforeEach(() => {
   resolveMock.mockReset();
   resolveMock.mockResolvedValue([]);
   recommendMock.mockReset();
+  replaceMock.mockReset();
 });
 
 describe("App: Side B", () => {
@@ -262,5 +265,40 @@ describe("App: Side B", () => {
     expect(sideBList().getByText("Deep cut note.")).toBeInTheDocument();
     expect(sideBList().getByText("Unavailable")).toBeInTheDocument();
     expect(resolveMock).not.toHaveBeenCalled();
+  });
+
+  it("counts a replaced Side B track as an unsaved change, and saves the new track", async () => {
+    recommendMock.mockResolvedValue(
+      makeSideBResponse({ side_b_tracks: [sideBEntry("8", "First."), sideBEntry("9", "Second.")] }),
+    );
+    replaceMock.mockResolvedValue({
+      entry: { ...sideBEntry("20", "Swapped in."), origin: "live" },
+      reason: null,
+      profile_match: makeProfileMatch(),
+      fallback_reason: "none",
+    });
+    const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
+    const user = userEvent.setup();
+    render(<App />);
+    await addToSideA(user, [track("1", "Around the World")]);
+    await user.click(screen.getByRole("button", { name: "Generate Side B" }));
+    await screen.findByRole("list", { name: "Side B tracklist" });
+    await user.click(screen.getByRole("button", { name: "Save tape" }));
+    await screen.findByText("Tape saved on this device.");
+    expect(confirm).not.toHaveBeenCalled();
+
+    await user.click(screen.getByRole("button", { name: "Replace Song 9" }));
+    await within(screen.getByRole("list", { name: "Side B tracklist" })).findByText("Song 20");
+
+    // Unsaved now: starting a new tape asks first.
+    await user.click(screen.getByRole("button", { name: "New tape" }));
+    expect(confirm).toHaveBeenCalledTimes(1);
+    expect(sideBList().getByText("Swapped in.")).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Save tape" }));
+    await waitFor(async () => {
+      const { tapes } = await listTapes();
+      expect(tapes.some((tape) => tape.side_b.map((e) => e.track_id).join() === "dz_8,dz_20")).toBe(true);
+    });
   });
 });

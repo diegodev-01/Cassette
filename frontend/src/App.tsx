@@ -16,6 +16,8 @@ import { TapeLibrary } from "./components/TapeLibrary";
 import { TrackSearch, type AddAvailability } from "./components/TrackSearch";
 import { DEFAULT_TAPE_DESIGN } from "./domain/design";
 import { canAddTrack, remainingSeconds } from "./domain/tape";
+import type { PlayerDeps } from "./player/types";
+import { usePlayer } from "./player/usePlayer";
 import { useTapeLibrary } from "./hooks/useTapeLibrary";
 import { addRejectionMessage } from "./lib/tapeMessages";
 import type { ShareableTape } from "./share/payload";
@@ -25,7 +27,12 @@ import { designReducer } from "./state/designReducer";
 import { initialTapeState, isSideBStale, tapeReducer } from "./state/tapeReducer";
 import type { Track } from "./types/track";
 
-export default function App() {
+interface AppProps {
+  /** Browser objects for the player. Tests pass fakes. */
+  playerDeps?: PlayerDeps;
+}
+
+export default function App({ playerDeps }: AppProps = {}) {
   const [state, dispatch] = useReducer(tapeReducer, initialTapeState);
   const [design, designDispatch] = useReducer(designReducer, DEFAULT_TAPE_DESIGN);
 
@@ -38,6 +45,9 @@ export default function App() {
 
   // A stable list, so the player is not given a new Side B on every render.
   const sideBTracks = useMemo(() => state.sideB.map((entry) => entry.track), [state.sideB]);
+
+  // One engine for the player and the Side B list, so a row can play, and a new Side B can reset it.
+  const player = usePlayer(state.sideA, sideBTracks, playerDeps);
 
   const { link, dismiss } = useSharedLink();
 
@@ -115,11 +125,7 @@ export default function App() {
         />
       </section>
 
-      <Player
-        sideA={state.sideA}
-        sideB={sideBTracks}
-        design={design}
-      />
+      <Player player={player} design={design} />
 
       <TrackSearch
         getAddAvailability={getAddAvailability}
@@ -131,7 +137,11 @@ export default function App() {
         sideA={state.sideA}
         sideB={state.sideB}
         sideBStale={isSideBStale(state)}
+        player={player}
         onGenerated={(entries) => dispatch({ type: "setSideB", entries })}
+        onReplaced={(index, trackId, entry) =>
+          dispatch({ type: "replaceSideBEntry", index, trackId, entry })
+        }
         onClear={() => dispatch({ type: "clearSideB" })}
       />
 

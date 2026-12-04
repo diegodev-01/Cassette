@@ -249,6 +249,23 @@ export class PlayerEngine {
     }
   }
 
+  /**
+   * Side B was replaced by a new one (regenerated). Where it was left is forgotten, so the next
+   * flip starts it from track 0. If Side B is on the deck, playback stops, the cursor goes back to
+   * track 0 and a notice says so. Side A is never touched.
+   */
+  resetSideB(): void {
+    this.positions.B = { trackIndex: 0, time: 0, trackId: null };
+    if (this.side !== "B") return;
+    this.stopPlayback();
+    this.trackIndex = 0;
+    this.current = null;
+    this.currentTime = 0;
+    this.cursorTime = 0;
+    this.pushNotice("Side B was regenerated.");
+    this.publish();
+  }
+
   // ---- transport ----
 
   /** Call from the Play click handler. Creates or resumes the AudioContext in that gesture. */
