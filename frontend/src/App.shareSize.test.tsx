@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import * as resolveApi from "./api/resolve";
 import * as searchApi from "./api/search";
 import App from "./App";
-import { OVERAGE_HINTS, OVER_MESSAGE } from "./components/ShareSizeMeter";
+import { OVERAGE_HINTS, OVER_MESSAGE } from "./share/shareMessages";
 import { measureShare } from "./share/measure";
 import { currentBaseUrl, encodeShareUrl, type ShareableTape } from "./share/payload";
 import { initialTapeState } from "./state/tapeReducer";
@@ -80,7 +80,7 @@ afterEach(() => {
   window.history.replaceState(null, "", "/");
 });
 
-describe("App: share size meter", () => {
+describe("App: share size in the share bar", () => {
   it("is not shown until Side A has a track", () => {
     render(<App />);
     expect(meterGroup()).toBeNull();
@@ -175,7 +175,7 @@ describe("App: share size meter", () => {
     expect(meterLength()).toBeGreaterThan(1000);
     expect(within(meterGroup()!).getByText(OVER_MESSAGE)).toBeInTheDocument();
     expect(within(meterGroup()!).getByText(OVERAGE_HINTS.contact)).toBeInTheDocument();
-    // Announced once, by the polite live region next to the meter.
+    // Announced once, by the polite live region of the share bar.
     await waitFor(() => {
       const live = screen.getAllByRole("status").find((node) => node.textContent === OVER_MESSAGE);
       expect(live).toHaveAttribute("aria-live", "polite");

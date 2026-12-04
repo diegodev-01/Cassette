@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type ChangeEvent } from "react";
 import { CONTACT_LIMITS, type ContactField } from "../share/contact";
+import { COPIED_MESSAGE, COPIED_RESET_MS, COPY_FAILED_MESSAGE, copyText } from "../share/copy";
 import { shareOverageHint } from "../share/measure";
 import {
   MAX_SHARE_URL_LENGTH,
@@ -8,9 +9,9 @@ import {
   type EncodeResult,
   type ShareableTape,
 } from "../share/payload";
+import { OVERAGE_HINTS } from "../share/shareMessages";
 import { useContactForm, type ContactForm } from "../share/useContactForm";
 import { NfcWrite } from "./NfcWrite";
-import { OVERAGE_HINTS } from "./ShareSizeMeter";
 import { ShareQr } from "./ShareQr";
 import { ShareCard } from "./share/ShareCard";
 import { ShareSend } from "./share/ShareSend";
@@ -18,10 +19,7 @@ import { ShareSend } from "./share/ShareSend";
 export const CONTACT_WARNING =
   "Anyone who scans this code or opens the link can read this contact info.";
 
-/** How long "Copied!" stays next to the button. */
-export const COPIED_RESET_MS = 2000;
-export const COPIED_MESSAGE = "Copied!";
-export const COPY_FAILED_MESSAGE = "Couldn't copy automatically. Select the link and copy it.";
+export { COPIED_MESSAGE, COPIED_RESET_MS, COPY_FAILED_MESSAGE };
 
 interface SharePanelProps {
   /** The tape on screen. `null` when it has no Side A track to share. */
@@ -29,7 +27,7 @@ interface SharePanelProps {
   /** The address the link points to. Defaults to this page without its fragment. */
   baseUrl?: string;
   /**
-   * The contact form state, when the page owns it (so the size meter can read it too).
+   * The contact form state, when the page owns it (so the share bar can read it too).
    * Without it, the panel keeps its own.
    */
   contactForm?: ContactForm;
@@ -48,26 +46,6 @@ const FIELDS: { field: ContactField; label: string; type: string; autoComplete: 
   { field: "email", label: "Email", type: "email", autoComplete: "off" },
   { field: "tel", label: "Phone", type: "tel", autoComplete: "off" },
 ];
-
-/** Copies with the Clipboard API, and falls back to selecting the text and `execCommand`. */
-async function copyText(text: string, input: HTMLInputElement | null): Promise<boolean> {
-  try {
-    if (navigator.clipboard?.writeText) {
-      await navigator.clipboard.writeText(text);
-      return true;
-    }
-  } catch {
-    // Blocked or unavailable: try the fallback.
-  }
-  if (!input || typeof document.execCommand !== "function") return false;
-  try {
-    input.focus();
-    input.select();
-    return document.execCommand("copy");
-  } catch {
-    return false;
-  }
-}
 
 function tooLargeMessage(length: number, hasContact: boolean): string {
   const what = hasContact

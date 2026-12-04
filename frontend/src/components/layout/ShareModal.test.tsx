@@ -221,21 +221,21 @@ describe("Share modal entry points", () => {
     await user.click(await screen.findByRole("button", { name: /add around the world to side a/i }));
   }
 
-  it("opens from the Share button in the header", async () => {
+  it("opens from the Share… button in the share bar, and gives focus back to it", async () => {
     resolveMock.mockResolvedValue([]);
     const user = userEvent.setup();
     render(<App />);
     await addTrack(user);
 
-    const header = within(screen.getByRole("banner"));
-    await user.click(header.getByRole("button", { name: "Share" }));
+    const bar = within(screen.getByRole("group", { name: "Share bar" }));
+    await user.click(bar.getByRole("button", { name: "Share…" }));
 
     const modal = within(await screen.findByRole("dialog", { name: "Share" }));
     expect(modal.getByRole("figure", { name: "Tape card" })).toHaveTextContent("Untitled tape");
     expect(modal.getByLabelText("Share link")).toBeInTheDocument();
     await user.keyboard("{Escape}");
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
-    expect(header.getByRole("button", { name: "Share" })).toHaveFocus();
+    expect(bar.getByRole("button", { name: "Share…" })).toHaveFocus();
   });
 
   it("opens from the Share button in the bottom bar on mobile", async () => {
@@ -260,12 +260,12 @@ describe("Share modal entry points", () => {
     const user = userEvent.setup();
     render(<App />);
     await addTrack(user);
-    await user.click(screen.getByRole("button", { name: "Share" }));
+    await user.click(screen.getByRole("button", { name: "Share…" }));
     await user.type(await screen.findByRole("textbox", { name: "Name" }), "Ana");
     await user.keyboard("{Escape}");
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
 
-    await user.click(screen.getByRole("button", { name: "Share" }));
+    await user.click(screen.getByRole("button", { name: "Share…" }));
     expect(await screen.findByRole("textbox", { name: "Name" })).toHaveValue("Ana");
   });
 });

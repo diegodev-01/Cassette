@@ -1,12 +1,12 @@
 import { useEffect, useMemo, useReducer, useRef, useState } from "react";
 import { AppHeader } from "./components/layout/AppHeader";
+import { ShareBar } from "./components/layout/ShareBar";
 import { BottomBar, PANEL_LABELS, type PanelId } from "./components/layout/BottomBar";
 import { ShareModal } from "./components/layout/ShareModal";
 import { SideAPanel } from "./components/layout/SideAPanel";
 import { StudioPanel } from "./components/layout/StudioPanel";
 import { Player } from "./components/Player";
 import { SharedTapeCard } from "./components/SharedTapeCard";
-import { ShareSizeMeter } from "./components/ShareSizeMeter";
 import { SideBPanel } from "./components/SideBPanel";
 import { TapeLibrary } from "./components/TapeLibrary";
 import type { AddAvailability } from "./components/TrackSearch";
@@ -128,7 +128,7 @@ function Console({ playerDeps }: AppProps) {
 
   const { link, dismiss } = useSharedLink();
 
-  // The contact lives here so the size meter next to the tape counts it too.
+  // The contact lives here so the share bar counts it too.
   const contactForm = useContactForm();
   const shareContact =
     contactForm.contact.ok ? (contactForm.contact.contact ?? undefined) : undefined;
@@ -218,20 +218,29 @@ function Console({ playerDeps }: AppProps) {
         Skip to workbench
       </a>
 
-      <AppHeader
-        tapeTitle={tapeTitle}
-        dirty={library.dirty}
-        mobile={mobile}
-        canSave={state.sideA.length > 0}
-        saving={library.saving}
-        storageUnavailable={library.storageUnavailable}
-        onNew={handleNew}
-        onSave={() => void library.save()}
-        onOpenLibrary={() => setLibraryOpen(true)}
-        onOpenShare={() => setShareOpen(true)}
-        libraryButtonRef={libraryButtonRef}
-        shareButtonRef={shareButtonRef}
-      />
+      {/* The header and the share bar under it are one piece: sticky together on tablet. */}
+      <div className="sticky top-0 z-20 shrink-0">
+        <AppHeader
+          tapeTitle={tapeTitle}
+          dirty={library.dirty}
+          mobile={mobile}
+          canSave={state.sideA.length > 0}
+          saving={library.saving}
+          storageUnavailable={library.storageUnavailable}
+          onNew={handleNew}
+          onSave={() => void library.save()}
+          onOpenLibrary={() => setLibraryOpen(true)}
+          libraryButtonRef={libraryButtonRef}
+        />
+        <ShareBar
+          tape={shareTape}
+          contact={shareContact}
+          contactInvalid={!contactForm.contact.ok}
+          mobile={mobile}
+          onOpenShare={() => setShareOpen(true)}
+          shareButtonRef={shareButtonRef}
+        />
+      </div>
 
       {link && (
         // A shared tape arrives as a card above the console, not as a modal: it does not block
@@ -244,7 +253,6 @@ function Console({ playerDeps }: AppProps) {
       <main className="flex min-h-0 flex-1 flex-col gap-3 p-3 max-md:overflow-y-auto max-md:overscroll-contain md:gap-4 md:p-4 lg:grid lg:grid-cols-[minmax(0,11fr)_minmax(0,9fr)] lg:gap-6 lg:p-6">
         <div className="relative flex flex-col gap-4 lg:min-h-0 lg:overflow-y-auto lg:pr-1">
           <Player player={player} design={design} format={state.format} compact={mode !== "desktop"} />
-          <ShareSizeMeter tape={shareTape} contact={shareContact} />
         </div>
 
         <section

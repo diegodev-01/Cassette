@@ -1,5 +1,6 @@
 @import "tailwindcss";
 @import "./styles/deck.css";
+@import "./styles/sharebar.css";
 
 /*
  * Hardware design tokens. Every colour is a plain #rrggbb so the contrast unit test

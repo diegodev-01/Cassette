@@ -7,7 +7,7 @@ interface AppHeaderProps {
   dirty: boolean;
   /**
    * Mobile keeps the wordmark and the New and Save actions only. Library and Share live in the
-   * bottom bar.
+   * bottom bar. (Share is not a header button on any screen: the share bar under the header has it.)
    */
   mobile: boolean;
   /** A tape needs at least one Side A track to be saved. */
@@ -17,15 +17,14 @@ interface AppHeaderProps {
   onNew: () => void;
   onSave: () => void;
   onOpenLibrary: () => void;
-  onOpenShare: () => void;
   libraryButtonRef: RefObject<HTMLButtonElement | null>;
-  shareButtonRef: RefObject<HTMLButtonElement | null>;
 }
 
 export const SAVE_HINT = "Add a track to Side A to save the tape.";
 
 /**
- * The top bar: the wordmark, the tape title with an unsaved marker, and the tape actions. New
+ * The top bar: the wordmark, the tape title with an unsaved marker, and the tape actions (New,
+ * Save, Library). Sharing is in the share bar attached under it. New
  * tape and Save always show their full accessible names ("New tape", "Save tape"), and the
  * visible text is shortened.
  */
@@ -39,12 +38,10 @@ export function AppHeader({
   onNew,
   onSave,
   onOpenLibrary,
-  onOpenShare,
   libraryButtonRef,
-  shareButtonRef,
 }: AppHeaderProps) {
   return (
-    <header className="ui-header sticky top-0 z-20 flex shrink-0 items-center gap-3 px-3 py-2 md:px-4 lg:px-6">
+    <header className="ui-header flex items-center gap-3 px-3 py-2 md:px-4 lg:px-6">
       <h1 className="font-display text-2xl leading-none tracking-tight text-accent">Cassette</h1>
 
       {!mobile && (
@@ -81,26 +78,15 @@ export function AppHeader({
           </span>
         )}
         {!mobile && (
-          <>
-            <button
-              ref={libraryButtonRef}
-              type="button"
-              aria-haspopup="dialog"
-              onClick={onOpenLibrary}
-              className="ui-button"
-            >
-              Library
-            </button>
-            <button
-              ref={shareButtonRef}
-              type="button"
-              aria-haspopup="dialog"
-              onClick={onOpenShare}
-              className="ui-button"
-            >
-              Share
-            </button>
-          </>
+          <button
+            ref={libraryButtonRef}
+            type="button"
+            aria-haspopup="dialog"
+            onClick={onOpenLibrary}
+            className="ui-button"
+          >
+            Library
+          </button>
         )}
       </div>
     </header>

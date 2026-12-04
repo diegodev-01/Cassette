@@ -48,11 +48,14 @@ export async function openLibrary(user?: UserEvent) {
   return within(await screen.findByRole("dialog", { name: "Saved tapes" }));
 }
 
-/** Opens the Share modal (if it is not open) and returns its contents. */
+/**
+ * Opens the Share modal (if it is not open) and returns its contents. The button is "Share…" in
+ * the share bar, and "Share" in the bottom bar on mobile (never both).
+ */
 export async function openShare(user?: UserEvent) {
   await settled("Share");
   if (!screen.queryByRole("dialog", { name: "Share" })) {
-    const button = screen.getByRole("button", { name: "Share" });
+    const button = screen.getByRole("button", { name: /^Share…?$/ });
     if (user) await user.click(button);
     else fireEvent.click(button);
   }

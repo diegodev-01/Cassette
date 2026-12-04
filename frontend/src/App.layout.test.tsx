@@ -68,12 +68,16 @@ describe("Console layout: desktop", () => {
     expect(screen.getByRole("heading", { level: 1, name: "Cassette" })).toBeInTheDocument();
   });
 
-  it("puts the tape actions in the header", () => {
+  it("puts the tape actions in the header, and Share in the share bar under it, not in the header", () => {
     render(<App />);
     const header = within(screen.getByRole("banner"));
-    for (const name of ["New tape", "Save tape", "Library", "Share"]) {
+    for (const name of ["New tape", "Save tape", "Library"]) {
       expect(header.getByRole("button", { name })).toBeInTheDocument();
     }
+    expect(header.queryByRole("button", { name: /^Share/ })).not.toBeInTheDocument();
+    const bar = screen.getByRole("group", { name: "Share bar" });
+    expect(within(bar).getByRole("button", { name: "Share…" })).toBeInTheDocument();
+    expect(within(bar).getByRole("button", { name: "Copy link" })).toBeInTheDocument();
   });
 
   it("shows the J-Card title, or 'Untitled tape', and a marker for unsaved changes", async () => {
@@ -166,7 +170,10 @@ describe("Console layout: page height", () => {
     const main = screen.getByRole("main").className.split(" ");
     expect(main).toContain("max-md:overflow-y-auto");
     expect(screen.getByRole("region", { name: "Workbench" }).className.split(" ")).toContain("max-md:flex-none");
-    expect(screen.getByRole("banner").className.split(" ")).toContain("sticky");
+    // The header and the share bar under it are one sticky piece.
+    const piece = screen.getByRole("banner").parentElement!;
+    expect(piece.className.split(" ")).toContain("sticky");
+    expect(piece).toContainElement(screen.getByRole("group", { name: "Share bar" }));
   });
 });
 
@@ -258,14 +265,14 @@ describe("Console layout: Library drawer and Share modal", () => {
   it("opens Share as a centred modal, and the background is inert while it is open", async () => {
     const user = userEvent.setup();
     const { container } = render(<App />);
-    await user.click(screen.getByRole("button", { name: "Share" }));
+    await user.click(screen.getByRole("button", { name: "Share…" }));
     const dialog = await screen.findByRole("dialog", { name: "Share" });
     expect(dialog.closest(".ui-dialog-layer")).toHaveAttribute("data-variant", "modal");
     expect(container).toHaveAttribute("inert");
     await user.keyboard("{Escape}");
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
     expect(container).not.toHaveAttribute("inert");
-    expect(screen.getByRole("button", { name: "Share" })).toHaveFocus();
+    expect(screen.getByRole("button", { name: "Share…" })).toHaveFocus();
   });
 
   it("holds the library and the share modal one at a time without leaving the page inert", async () => {
@@ -338,7 +345,7 @@ describe("Console layout: tablet", () => {
     expect(screen.getByRole("tablist")).toBeInTheDocument();
     expect(screen.queryByRole("navigation")).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Library" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Share" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Share…" })).toBeInTheDocument();
     // The compact Deck drops the decorative equalizer.
     expect(screen.queryByText("Decorative meter")).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Play" })).toBeInTheDocument();

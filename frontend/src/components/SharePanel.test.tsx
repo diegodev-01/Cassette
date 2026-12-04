@@ -6,7 +6,7 @@ import { MAX_SHARE_URL_LENGTH, decodeSharePayload, type ShareableTape } from "..
 import { QUICK_LINKS_PRIVACY_NOTE } from "../lib/shareText";
 import { QR_PNG_FAILED_MESSAGE } from "./ShareQr";
 import { COPIED_RESET_MS, COPY_FAILED_MESSAGE, CONTACT_WARNING, SharePanel } from "./SharePanel";
-import { OVERAGE_HINTS } from "./ShareSizeMeter";
+import { OVERAGE_HINTS } from "../share/shareMessages";
 import { NATIVE_SHARE_FAILED_MESSAGE } from "./share/ShareSend";
 
 const BASE = "https://mixtape.test/app/";
