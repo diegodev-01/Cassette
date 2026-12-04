@@ -25,6 +25,8 @@ import { useContactForm } from "./share/useContactForm";
 import { useSharedLink } from "./share/useSharedLink";
 import { designReducer } from "./state/designReducer";
 import { initialTapeState, isSideBStale, tapeReducer } from "./state/tapeReducer";
+import { readStoredSideBLanguages, writeStoredSideBLanguages } from "./storage/languagePreference";
+import type { LanguageCode } from "./types/sideB";
 import type { Track } from "./types/track";
 
 interface AppProps {
@@ -33,7 +35,11 @@ interface AppProps {
 }
 
 export default function App({ playerDeps }: AppProps = {}) {
-  const [state, dispatch] = useReducer(tapeReducer, initialTapeState);
+  // A new tape starts with the language selection used last (any language the first time).
+  const [state, dispatch] = useReducer(tapeReducer, initialTapeState, (initial) => ({
+    ...initial,
+    sideBLanguages: readStoredSideBLanguages(),
+  }));
   const [design, designDispatch] = useReducer(designReducer, DEFAULT_TAPE_DESIGN);
 
   const library = useTapeLibrary({
@@ -73,6 +79,11 @@ export default function App({ playerDeps }: AppProps = {}) {
           },
     [state.format, state.sideA, state.sideB, design],
   );
+
+  const changeSideBLanguages = (languages: LanguageCode[]) => {
+    dispatch({ type: "setSideBLanguages", languages });
+    writeStoredSideBLanguages(languages);
+  };
 
   const openShared = async (): Promise<boolean> => {
     if (link?.kind !== "valid") return false;
@@ -138,6 +149,8 @@ export default function App({ playerDeps }: AppProps = {}) {
         sideB={state.sideB}
         sideBStale={isSideBStale(state)}
         player={player}
+        languages={state.sideBLanguages}
+        onLanguagesChange={changeSideBLanguages}
         onGenerated={(entries) => dispatch({ type: "setSideB", entries })}
         onReplaced={(index, trackId, entry) =>
           dispatch({ type: "replaceSideBEntry", index, trackId, entry })

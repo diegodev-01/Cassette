@@ -5,6 +5,8 @@ import { MAX_TRACKS_PER_SIDE } from "../domain/trackId";
 import { isPlaceholder } from "../domain/trackMeta";
 import {
   INTENT_OPTIONS,
+  SIDE_B_LANGUAGE_FALLBACK_MESSAGE,
+  SIDE_B_LANGUAGE_HINT,
   SIDE_B_NO_REPLACEMENT_MESSAGE,
   SIDE_B_REPLACE_FAILED_MESSAGE,
   SIDE_B_UNAVAILABLE_MESSAGE,
@@ -15,9 +17,17 @@ import {
 import { exclusionList, rememberIds } from "../lib/sideBHistory";
 import { useOnlineStatus } from "../player/useOnlineStatus";
 import type { UsePlayerResult } from "../player/usePlayer";
-import type { FallbackReason, Intent, ProfileMatch, SideBEntry } from "../types/sideB";
+import { languageTier } from "../domain/language";
+import type {
+  FallbackReason,
+  Intent,
+  LanguageCode,
+  ProfileMatch,
+  SideBEntry,
+} from "../types/sideB";
 import type { Track } from "../types/track";
 import { CapacityBar } from "./CapacityBar";
+import { LanguageSelector } from "./LanguageSelector";
 import { SideBList } from "./SideBList";
 
 interface SideBPanelProps {
@@ -28,6 +38,9 @@ interface SideBPanelProps {
   sideBStale?: boolean;
   /** The player, to know which Side B track is playing and to reset Side B on a new one. */
   player?: UsePlayerResult;
+  /** The languages Side B is restricted to. Empty means any language. */
+  languages: readonly LanguageCode[];
+  onLanguagesChange: (languages: LanguageCode[]) => void;
   onGenerated: (entries: SideBEntry[]) => void;
   /** One entry was swapped in place. `trackId` is the track that was at `index` before. */
   onReplaced: (index: number, trackId: string, entry: SideBEntry) => void;
@@ -46,6 +59,8 @@ interface GeneratedProfile {
   match: ProfileMatch;
   /** Why the catalog filled in part of these entries. */
   fallback: FallbackReason;
+  /** Tracks outside the chosen languages were needed to fill the side. */
+  languageFallback: boolean;
 }
 
 export const SIDE_B_STALE_MESSAGE = "Side A changed since Side B was generated — regenerate?";
@@ -66,6 +81,8 @@ export function SideBPanel({
   sideB,
   sideBStale = false,
   player,
+  languages,
+  onLanguagesChange,
   onGenerated,
   onReplaced,
   onClear,
@@ -82,6 +99,9 @@ export function SideBPanel({
   const history = useRef<string[]>([]);
   const sideBRef = useRef(sideB);
   sideBRef.current = sideB;
+  const languagesKey = languages.join(",");
+  /** The language selection the Side B on screen was made with, or `null` while there is no Side B. */
+  const [appliedLanguages, setAppliedLanguages] = useState<string | null>(null);
 
   // Side A or the format changed, or the panel went away: an answer for the old input is stale.
   useEffect(() => {
@@ -103,10 +123,18 @@ export function SideBPanel({
   const usable = sideA.filter((track) => !isPlaceholder(track)).slice(0, MAX_TRACKS_PER_SIDE);
   const sideAKey = usable.map((track) => track.track_id).join("|");
 
-  // The history belongs to one Side A and one intent: another one needs fresh picks.
+  // The history belongs to one Side A, one intent and one language selection: another one needs
+  // fresh picks.
   useEffect(() => {
     history.current = [];
-  }, [sideAKey, intent]);
+  }, [sideAKey, intent, languagesKey]);
+
+  // A Side B that did not come from this panel (a loaded tape, or none) is taken as made with the
+  // selection on screen: only a change after that is "next time you generate".
+  const sideBKey = keyOf(sideB);
+  useEffect(() => {
+    if (generated?.key !== sideBKey) setAppliedLanguages(sideB.length > 0 ? languagesKey : null);
+  }, [sideBKey]);
 
   const loading = request.kind === "loading";
   const busy = loading || replacing !== null;
@@ -119,6 +147,10 @@ export function SideBPanel({
     current !== null && sideB.some((entry) => entry.origin === "catalog")
       ? fallbackMessage(current.fallback)
       : null;
+  // The selection changed after this Side B was made: it applies to the next one.
+  const languagesChanged = sideB.length > 0 && appliedLanguages !== null && appliedLanguages !== languagesKey;
+  const languageNote =
+    current?.languageFallback && !languagesChanged ? SIDE_B_LANGUAGE_FALLBACK_MESSAGE : null;
   const online = useOnlineStatus();
   const playingId = playingSideBId(player);
   const playingIdRef = useRef(playingId);
@@ -149,6 +181,7 @@ export function SideBPanel({
           side_a_tracks: usable,
           intent,
           max_side_sec: TAPE_FORMATS[format],
+          languages: [...languages],
           ...(exclude ? { exclude_track_ids: exclude } : {}),
         },
         { signal: abort.signal },
@@ -169,7 +202,9 @@ export function SideBPanel({
         key: keyOf(response.side_b_tracks),
         match: response.profile_match,
         fallback: response.fallback_reason,
+        languageFallback: response.language_fallback,
       });
+      setAppliedLanguages(languages.join(","));
       onGenerated(response.side_b_tracks);
       player?.engine.resetSideB();
       setRequest({ kind: "idle" });
@@ -209,6 +244,7 @@ export function SideBPanel({
           side_b_tracks: sideB.map((entry) => entry.track),
           replace_index: index,
           exclude_track_ids: history.current,
+          languages: [...languages],
         },
         { signal: abort.signal },
       );
@@ -242,6 +278,10 @@ export function SideBPanel({
           key: keyOf(next),
           match: keepPrevious ? previous.match : response.profile_match,
           fallback,
+          // A replacement outside the chosen languages is a fallback too.
+          languageFallback:
+            (keepPrevious && previous.languageFallback) ||
+            languageTier(entry.language, languages) === "out",
         };
       });
       onReplaced(index, targetId, entry);
@@ -292,6 +332,21 @@ export function SideBPanel({
       <p className="font-mono text-sm text-stone-400">
         Optional. Let us pick a Side B that goes with your Side A.
       </p>
+
+      <LanguageSelector
+        selected={languages}
+        onChange={onLanguagesChange}
+        describedBy={languagesChanged ? "side-b-language-hint" : undefined}
+      />
+      {languagesChanged && (
+        <p
+          id="side-b-language-hint"
+          role="status"
+          className="font-mono text-xs text-stone-400"
+        >
+          {SIDE_B_LANGUAGE_HINT}
+        </p>
+      )}
 
       <fieldset className="flex flex-col gap-2">
         <legend className="font-mono text-sm text-stone-400">Side B intent</legend>
@@ -363,6 +418,9 @@ export function SideBPanel({
           {fallbackNote !== null && (
             <p className="font-mono text-xs text-stone-400">{fallbackNote}</p>
           )}
+          {languageNote !== null && (
+            <p className="font-mono text-xs text-stone-400">{languageNote}</p>
+          )}
           <CapacityBar format={format} tracks={sideB.map((entry) => entry.track)} label="Side B" />
           <SideBList
             entries={sideB}
@@ -370,6 +428,7 @@ export function SideBPanel({
             play={playControls}
             replace={replaceControls}
             rowMessages={rowMessages}
+            languages={languages}
           />
         </>
       )}

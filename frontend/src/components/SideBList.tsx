@@ -7,8 +7,9 @@ import {
   SIDE_B_REPLACE_BUSY_REASON,
   SIDE_B_REPLACE_PLAYING_REASON,
 } from "../lib/sideBMessages";
-import type { SideBEntry } from "../types/sideB";
+import type { LanguageCode, SideBEntry } from "../types/sideB";
 import { CatalogPickBadge } from "./CatalogPickBadge";
+import { LanguageChips } from "./LanguageChips";
 import { MoodDataBadge } from "./MoodDataBadge";
 import { AlbumArt } from "./TrackSearch";
 
@@ -40,6 +41,8 @@ interface SideBListProps {
   replace?: SideBReplaceControls;
   /** Short neutral messages shown on a row, by `track_id`. */
   rowMessages?: Readonly<Record<string, string>>;
+  /** The languages Side B is restricted to: a track in another language gets a chip. */
+  languages?: readonly LanguageCode[];
 }
 
 const ROW_BUTTON =
@@ -52,10 +55,11 @@ export function SideBList({
   play,
   replace,
   rowMessages = {},
+  languages = [],
 }: SideBListProps) {
   return (
     <ol aria-label="Side B tracklist" className="flex flex-col gap-2">
-      {entries.map(({ track, explainability_note, origin }, index) => {
+      {entries.map(({ track, explainability_note, origin, language }, index) => {
         const trackId = track.track_id;
         const pending = replace?.pendingId === trackId;
         const playing = playingId === trackId;
@@ -100,6 +104,7 @@ export function SideBList({
                 </span>
                 <MoodDataBadge track={track} />
                 <CatalogPickBadge origin={origin} />
+                <LanguageChips language={language} selected={languages} />
                 {unavailable && (
                   <>
                     {" · "}

@@ -4,8 +4,9 @@ import type { TapeState } from "./tapeReducer";
 
 /**
  * Builds the record to save from the tape and design state. It keeps only `track_id` references
- * (and the Side B notes), never track data or `playback`. When `existing` is given (the saved
- * version of the tape being edited), the record keeps its `id` and `created_at`.
+ * (plus the Side B notes, origins and languages, and the Side B language selection), never track
+ * data or `playback`. A selection of "any language" is not written. When `existing` is given (the
+ * saved version of the tape being edited), the record keeps its `id` and `created_at`.
  */
 export function buildMixtape(
   tape: TapeState,
@@ -23,7 +24,9 @@ export function buildMixtape(
       track_id: entry.track.track_id,
       explainability_note: entry.explainability_note,
       origin: entry.origin,
+      ...(entry.language ? { language: entry.language } : {}),
     })),
+    ...(tape.sideBLanguages.length > 0 ? { side_b_languages: [...tape.sideBLanguages] } : {}),
     design: serializeTapeDesign(design),
     created_at: existing?.created_at ?? timestamp,
     updated_at: timestamp,

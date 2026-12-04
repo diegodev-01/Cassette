@@ -6,6 +6,7 @@ import { isPlaceholder, isPlayable, placeholderTrack, trackFromMeta } from "../d
 import { buildMixtape } from "../state/buildMixtape";
 import type { DesignAction } from "../state/designReducer";
 import { initialTapeState, type TapeAction, type TapeState } from "../state/tapeReducer";
+import { readStoredSideBLanguages } from "../storage/languagePreference";
 import { mixtapeSignature, stateSignature } from "../state/tapeSignature";
 import type { SharePayloadV1 } from "../share/payload";
 import {
@@ -148,7 +149,9 @@ export function useTapeLibrary({
             track: lookup(entry.track_id),
             explainability_note: entry.explainability_note,
             origin: entry.origin,
+            language: entry.language ?? null,
           })),
+          sideBLanguages: loaded.tape.side_b_languages ?? [],
         });
         designDispatch({ type: "load", design: loaded.tape.design });
         setBaseline(mixtapeSignature(loaded.tape));
@@ -219,12 +222,14 @@ export function useTapeLibrary({
           tapeId: null,
           format: payload.format,
           sideA: payload.a.map(lookup),
-          // Side B notes and origins are not shared.
+          // Side B notes and origins are not shared, and neither is the language selection:
+          // the shared tape starts with the one used last, like any new tape.
           sideB: (payload.b ?? []).map((trackId) => ({
             track: lookup(trackId),
             explainability_note: "",
             origin: "catalog" as const,
           })),
+          sideBLanguages: readStoredSideBLanguages(),
         });
         designDispatch({ type: "load", design: payload.d });
         // The shared tape is not saved, so it counts as unsaved changes until the user saves it.
@@ -269,7 +274,8 @@ export function useTapeLibrary({
   const startNew = useCallback(() => {
     // A load still refreshing links must not write into the new tape.
     loadController.current?.abort();
-    dispatch({ type: "resetTape" });
+    // A new tape starts with the language selection used last.
+    dispatch({ type: "resetTape", sideBLanguages: readStoredSideBLanguages() });
     designDispatch({ type: "load", design: DEFAULT_TAPE_DESIGN });
     setBaseline(BLANK_SIGNATURE);
     setStatus("Started a new tape.");

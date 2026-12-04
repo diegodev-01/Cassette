@@ -68,3 +68,34 @@ describe("buildMixtape", () => {
     expect(buildMixtape({ ...state, tapeId: id }, DEFAULT_TAPE_DESIGN, undefined, NOW).id).toBe(id);
   });
 });
+
+describe("buildMixtape: Side B languages", () => {
+  it("saves the selection and the language of each Side B entry", () => {
+    const tape = buildMixtape(
+      {
+        ...state,
+        sideBLanguages: ["en", "es"],
+        sideB: [
+          { track: makeTrack({ track_id: "dz_3" }), explainability_note: "a", origin: "live", language: "es" },
+          { track: makeTrack({ track_id: "dz_4" }), explainability_note: "b", origin: "live", language: null },
+          { track: makeTrack({ track_id: "dz_5" }), explainability_note: "c", origin: "catalog" },
+        ],
+      },
+      DEFAULT_TAPE_DESIGN,
+      undefined,
+      NOW,
+    );
+    expect(tape.side_b_languages).toEqual(["en", "es"]);
+    expect(tape.side_b.map((entry) => entry.language)).toEqual(["es", undefined, undefined]);
+    expect(tape.side_b[1]).not.toHaveProperty("language");
+    expect(parseMixtape(JSON.parse(JSON.stringify(tape)))).toEqual(tape);
+  });
+
+  it("writes no selection for any language, so the record keeps its older shape", () => {
+    const tape = buildMixtape(state, DEFAULT_TAPE_DESIGN, undefined, NOW);
+    expect(tape).not.toHaveProperty("side_b_languages");
+    expect(Object.keys(tape).sort()).toEqual([
+      "created_at", "design", "format", "id", "schema_version", "side_a", "side_b", "updated_at",
+    ]);
+  });
+});

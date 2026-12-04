@@ -293,3 +293,49 @@ describe("deleteTape", () => {
     await expect(deleteTape(ID_A)).resolves.toBeUndefined();
   });
 });
+
+describe("Side B languages in storage", () => {
+  it("round-trips the selection and the entry languages", async () => {
+    const tape = makeMixtape({
+      id: ID_A,
+      side_b: [{ track_id: "dz_3", explainability_note: "n", origin: "live", language: "es" }],
+      side_b_languages: ["en", "es"],
+    });
+    await saveTape(tape, [track("1"), track("2"), track("3")]);
+    const loaded = await loadTape(ID_A);
+    expect(loaded?.tape.side_b_languages).toEqual(["en", "es"]);
+    expect(loaded?.tape.side_b[0].language).toBe("es");
+    expect((await listTapes()).tapes[0].side_b_languages).toEqual(["en", "es"]);
+    expect((await raw("tapes"))[0].side_b_languages).toEqual(["en", "es"]);
+  });
+
+  it("loads a tape stored before the field existed, as any language, and saves it back unchanged", async () => {
+    const old = makeMixtape({ id: ID_B });
+    await putRaw("tapes", old);
+    expect(Object.keys((await raw("tapes"))[0])).not.toContain("side_b_languages");
+
+    const loaded = await loadTape(ID_B);
+    expect(loaded?.tape.side_b_languages).toBeUndefined();
+    expect(loaded?.tape.schema_version).toBe(1);
+
+    await saveTape(loaded!.tape, [track("1"), track("2")]);
+    expect((await raw("tapes"))[0]).not.toHaveProperty("side_b_languages");
+  });
+
+  it("keeps the database version: the field needs no migration", async () => {
+    const db = await openMixtapeDB();
+    try {
+      expect(db.version).toBe(1);
+    } finally {
+      db.close();
+    }
+  });
+
+  it("lists a tape with a corrupt selection, read as any language", async () => {
+    await putRaw("tapes", { ...makeMixtape({ id: ID_C }), side_b_languages: ["xx"] });
+    const { tapes, skipped } = await listTapes();
+    expect(skipped).toBe(0);
+    expect(tapes).toHaveLength(1);
+    expect(tapes[0].side_b_languages).toBeUndefined();
+  });
+});

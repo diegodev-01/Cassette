@@ -35,20 +35,24 @@ export function makeProfileMatch(overrides: Partial<ProfileMatch> = {}): Profile
 }
 
 /**
- * A `POST /recommend-side-b` response: no reason, a catalog-only profile, `fallback_reason: "none"`
- * and a `source_mix` counted from the entries, unless overridden.
+ * A `POST /recommend-side-b` response: no reason, a catalog-only profile, `fallback_reason: "none"`,
+ * a `source_mix` counted from the entries, and a `language_mix` for "any language" (counted from
+ * the entries' `language`), unless overridden.
  */
 export function makeSideBResponse(
   overrides: Partial<RecommendSideBResponse> = {},
 ): RecommendSideBResponse {
   const entries = overrides.side_b_tracks ?? [];
   const catalog = entries.filter((entry) => entry.origin === "catalog").length;
+  const detected = entries.filter((entry) => entry.language).length;
   return {
     side_b_tracks: entries,
     reason: null,
     profile_match: makeProfileMatch(),
     source_mix: { live: entries.length - catalog, catalog },
     fallback_reason: "none",
+    language_mix: { in_pool: detected, unknown: entries.length - detected, out_of_pool: 0 },
+    language_fallback: false,
     ...overrides,
   };
 }

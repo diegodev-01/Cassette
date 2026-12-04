@@ -7,6 +7,24 @@ import type { Track } from "./track";
 
 export type Intent = "SAME_VIBE" | "DEEP_CUT_DISCOVERY" | "PLOT_TWIST";
 
+/**
+ * The languages Side B can be restricted to (ISO 639-1, backend/app/recommender/language.py).
+ * An empty selection means "any language".
+ */
+export type LanguageCode =
+  | "en"
+  | "es"
+  | "pt"
+  | "fr"
+  | "it"
+  | "de"
+  | "ja"
+  | "ko"
+  | "zh"
+  | "ru"
+  | "ar"
+  | "hi";
+
 /** Why `side_b_tracks` is empty. Set only when it is empty. */
 export type SideBReason =
   | "insufficient_audio_features"
@@ -37,13 +55,29 @@ export interface SourceMix {
 }
 
 /**
- * A Side B track plus the note that explains why it was picked. The note and the origin are not
- * part of `Track`.
+ * How the entries of a Side B stand against the requested languages: `in_pool` (detected and
+ * allowed), `unknown` (not detected, and the selection has a Latin-script language) and
+ * `out_of_pool`. The three add up to the number of entries.
+ */
+export interface LanguageMix {
+  in_pool: number;
+  unknown: number;
+  out_of_pool: number;
+}
+
+/**
+ * A Side B track plus the note that explains why it was picked. The note, the origin and the
+ * language are not part of `Track`.
  */
 export interface SideBEntry {
   track: Track;
   explainability_note: string;
   origin: SideBOrigin;
+  /**
+   * The language the backend detected for the track, or `null` when it could not tell. Absent for
+   * entries of older tapes and older backends, which read as `null`.
+   */
+  language?: LanguageCode | null;
 }
 
 export interface RecommendSideBRequest {
@@ -54,6 +88,8 @@ export interface RecommendSideBRequest {
   max_side_sec: number;
   /** Tracks that must not come back, up to 300 `track_id`s. */
   exclude_track_ids?: string[];
+  /** Allowed languages, up to 12 distinct codes. Empty or absent: any language. */
+  languages?: LanguageCode[];
 }
 
 /** Estimated Side A tracks, by what supplied their features. */
@@ -88,6 +124,10 @@ export interface RecommendSideBResponse {
   source_mix: SourceMix;
   /** Why the catalog filled in. An unknown value reads as `none`. */
   fallback_reason: FallbackReason;
+  /** Derived from the entries and the request when the body lacks it. */
+  language_mix: LanguageMix;
+  /** Tracks outside the requested languages were needed to fill the side. */
+  language_fallback: boolean;
 }
 
 /** Why `POST /recommend-side-b/replace` gave no entry. */
@@ -105,6 +145,8 @@ export interface ReplaceSideBRequest {
   replace_index: number;
   /** Tracks that must not come back, up to 300 `track_id`s. */
   exclude_track_ids?: string[];
+  /** Allowed languages, as in `RecommendSideBRequest`. */
+  languages?: LanguageCode[];
 }
 
 export interface ReplaceSideBResponse {

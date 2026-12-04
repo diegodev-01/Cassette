@@ -22,6 +22,7 @@ describe("tapeReducer", () => {
       sideA: [],
       sideB: [],
       sideBBasis: null,
+      sideBLanguages: [],
     });
   });
 
@@ -415,5 +416,80 @@ describe("tapeReducer", () => {
       });
       expect(stateSignature(next, DEFAULT_TAPE_DESIGN)).not.toBe(stateSignature(state, DEFAULT_TAPE_DESIGN));
     });
+  });
+});
+
+describe("tapeReducer: Side B languages", () => {
+  it("setSideBLanguages stores the selection in display order, without repeats", () => {
+    const next = tapeReducer(initialTapeState, {
+      type: "setSideBLanguages",
+      languages: ["es", "en", "es"],
+    });
+    expect(next.sideBLanguages).toEqual(["en", "es"]);
+  });
+
+  it("returns the same state when the selection does not change", () => {
+    const state = tapeReducer(initialTapeState, { type: "setSideBLanguages", languages: ["es"] });
+    expect(tapeReducer(state, { type: "setSideBLanguages", languages: ["es"] })).toBe(state);
+    expect(tapeReducer(initialTapeState, { type: "setSideBLanguages", languages: [] })).toBe(
+      initialTapeState,
+    );
+  });
+
+  it("does not touch Side B, its basis or Side A", () => {
+    const entry = { track: track("8"), explainability_note: "n", origin: "live" as const };
+    const state = tapeReducer(
+      { ...initialTapeState, sideA: [track("1")], sideB: [entry], sideBBasis: ["dz_1"] },
+      { type: "setSideBLanguages", languages: ["ja"] },
+    );
+    expect(state.sideB).toEqual([entry]);
+    expect(state.sideBBasis).toEqual(["dz_1"]);
+    expect(state.sideA.map((t) => t.track_id)).toEqual(["dz_1"]);
+    expect(isSideBStale(state)).toBe(false);
+  });
+
+  it("loadTape restores the selection of a saved tape, and any language when it has none", () => {
+    const load = { type: "loadTape" as const, tapeId: "t", format: "C-60" as const, sideA: [], sideB: [] };
+    expect(tapeReducer(initialTapeState, { ...load, sideBLanguages: ["fr", "en"] }).sideBLanguages).toEqual([
+      "en",
+      "fr",
+    ]);
+    const had = tapeReducer(initialTapeState, { type: "setSideBLanguages", languages: ["ja"] });
+    expect(tapeReducer(had, load).sideBLanguages).toEqual([]);
+  });
+
+  it("resetTape starts a blank tape with the default selection, or any language", () => {
+    const had = tapeReducer(initialTapeState, { type: "setSideBLanguages", languages: ["ja"] });
+    expect(tapeReducer(had, { type: "resetTape" })).toBe(initialTapeState);
+    expect(tapeReducer(had, { type: "resetTape", sideBLanguages: [] })).toBe(initialTapeState);
+    const fresh = tapeReducer(had, { type: "resetTape", sideBLanguages: ["es", "en"] });
+    expect(fresh.sideBLanguages).toEqual(["en", "es"]);
+    expect(fresh).toMatchObject({ tapeId: null, format: "C-60", sideA: [], sideB: [] });
+  });
+
+  it("keeps the language of an entry through a replacement and a refresh", () => {
+    const entry = (id: string, language: "es" | "en") => ({
+      track: track(id),
+      explainability_note: "n",
+      origin: "live" as const,
+      language,
+    });
+    const state = { ...initialTapeState, tapeId: "t", sideB: [entry("8", "es"), entry("9", "es")] };
+    const replaced = tapeReducer(state, {
+      type: "replaceSideBEntry",
+      index: 0,
+      trackId: "dz_8",
+      entry: entry("20", "en"),
+    });
+    expect(replaced.sideB.map((e) => e.language)).toEqual(["en", "es"]);
+    const refreshed = tapeReducer(replaced, { type: "refreshTracks", tapeId: "t", tracks: [track("9")] });
+    expect(refreshed.sideB.map((e) => e.language)).toEqual(["en", "es"]);
+  });
+
+  it("does not count as a Side B edit for the editor's signature (it is a setting, not content)", () => {
+    const state = tapeReducer(initialTapeState, { type: "setSideBLanguages", languages: ["ja"] });
+    expect(stateSignature(state, DEFAULT_TAPE_DESIGN)).toBe(
+      stateSignature(initialTapeState, DEFAULT_TAPE_DESIGN),
+    );
   });
 });

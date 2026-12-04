@@ -38,6 +38,8 @@ function Harness({ initial = {} }: { initial?: Partial<TapeState> }) {
         format={state.format}
         sideA={state.sideA}
         sideB={state.sideB}
+        languages={state.sideBLanguages}
+        onLanguagesChange={(languages) => dispatch({ type: "setSideBLanguages", languages })}
         onGenerated={(entries) => dispatch({ type: "setSideB", entries })}
         onReplaced={(index, trackId, replacement) =>
           dispatch({ type: "replaceSideBEntry", index, trackId, entry: replacement })

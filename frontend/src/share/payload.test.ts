@@ -442,3 +442,21 @@ describe("decodeSharePayload never throws", () => {
     }
   });
 });
+
+describe("the share payload and Side B languages", () => {
+  it("does not carry the language selection or the entry languages", () => {
+    const plain = tape({ a: ["dz_1"], b: ["dz_2", "dz_3"] });
+    const withLanguages: ShareableTape & { side_b_languages: string[] } = {
+      ...plain,
+      side_b: plain.side_b.map((entry) => ({ ...entry, language: "es" as const })),
+      side_b_languages: ["en", "es"],
+    };
+    const first = encodeShareUrl(plain, undefined, BASE);
+    const second = encodeShareUrl(withLanguages, undefined, BASE);
+    expect(second).toEqual(first);
+    const url = urlOf(second);
+    const decoded = decodeSharePayload(url.slice(url.indexOf("#")));
+    expect(Object.keys(decoded ?? {}).sort()).toEqual(["a", "b", "d", "format", "v"]);
+    expect(JSON.stringify(decoded)).not.toMatch(/language|"es"/);
+  });
+});

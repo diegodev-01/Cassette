@@ -52,6 +52,8 @@ describe("RecommendSideBResponse type", () => {
       profile_match: match,
       source_mix: { live: 0, catalog: 0 },
       fallback_reason: "none",
+      language_mix: { in_pool: 0, unknown: 0, out_of_pool: 0 },
+      language_fallback: false,
     } satisfies RecommendSideBResponse;
     // @ts-expect-error profile_match is required: the backend sends it for every reason.
     const missing: RecommendSideBResponse = {
@@ -59,9 +61,13 @@ describe("RecommendSideBResponse type", () => {
       reason: null,
       source_mix: { live: 0, catalog: 0 },
       fallback_reason: "none",
+      language_mix: { in_pool: 0, unknown: 0, out_of_pool: 0 },
+      language_fallback: false,
     };
     expect(Object.keys(response).sort()).toEqual([
       "fallback_reason",
+      "language_fallback",
+      "language_mix",
       "profile_match",
       "reason",
       "side_b_tracks",
@@ -211,6 +217,8 @@ describe("recommendSideB", () => {
       profile_match: makeProfileMatch({ exact: 0, ignored: 1 }),
       source_mix: { live: 0, catalog: 0 },
       fallback_reason: "none",
+      language_mix: { in_pool: 0, unknown: 0, out_of_pool: 0 },
+      language_fallback: false,
     });
   });
 
@@ -487,3 +495,118 @@ describe("playback freshness stamp", () => {
     expect(first.track.playback).toMatchObject({ type: "external_only", url: null });
   });
 });
+
+describe("Side B languages in the API client", () => {
+  it.each([
+    ["a single language", ["es"]],
+    ["several languages", ["en", "es"]],
+    ["any language", []],
+  ] as const)("sends languages for %s when generating", async (_name, languages) => {
+    const fetchMock = mockFetch(async () => jsonResponse({ side_b_tracks: [], reason: "no_candidates" }));
+    await recommendSideB({ ...request, languages: [...languages] });
+    expect(JSON.parse(fetchMock.mock.calls[0][1]?.body as string).languages).toEqual(languages);
+  });
+
+  it.each([
+    ["a single language", ["es"]],
+    ["several languages", ["en", "es"]],
+    ["any language", []],
+  ] as const)("sends languages for %s when replacing", async (_name, languages) => {
+    const fetchMock = mockFetch(async () => jsonResponse({ entry: null, reason: "no_replacement" }));
+    await replaceSideBTrack({
+      side_a_tracks: [makeTrack({ track_id: "dz_1" })],
+      intent: "SAME_VIBE",
+      max_side_sec: 1800,
+      side_b_tracks: [makeTrack({ track_id: "dz_2" })],
+      replace_index: 0,
+      languages: [...languages],
+    });
+    expect(JSON.parse(fetchMock.mock.calls[0][1]?.body as string).languages).toEqual(languages);
+  });
+
+  it("reads each entry's language, and null for a missing or unsupported one", async () => {
+    mockFetch(async () =>
+      jsonResponse({
+        side_b_tracks: [
+          { ...entry("dz_1"), language: "es" },
+          { ...entry("dz_2"), language: null },
+          entry("dz_3"),
+          { ...entry("dz_4"), language: "xx" },
+          { ...entry("dz_5"), language: 3 },
+        ],
+        reason: null,
+      }),
+    );
+    const result = await recommendSideB(request);
+    expect(result.side_b_tracks.map((e) => e.language)).toEqual(["es", null, null, null, null]);
+  });
+
+  it("reads language_mix and language_fallback from the body", async () => {
+    mockFetch(async () =>
+      jsonResponse({
+        side_b_tracks: [{ ...entry("dz_1"), language: "es" }, { ...entry("dz_2"), language: "fr" }],
+        reason: null,
+        language_mix: { in_pool: 1, unknown: 0, out_of_pool: 1 },
+        language_fallback: true,
+      }),
+    );
+    const result = await recommendSideB({ ...request, languages: ["es"] });
+    expect(result.language_mix).toEqual({ in_pool: 1, unknown: 0, out_of_pool: 1 });
+    expect(result.language_fallback).toBe(true);
+  });
+
+  it("derives them from the entries and the request when the backend does not send them", async () => {
+    mockFetch(async () =>
+      jsonResponse({
+        side_b_tracks: [
+          { ...entry("dz_1"), language: "es" },
+          { ...entry("dz_2"), language: "fr" },
+          entry("dz_3"),
+        ],
+        reason: null,
+      }),
+    );
+    const pool = await recommendSideB({ ...request, languages: ["es"] });
+    expect(pool.language_mix).toEqual({ in_pool: 1, unknown: 1, out_of_pool: 1 });
+    expect(pool.language_fallback).toBe(true);
+
+    const nonLatin = await recommendSideB({ ...request, languages: ["ja"] });
+    expect(nonLatin.language_mix).toEqual({ in_pool: 0, unknown: 0, out_of_pool: 3 });
+
+    const any = await recommendSideB(request);
+    expect(any.language_mix).toEqual({ in_pool: 2, unknown: 1, out_of_pool: 0 });
+    expect(any.language_fallback).toBe(false);
+  });
+
+  it.each([
+    ["a mix that does not add up", { in_pool: 5, unknown: 0, out_of_pool: 0 }],
+    ["a malformed mix", { in_pool: "1", unknown: 0, out_of_pool: 0 }],
+    ["a negative mix", { in_pool: -1, unknown: 2, out_of_pool: 0 }],
+    ["null", null],
+  ])("derives language_mix when the body has %s", async (_name, language_mix) => {
+    mockFetch(async () =>
+      jsonResponse({ side_b_tracks: [{ ...entry("dz_1"), language: "es" }], reason: null, language_mix }),
+    );
+    expect((await recommendSideB({ ...request, languages: ["es"] })).language_mix).toEqual({
+      in_pool: 1,
+      unknown: 0,
+      out_of_pool: 0,
+    });
+  });
+
+  it("reads the language of a replacement entry", async () => {
+    mockFetch(async () =>
+      jsonResponse({ entry: { ...entry("dz_9"), origin: "live", language: "ja" }, reason: null }),
+    );
+    const response = await replaceSideBTrack({
+      side_a_tracks: [makeTrack({ track_id: "dz_1" })],
+      intent: "SAME_VIBE",
+      max_side_sec: 1800,
+      side_b_tracks: [makeTrack({ track_id: "dz_2" })],
+      replace_index: 0,
+      languages: ["ja"],
+    });
+    expect(response.entry?.language).toBe("ja");
+  });
+});
+

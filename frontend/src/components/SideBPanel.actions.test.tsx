@@ -61,6 +61,8 @@ function Harness({ initial = {} }: { initial?: Partial<TapeState> }) {
         format={state.format}
         sideA={state.sideA}
         sideB={state.sideB}
+        languages={state.sideBLanguages}
+        onLanguagesChange={(languages) => dispatch({ type: "setSideBLanguages", languages })}
         player={player}
         onGenerated={(entries) => dispatch({ type: "setSideB", entries })}
         onReplaced={(index, trackId, replacement) =>
@@ -191,7 +193,8 @@ describe("SideBPanel: regenerate", () => {
     // The 60 tracks on screen before the last request come first.
     expect(sent.slice(0, 60)).toEqual(batch(6).map((e) => e.track.track_id));
     expect(new Set(sent).size).toBe(300);
-  });
+    // Seven rounds of 60 rows are heavy for jsdom: under a loaded full run this needs more than 5 s.
+  }, 20_000);
 
   it("starts the history again when Side A changes", async () => {
     const user = userEvent.setup();

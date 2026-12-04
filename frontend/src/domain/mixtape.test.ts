@@ -152,3 +152,55 @@ describe("parseMixtape", () => {
     expect(parseMixtape({ ...makeMixtape(), side_a: "dz_1" })).toBeNull();
   });
 });
+
+describe("parseMixtape: Side B languages", () => {
+  it("reads a tape saved before the field existed as any language", () => {
+    const old = makeMixtape();
+    expect("side_b_languages" in old).toBe(false);
+    const parsed = parseMixtape(JSON.parse(JSON.stringify(old)));
+    expect(parsed).not.toBeNull();
+    expect(parsed?.side_b_languages).toBeUndefined();
+    expect(parsed?.schema_version).toBe(1);
+  });
+
+  it("round-trips a selection through JSON, in display order", () => {
+    const tape = makeMixtape({ side_b_languages: ["en", "es"] });
+    expect(parseMixtape(JSON.parse(JSON.stringify(tape)))).toEqual(tape);
+    const unordered = { ...makeMixtape(), side_b_languages: ["es", "en"] };
+    expect(parseMixtape(unordered)?.side_b_languages).toEqual(["en", "es"]);
+  });
+
+  it("treats an empty selection as any language, and does not keep the key", () => {
+    const parsed = parseMixtape({ ...makeMixtape(), side_b_languages: [] });
+    expect(parsed).not.toBeNull();
+    expect(parsed?.side_b_languages).toBeUndefined();
+  });
+
+  it.each([
+    ["an unknown code", ["es", "xx"]],
+    ["a repeated code", ["es", "es"]],
+    ["a string", "es"],
+    ["an object", { es: true }],
+    ["null", null],
+    ["a number inside", ["es", 1]],
+    ["more than 12 codes", ["en", "es", "pt", "fr", "it", "de", "ja", "ko", "zh", "ru", "ar", "hi", "en"]],
+  ])("reads %s as any language without rejecting the tape", (_name, value) => {
+    const parsed = parseMixtape({ ...makeMixtape(), side_b_languages: value });
+    expect(parsed).not.toBeNull();
+    expect(parsed?.side_b_languages).toBeUndefined();
+  });
+
+  it("keeps the language of a Side B entry, and drops an invalid or missing one", () => {
+    const parsed = parseMixtape({
+      ...makeMixtape(),
+      side_b: [
+        { track_id: "dz_1", explainability_note: "a", origin: "live", language: "es" },
+        { track_id: "dz_2", explainability_note: "b", origin: "live", language: "xx" },
+        { track_id: "dz_3", explainability_note: "c", origin: "live", language: null },
+        { track_id: "dz_4", explainability_note: "d", origin: "live" },
+      ],
+    });
+    expect(parsed?.side_b.map((e) => e.language)).toEqual(["es", undefined, undefined, undefined]);
+    expect(parsed?.side_b[1]).not.toHaveProperty("language");
+  });
+});

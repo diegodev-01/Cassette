@@ -98,6 +98,13 @@ export function fallbackMessage(reason: FallbackReason): string | null {
   }
 }
 
+/** Shown when the language selection was changed after Side B was generated. */
+export const SIDE_B_LANGUAGE_HINT = "Language change applies next time you generate.";
+
+/** Shown when tracks outside the chosen languages were needed to fill the side. Never an error. */
+export const SIDE_B_LANGUAGE_FALLBACK_MESSAGE =
+  "Not enough tracks in your chosen languages, so a few others were added.";
+
 /** Row message: the backend found no other track that fits in place of this one. */
 export const SIDE_B_NO_REPLACEMENT_MESSAGE = "No other track fits here right now.";
 

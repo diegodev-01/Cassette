@@ -1,5 +1,6 @@
 import { canAddTrack, canChangeFormat, type TapeFormat } from "../domain/tape";
-import type { SideBEntry } from "../types/sideB";
+import { normalizeLanguages } from "../domain/language";
+import type { LanguageCode, SideBEntry } from "../types/sideB";
 import type { Track } from "../types/track";
 
 export interface TapeState {
@@ -14,6 +15,8 @@ export interface TapeState {
    * when there is no Side B. It lives only in memory and is not saved.
    */
   sideBBasis: string[] | null;
+  /** The languages Side B is restricted to, in display order. Empty means any language. */
+  sideBLanguages: LanguageCode[];
 }
 
 export type TapeAction =
@@ -24,6 +27,8 @@ export type TapeAction =
   /** Replaces Side B with generated entries. An empty list clears it. */
   | { type: "setSideB"; entries: SideBEntry[] }
   | { type: "clearSideB" }
+  /** Sets the language selection of Side B (no repeats, any order). It never touches Side B. */
+  | { type: "setSideBLanguages"; languages: readonly LanguageCode[] }
   /**
    * Swaps the Side B entry at `index` for `entry`, in place. Ignored unless the entry at `index`
    * is still the track `trackId` (Side B changed while the replacement was being fetched), and
@@ -31,11 +36,22 @@ export type TapeAction =
    */
   | { type: "replaceSideBEntry"; index: number; trackId: string; entry: SideBEntry }
   /** Replaces the whole tape with a saved one, or with an unsaved one when `tapeId` is `null`. */
-  | { type: "loadTape"; tapeId: string | null; format: TapeFormat; sideA: Track[]; sideB: SideBEntry[] }
+  | {
+      type: "loadTape";
+      tapeId: string | null;
+      format: TapeFormat;
+      sideA: Track[];
+      sideB: SideBEntry[];
+      /** Absent for a tape saved before the selection existed: any language. */
+      sideBLanguages?: readonly LanguageCode[];
+    }
   /** The tape was written to storage under this id. */
   | { type: "markSaved"; tapeId: string }
-  /** Starts a blank tape: no tracks, no Side B, no `tapeId`, C-60. */
-  | { type: "resetTape" }
+  /**
+   * Starts a blank tape: no tracks, no Side B, no `tapeId`, C-60. `sideBLanguages` is the default
+   * selection for the new tape (the last used one), any language when absent.
+   */
+  | { type: "resetTape"; sideBLanguages?: readonly LanguageCode[] }
   /** The edited tape is no longer in storage (it was deleted). */
   | { type: "detachTape"; tapeId: string }
   /** Swaps in freshly resolved tracks (new `playback`). Ignored if another tape is open now. */
@@ -47,6 +63,7 @@ export const initialTapeState: TapeState = {
   sideA: [],
   sideB: [],
   sideBBasis: null,
+  sideBLanguages: [],
 };
 
 const sideAIds = (sideA: readonly Track[]): string[] => sideA.map((track) => track.track_id);
@@ -113,8 +130,16 @@ export function tapeReducer(state: TapeState, action: TapeAction): TapeState {
     case "clearSideB": {
       return state.sideB.length === 0 ? state : { ...state, sideB: [], sideBBasis: null };
     }
+    case "setSideBLanguages": {
+      const languages = normalizeLanguages(action.languages);
+      const same =
+        languages.length === state.sideBLanguages.length &&
+        languages.every((code, index) => code === state.sideBLanguages[index]);
+      return same ? state : { ...state, sideBLanguages: languages };
+    }
     case "resetTape": {
-      return initialTapeState;
+      const languages = normalizeLanguages(action.sideBLanguages ?? []);
+      return languages.length === 0 ? initialTapeState : { ...initialTapeState, sideBLanguages: languages };
     }
     case "loadTape": {
       return {
@@ -124,6 +149,7 @@ export function tapeReducer(state: TapeState, action: TapeAction): TapeState {
         sideB: action.sideB,
         // A saved tape is taken as in sync: the hint is about edits made after loading.
         sideBBasis: action.sideB.length === 0 ? null : sideAIds(action.sideA),
+        sideBLanguages: normalizeLanguages(action.sideBLanguages ?? []),
       };
     }
     case "markSaved": {

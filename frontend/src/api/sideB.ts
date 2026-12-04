@@ -1,7 +1,10 @@
 import { config } from "../config";
+import { languageTier, parseLanguage } from "../domain/language";
 import { parseOrigin } from "../domain/sideBOrigin";
 import type {
   FallbackReason,
+  LanguageCode,
+  LanguageMix,
   ProfileMatch,
   RecommendSideBRequest,
   RecommendSideBResponse,
@@ -16,6 +19,8 @@ import type { Track } from "../types/track";
 export type {
   FallbackReason,
   Intent,
+  LanguageCode,
+  LanguageMix,
   ProfileMatch,
   RecommendSideBRequest,
   RecommendSideBResponse,
@@ -123,6 +128,44 @@ function parseSourceMix(value: unknown, entries: readonly SideBEntry[]): SourceM
   return { live: entries.length - catalog, catalog };
 }
 
+/**
+ * Reads `language_mix`. A missing or malformed one, or one that does not add up to the number of
+ * entries, is derived from the entries' languages and the requested ones.
+ */
+function parseLanguageMix(
+  value: unknown,
+  entries: readonly SideBEntry[],
+  requested: readonly LanguageCode[],
+): LanguageMix {
+  if (isRecord(value)) {
+    const { in_pool, unknown, out_of_pool } = value;
+    if (
+      isCount(in_pool) &&
+      isCount(unknown) &&
+      isCount(out_of_pool) &&
+      in_pool + unknown + out_of_pool === entries.length
+    ) {
+      return { in_pool, unknown, out_of_pool };
+    }
+  }
+  const mix: LanguageMix = { in_pool: 0, unknown: 0, out_of_pool: 0 };
+  for (const entry of entries) {
+    const tier = languageTier(entry.language, requested);
+    mix[tier === "in" ? "in_pool" : tier === "unknown" ? "unknown" : "out_of_pool"] += 1;
+  }
+  return mix;
+}
+
+/** Reads `language_fallback`. Missing or malformed: true when any entry is out of the requested pool. */
+function parseLanguageFallback(
+  value: unknown,
+  entries: readonly SideBEntry[],
+  requested: readonly LanguageCode[],
+): boolean {
+  if (typeof value === "boolean") return value;
+  return entries.some((entry) => languageTier(entry.language, requested) === "out");
+}
+
 function isEntry(value: unknown): boolean {
   if (typeof value !== "object" || value === null) return false;
   const entry = value as Partial<SideBEntry>;
@@ -147,6 +190,7 @@ function readEntry(value: unknown, resolvedAt: number): SideBEntry {
     ...entry,
     track: { ...entry.track, playback: { ...entry.track.playback, resolvedAt } },
     origin: parseOrigin((value as { origin?: unknown }).origin),
+    language: parseLanguage((value as { language?: unknown }).language),
   };
 }
 
@@ -158,7 +202,9 @@ function readEntry(value: unknown, resolvedAt: number): SideBEntry {
  * An aborted request rejects with the original `AbortError`. Each entry's `origin` is `live` when
  * the backend says `live` (or the legacy `discovery`), and `catalog` for a missing or unknown
  * value. `source_mix` is derived from the entries when it is missing, and an unknown
- * `fallback_reason` is `none`.
+ * `fallback_reason` is `none`. Each entry's `language` is a supported code or `null`, and
+ * `language_mix` and `language_fallback` are derived from the entries and `request.languages` when
+ * the body lacks them (an older backend).
  */
 export async function recommendSideB(
   request: RecommendSideBRequest,
@@ -185,6 +231,8 @@ export async function recommendSideB(
     profile_match?: unknown;
     source_mix?: unknown;
     fallback_reason?: unknown;
+    language_mix?: unknown;
+    language_fallback?: unknown;
   };
   let body: Body;
   try {
@@ -206,12 +254,15 @@ export async function recommendSideB(
   };
   const resolvedAt = Date.now();
   const side_b_tracks = body.side_b_tracks.map((entry) => readEntry(entry, resolvedAt));
+  const requested = request.languages ?? [];
   return {
     side_b_tracks,
     reason,
     profile_match,
     source_mix: parseSourceMix(body.source_mix, side_b_tracks),
     fallback_reason: parseFallbackReason(body.fallback_reason),
+    language_mix: parseLanguageMix(body.language_mix, side_b_tracks, requested),
+    language_fallback: parseLanguageFallback(body.language_fallback, side_b_tracks, requested),
   };
 }
 
