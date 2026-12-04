@@ -118,7 +118,7 @@ import sys
 import tempfile
 import time
 from collections import Counter, defaultdict, deque
-from collections.abc import Awaitable, Callable, Iterable, Iterator, Sequence
+from collections.abc import Awaitable, Callable, Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, TypeVar
@@ -1094,6 +1094,20 @@ async def collect_audius(
 # --------------------------------------------------------------------------
 
 
+def copy_without_overwrite(src: Path, dst: Path) -> bool:
+    """Copy `src` to `dst` with its timestamps. Never overwrites `dst`.
+
+    Returns False, and copies nothing, when `dst` already exists.
+    """
+    try:
+        with src.open("rb") as reader, dst.open("xb") as writer:
+            shutil.copyfileobj(reader, writer)
+    except FileExistsError:
+        return False
+    shutil.copystat(src, dst)
+    return True
+
+
 def backup_existing(out: Path) -> Path | None:
     """Copy a hand-made `out` to `dataset.manual.csv` next to it.
 
@@ -1110,24 +1124,21 @@ def backup_existing(out: Path) -> Path | None:
         header = next(csv.reader(handle), [])
     if "feature_source" in header:
         return None
-    try:
-        with out.open("rb") as src, backup.open("xb") as dst:
-            shutil.copyfileobj(src, dst)
-        shutil.copystat(out, backup)
-    except FileExistsError:
-        return None
-    return backup
+    return backup if copy_without_overwrite(out, backup) else None
 
 
 class VerificationError(RuntimeError):
     pass
 
 
-def write_atomic(out: Path, rows: Sequence[BuiltRow]) -> None:
+def write_csv_atomic(
+    out: Path, csv_rows: Sequence[Mapping[str, str]], columns: Sequence[str]
+) -> None:
     """Write a temp file next to `out`, verify it with the loader, then rename.
 
-    The temp file keeps a `.csv` suffix because the loader checks it. If
-    verification fails, `out` is left untouched.
+    The temp file keeps a `.csv` suffix because the loader checks it. The check
+    needs every row valid and every `dedup_key` unambiguous. If it fails,
+    `out` is left untouched.
     """
     out.parent.mkdir(parents=True, exist_ok=True)
     fd, tmp_name = tempfile.mkstemp(
@@ -1136,19 +1147,17 @@ def write_atomic(out: Path, rows: Sequence[BuiltRow]) -> None:
     tmp = Path(tmp_name)
     try:
         with os.fdopen(fd, "w", encoding="utf-8", newline="") as handle:
-            writer = csv.DictWriter(
-                handle, fieldnames=CSV_COLUMNS, lineterminator="\n"
-            )
+            writer = csv.DictWriter(handle, fieldnames=columns, lineterminator="\n")
             writer.writeheader()
-            writer.writerows(b.csv_row for b in rows)
+            writer.writerows(csv_rows)
             handle.flush()
             os.fsync(handle.fileno())
         loaded = load_dataset(tmp)
-        if len(loaded) != len(rows) or len(FeatureIndex.from_rows(loaded)) != len(
-            rows
+        if len(loaded) != len(csv_rows) or len(FeatureIndex.from_rows(loaded)) != len(
+            csv_rows
         ):
             raise VerificationError(
-                f"loader check failed: {len(rows)} written, {len(loaded)} valid, "
+                f"loader check failed: {len(csv_rows)} written, {len(loaded)} valid, "
                 f"{len(FeatureIndex.from_rows(loaded))} unambiguous"
             )
         tmp.chmod(0o644)
@@ -1156,6 +1165,11 @@ def write_atomic(out: Path, rows: Sequence[BuiltRow]) -> None:
     except BaseException:
         tmp.unlink(missing_ok=True)
         raise
+
+
+def write_atomic(out: Path, rows: Sequence[BuiltRow]) -> None:
+    """`write_csv_atomic` for the rows this script built, in `CSV_COLUMNS`."""
+    write_csv_atomic(out, [b.csv_row for b in rows], CSV_COLUMNS)
 
 
 # --------------------------------------------------------------------------
