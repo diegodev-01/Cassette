@@ -1,16 +1,21 @@
 import {
   INK_COLORS,
+  LABEL_TEMPLATES,
   LABEL_TYPOGRAPHIES,
   SHELL_STYLES,
+  SIDE_NOTE_IDS,
   capDedication,
   capText,
+  DESIGN_LIMITS,
   isOneOf,
   labelTextLimit,
   parseTapeDesign,
   type InkColor,
   type LabelId,
+  type LabelTemplate,
   type LabelTypography,
   type ShellStyle,
+  type SideNoteId,
   type TapeDesign,
 } from "../domain/design";
 
@@ -18,12 +23,14 @@ export type DesignAction =
   /** Replaces the whole design (loading a saved tape). Ignored unless it parses. */
   | { type: "load"; design: TapeDesign }
   | { type: "setShell"; shell: ShellStyle }
+  | { type: "setLabelTemplate"; template: LabelTemplate }
   | { type: "setLabelTypography"; label: LabelId; typography: LabelTypography }
   | { type: "setLabelInk"; label: LabelId; ink: InkColor }
   | { type: "setLabelText"; label: LabelId; text: string }
+  | { type: "setSideNote"; side: SideNoteId; text: string }
   | { type: "setDedication"; text: string };
 
-const LABELS: readonly LabelId[] = ["j_card", "center_sticker"];
+const LABELS: readonly LabelId[] = ["j_card", "center_sticker", "spine"];
 
 /**
  * Edits the tape design. Text actions enforce only the length and line caps, so typing a
@@ -38,6 +45,12 @@ export function designReducer(state: TapeDesign, action: DesignAction): TapeDesi
     case "setShell": {
       if (!isOneOf(SHELL_STYLES, action.shell) || action.shell === state.shell) return state;
       return { ...state, shell: action.shell };
+    }
+    case "setLabelTemplate": {
+      if (!isOneOf(LABEL_TEMPLATES, action.template) || action.template === state.label_template) {
+        return state;
+      }
+      return { ...state, label_template: action.template };
     }
     case "setLabelTypography": {
       if (!isOneOf(LABELS, action.label)) return state;
@@ -58,8 +71,14 @@ export function designReducer(state: TapeDesign, action: DesignAction): TapeDesi
         if (state.j_card.title === text) return state;
         return { ...state, j_card: { ...state.j_card, title: text } };
       }
-      if (state.center_sticker.text === text) return state;
-      return { ...state, center_sticker: { ...state.center_sticker, text } };
+      if (state[action.label].text === text) return state;
+      return { ...state, [action.label]: { ...state[action.label], text } };
+    }
+    case "setSideNote": {
+      if (!isOneOf(SIDE_NOTE_IDS, action.side) || typeof action.text !== "string") return state;
+      const text = capText(action.text, DESIGN_LIMITS.sideNote);
+      if (state.side_notes[action.side] === text) return state;
+      return { ...state, side_notes: { ...state.side_notes, [action.side]: text } };
     }
     case "setDedication": {
       if (typeof action.text !== "string") return state;

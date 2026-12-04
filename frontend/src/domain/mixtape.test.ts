@@ -204,3 +204,54 @@ describe("parseMixtape: Side B languages", () => {
     expect(parsed?.side_b[1]).not.toHaveProperty("language");
   });
 });
+
+describe("parseMixtape: stored design versions", () => {
+  const v1Design = () => ({
+    schema_version: 1,
+    shell: "gold",
+    j_card: { title: "Night drive", typography: "pencil", ink: "blue" },
+    center_sticker: { text: "Side A", typography: "typewriter", ink: "red" },
+    dedication: "For Ana",
+  });
+
+  it("migrates a stored version 1 design to version 2 on read, with defaults", () => {
+    const parsed = parseMixtape({ ...makeMixtape(), design: v1Design() });
+    expect(parsed?.design).toEqual({
+      schema_version: 2,
+      shell: "gold",
+      label_template: "classic_lined",
+      j_card: { title: "Night drive", typography: "pencil", ink: "blue" },
+      center_sticker: { text: "Side A", typography: "typewriter", ink: "red" },
+      spine: { text: "", typography: "printed", ink: "black" },
+      side_notes: { a: "", b: "" },
+      dedication: "For Ana",
+    });
+  });
+
+  it("keeps the tape record at its own version: only the design is migrated", () => {
+    const parsed = parseMixtape({ ...makeMixtape(), design: v1Design() });
+    expect(parsed?.schema_version).toBe(1);
+  });
+
+  it("round-trips a version 2 design with every new field", () => {
+    const tape = makeMixtape({
+      design: {
+        ...DEFAULT_TAPE_DESIGN,
+        label_template: "retro_stripe",
+        spine: { text: "Summer", typography: "marker", ink: "red" },
+        side_notes: { a: "Day", b: "Night" },
+      },
+    });
+    expect(parseMixtape(JSON.parse(JSON.stringify(tape)))).toEqual(tape);
+  });
+
+  it("rejects a stored design with an unknown version", () => {
+    expect(parseMixtape({ ...makeMixtape(), design: { ...v1Design(), schema_version: 3 } })).toBeNull();
+  });
+
+  it("rejects a version 2 design that lost its new fields", () => {
+    const { spine: _spine, ...broken } = DEFAULT_TAPE_DESIGN;
+    expect(parseMixtape({ ...makeMixtape(), design: broken })).toBeNull();
+  });
+});
+

@@ -42,5 +42,8 @@ export default defineConfig({
     environment: "jsdom",
     setupFiles: ["./src/test-setup.ts"],
     globals: true,
+    // The App tests render the whole console and take 2 to 3 s alone. When every test file runs
+    // in parallel they cross the 5 s default, so the limit is raised. A real hang still fails.
+    testTimeout: 15_000,
   },
 });

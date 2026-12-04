@@ -4,7 +4,8 @@ import { CONTACT_LIMITS } from "./contact";
 import { MAX_SHARE_URL_LENGTH, decodeSharePayload, encodeShareUrl, type ShareableTape } from "./payload";
 
 /**
- * Measures the URL of a worst-case tape against the 1000-character cap (design.md "Sharing").
+ * Measures the URL of a worst-case tape (schema version 2: every text field at its maximum)
+ * against the 1000-character cap (design.md "Sharing").
  * The numbers are printed so they can be recorded. The test fails only when the encoding is
  * wrong or when a variant's fit changes: a tape that does not fit is refused, and the cap is a
  * product decision.
@@ -56,12 +57,18 @@ function worstCase(kind: TextKind, withContact: boolean) {
   const design: TapeDesign = {
     ...DEFAULT_TAPE_DESIGN,
     shell: "neon",
+    label_template: "typewriter_card",
     j_card: { title: text(DESIGN_LIMITS.jCardTitle), typography: "typewriter", ink: "green" },
     center_sticker: { text: text(DESIGN_LIMITS.stickerText), typography: "pencil", ink: "red" },
+    spine: { text: text(DESIGN_LIMITS.spineText), typography: "printed", ink: "blue" },
+    side_notes: { a: text(DESIGN_LIMITS.sideNote), b: text(DESIGN_LIMITS.sideNote) },
     // 4 lines and 80 code points in all, so 3 are line breaks.
     dedication: [text(19), text(19), text(19), text(20)].join("\n"),
   };
   expect(codePointLength(design.dedication)).toBe(DESIGN_LIMITS.dedication);
+  for (const field of [design.spine.text, design.side_notes.a, design.side_notes.b]) {
+    expect(codePointLength(field)).toBe(24);
+  }
 
   const tape: ShareableTape = {
     format: "C-90",
@@ -104,9 +111,11 @@ function measure(label: string, kind: TextKind, withContact: boolean): number {
 }
 
 describe("share URL size, C-90 with 25 + 25 tracks and every text at its maximum", () => {
-  // The design limits are 30 + 20 + 80 code points. Only the ASCII tape without a contact fits
-  // the cap. The other three are refused by the Share panel, and the size meter tells the user
-  // why (design.md "Player and Sharing"). The cap itself is not raised.
+  // Design schema v2 limits: 30 + 20 + 24 (spine) + 24 + 24 (side notes) + 80 code points.
+  // None of the four fits the cap with 50 tracks. Under v1 the ASCII tape without a contact did
+  // (985 characters). The v2 keys alone cost about 110 characters, and the new text about 2.5
+  // characters per character typed. Such a tape is refused by the Share modal, and the size meter
+  // tells the user why (design.md "Player and Sharing"). The cap itself is not raised.
   it("multi-byte text with a maximum contact is too large", () => {
     const length = measure("multi-byte text + max contact", "multibyte", true);
     expect(length).toBeGreaterThan(MAX_SHARE_URL_LENGTH);
@@ -122,9 +131,9 @@ describe("share URL size, C-90 with 25 + 25 tracks and every text at its maximum
     expect(length).toBeGreaterThan(MAX_SHARE_URL_LENGTH);
   });
 
-  it("ASCII text with no contact fits", () => {
+  it("ASCII text with no contact is too large (it fit under schema v1, at 985)", () => {
     const length = measure("ASCII text, no contact", "ascii", false);
-    expect(length).toBeLessThanOrEqual(MAX_SHARE_URL_LENGTH);
+    expect(length).toBeGreaterThan(MAX_SHARE_URL_LENGTH);
   });
 
   it("orders the measurements: removing the contact or using ASCII never makes the URL longer", () => {
@@ -138,6 +147,28 @@ describe("share URL size, C-90 with 25 + 25 tracks and every text at its maximum
     expect(lengths.asciiContact).toBeLessThan(lengths.multiContact);
     expect(lengths.asciiNone).toBeLessThan(lengths.multiNone);
     expect(lengths.asciiNone).toBeLessThan(lengths.asciiContact);
+  });
+});
+
+describe("how many tracks fit with every v2 text field at its maximum", () => {
+  it("measures the largest ASCII tape, no contact, as tracks are taken away", () => {
+    const { tape } = worstCase("ascii", false);
+    const all = [...tape.side_a, ...tape.side_b];
+    let fits = 0;
+    for (let count = 1; count <= all.length; count += 1) {
+      const half = Math.ceil(count / 2);
+      const next: ShareableTape = {
+        ...tape,
+        side_a: all.slice(0, half),
+        side_b: all.slice(half, count).map((entry) => ({ ...entry, explainability_note: "", origin: "catalog" as const })),
+      };
+      if (!encodeShareUrl(next, undefined, BASE).ok) break;
+      fits = count;
+    }
+    // eslint-disable-next-line no-console
+    console.info(`[share-size] v2 text at maximum, ASCII, no contact: up to ${fits} tracks fit`);
+    expect(fits).toBeGreaterThan(0);
+    expect(fits).toBeLessThan(50);
   });
 });
 

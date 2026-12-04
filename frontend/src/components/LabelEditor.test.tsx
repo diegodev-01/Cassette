@@ -50,9 +50,9 @@ describe("LabelEditor", () => {
       expect(screen.getByRole("group", { name }).tagName).toBe("FIELDSET");
     }
     const radios = screen.getAllByRole("radio");
-    expect(radios).toHaveLength(7);
+    expect(radios).toHaveLength(8);
     for (const r of radios) expect((r as HTMLInputElement).type).toBe("radio");
-    for (const label of ["Marker", "Typewriter", "Pencil", "Black", "Blue", "Red", "Green"]) {
+    for (const label of ["Marker", "Typewriter", "Pencil", "Printed", "Black", "Blue", "Red", "Green"]) {
       expect(radio(label)).toBeInTheDocument();
     }
   });
@@ -191,11 +191,13 @@ describe("LabelEditor keyboard", () => {
     expect(radio("Pencil")).toBeChecked();
     expect(screen.getByText("Mix")).toHaveStyle({ fontFamily: TYPOGRAPHIES.pencil.fontFamily });
     await user.keyboard("{ArrowRight}");
+    expect(radio("Printed")).toBeChecked();
+    await user.keyboard("{ArrowRight}");
     expect(radio("Marker")).toBeChecked();
     await user.keyboard("{ArrowLeft}");
-    expect(radio("Pencil")).toBeChecked();
+    expect(radio("Printed")).toBeChecked();
     await user.keyboard("{ArrowUp}");
-    expect(radio("Typewriter")).toBeChecked();
+    expect(radio("Pencil")).toBeChecked();
     expect(ink().getByRole("radio", { name: "Black" })).toBeChecked();
   });
 

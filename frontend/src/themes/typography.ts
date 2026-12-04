@@ -14,4 +14,13 @@ export const TYPOGRAPHIES: Record<LabelTypography, { label: string; fontFamily: 
     label: "Pencil",
     fontFamily: 'Caveat, "Segoe Print", "Bradley Hand", cursive',
   },
+  /**
+   * A clean printed face from the system stack, so it adds no font file and works offline.
+   * The condensed faces come first where the system has them.
+   */
+  printed: {
+    label: "Printed",
+    fontFamily:
+      '"Arial Narrow", "Helvetica Neue", Helvetica, Arial, "Liberation Sans Narrow", "Liberation Sans", sans-serif',
+  },
 };

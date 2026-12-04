@@ -47,6 +47,88 @@ const validPayload = (): Record<string, unknown> => ({
 
 const decodeObject = (value: unknown) => decodeSharePayload(fragment(JSON.stringify(value)));
 
+/** A design as the first version of the app wrote it into share links. */
+const v1Design = () => ({
+  schema_version: 1,
+  shell: "neon",
+  j_card: { title: "Road trip", typography: "pencil", ink: "blue" },
+  center_sticker: { text: "Side A", typography: "typewriter", ink: "red" },
+  dedication: "For Ana",
+});
+
+describe("share payload design versions", () => {
+  it("encodes the design as schema version 2 with every v2 field", () => {
+    const design = makeDesign({
+      label_template: "retro_stripe",
+      spine: { text: "Summer", typography: "printed", ink: "green" },
+      side_notes: { a: "Day", b: "Night" },
+    });
+    const url = urlOf(encodeShareUrl(tape({ design }), undefined, BASE));
+    const json = JSON.parse(decompressFromEncodedURIComponent(url.split("#s=")[1]));
+    expect(json.v).toBe(1);
+    expect(json.d).toMatchObject({
+      schema_version: 2,
+      label_template: "retro_stripe",
+      spine: { text: "Summer", typography: "printed", ink: "green" },
+      side_notes: { a: "Day", b: "Night" },
+    });
+    expect(decodeSharePayload(url.slice(url.indexOf("#")))?.d).toEqual(serializeTapeDesign(design));
+  });
+
+  it("writes version 2 even when the design in memory is a version 1 object", () => {
+    const old = { ...DEFAULT_TAPE_DESIGN, schema_version: 1 } as never;
+    const url = urlOf(encodeShareUrl(tape({ design: old }), undefined, BASE));
+    expect(decodeSharePayload(url.slice(url.indexOf("#")))?.d.schema_version).toBe(2);
+  });
+
+  it("still decodes a link that carries a version 1 design, and migrates it", () => {
+    const decoded = decodeObject({ ...validPayload(), d: v1Design() });
+    expect(decoded?.d).toEqual({
+      schema_version: 2,
+      shell: "neon",
+      label_template: "classic_lined",
+      j_card: { title: "Road trip", typography: "pencil", ink: "blue" },
+      center_sticker: { text: "Side A", typography: "typewriter", ink: "red" },
+      spine: { text: "", typography: "printed", ink: "black" },
+      side_notes: { a: "", b: "" },
+      dedication: "For Ana",
+    });
+  });
+
+  it("re-encodes a decoded version 1 link as version 2, and it decodes to the same design", () => {
+    const old = decodeObject({ ...validPayload(), d: v1Design() })!;
+    const url = urlOf(encodeShareUrl({ ...tape(), design: old.d }, undefined, BASE));
+    expect(decodeSharePayload(url.slice(url.indexOf("#")))?.d).toEqual(old.d);
+  });
+
+  it("rejects a link whose design has a version that is neither 1 nor 2", () => {
+    for (const version of [0, 3, "2", null]) {
+      expect(decodeObject({ ...validPayload(), d: { ...v1Design(), schema_version: version } })).toBeNull();
+    }
+  });
+
+  it("keeps the envelope at v1: the version of the payload did not change", () => {
+    expect(decodeObject({ ...validPayload(), v: 2 })).toBeNull();
+    expect(decodeObject({ ...validPayload(), v: 1 })).not.toBeNull();
+  });
+
+  it("ignores v2 fields that a version 1 design carries", () => {
+    const sneaky = { ...v1Design(), spine: { text: "Sneaky", typography: "marker", ink: "red" } };
+    expect(decodeObject({ ...validPayload(), d: sneaky })?.d.spine.text).toBe("");
+  });
+
+  it("sanitizes and caps the new text fields of a decoded design", () => {
+    const design = validDesign() as Record<string, any>;
+    design.spine.text = `a\u202E${"b".repeat(80)}`;
+    design.side_notes = { a: "x\ny\u0000", b: "😀".repeat(60) };
+    const decoded = decodeObject({ ...validPayload(), d: design });
+    expect(decoded?.d.spine.text).not.toContain("\u202E");
+    expect(Array.from(decoded!.d.spine.text)).toHaveLength(24);
+    expect(decoded?.d.side_notes.a).toBe("x y");
+    expect(Array.from(decoded!.d.side_notes.b)).toHaveLength(24);
+  });
+});
+
 describe("encodeShareUrl", () => {
   it("returns `${baseUrl}#s=` followed by the LZ-String payload", () => {
     const result = encodeShareUrl(tape(), undefined, BASE);
@@ -299,7 +381,13 @@ describe("decodeSharePayload: rejections", () => {
   });
 
   it.each([
-    ["a wrong schema version", (d: Record<string, any>) => (d.schema_version = 2)],
+    ["an unknown schema version", (d: Record<string, any>) => (d.schema_version = 3)],
+    ["a missing schema version", (d: Record<string, any>) => delete d.schema_version],
+    ["an unknown template", (d: Record<string, any>) => (d.label_template = "neon_grid")],
+    ["a missing spine", (d: Record<string, any>) => delete d.spine],
+    ["side notes that are not an object", (d: Record<string, any>) => (d.side_notes = "x")],
+    ["a non-string side note", (d: Record<string, any>) => (d.side_notes.b = 7)],
+    ["an unknown spine ink", (d: Record<string, any>) => (d.spine.ink = "pink")],
     ["an unknown shell", (d: Record<string, any>) => (d.shell = "chrome")],
     ["an unknown ink", (d: Record<string, any>) => (d.j_card.ink = "pink")],
     ["an unknown typography", (d: Record<string, any>) => (d.center_sticker.typography = "comic")],
@@ -403,9 +491,16 @@ describe("decodeSharePayload: prototype pollution", () => {
 
     expect(result?.c).toEqual({ fn: "Ana" });
     expect(Object.keys(result?.c ?? {})).toEqual(["fn"]);
-    expect(Object.keys(result?.d ?? {}).sort()).toEqual(
-      ["center_sticker", "dedication", "j_card", "schema_version", "shell"],
-    );
+    expect(Object.keys(result?.d ?? {}).sort()).toEqual([
+      "center_sticker",
+      "dedication",
+      "j_card",
+      "label_template",
+      "schema_version",
+      "shell",
+      "side_notes",
+      "spine",
+    ]);
     expect(polluted().polluted).toBeUndefined();
   });
 

@@ -4,6 +4,8 @@ import {
   DEFAULT_TAPE_DESIGN,
   DESIGN_LIMITS,
   DESIGN_SCHEMA_VERSION,
+  LABEL_TEMPLATES,
+  LABEL_TYPOGRAPHIES,
   capDedication,
   capText,
   codePointLength,
@@ -19,14 +21,43 @@ const roundTrip = (design: TapeDesign) =>
 
 const valid = () => JSON.parse(JSON.stringify(DEFAULT_TAPE_DESIGN)) as Record<string, any>;
 
+/** A design as version 1 wrote it: no template, spine or side notes. */
+const validV1 = () =>
+  ({
+    schema_version: 1,
+    shell: "clear_90s",
+    j_card: { title: "", typography: "marker", ink: "black" },
+    center_sticker: { text: "", typography: "marker", ink: "black" },
+    dedication: "",
+  }) as Record<string, any>;
+
+const V2_KEYS = [
+  "center_sticker",
+  "dedication",
+  "j_card",
+  "label_template",
+  "schema_version",
+  "shell",
+  "side_notes",
+  "spine",
+];
+
 describe("DEFAULT_TAPE_DESIGN", () => {
-  it("is schema v1 with the clear 90s shell and no text", () => {
-    expect(DESIGN_SCHEMA_VERSION).toBe(1);
-    expect(DEFAULT_TAPE_DESIGN.schema_version).toBe(1);
+  it("is schema v2 with the clear 90s shell, the classic lined template and no text", () => {
+    expect(DESIGN_SCHEMA_VERSION).toBe(2);
+    expect(DEFAULT_TAPE_DESIGN.schema_version).toBe(2);
     expect(DEFAULT_TAPE_DESIGN.shell).toBe("clear_90s");
+    expect(DEFAULT_TAPE_DESIGN.label_template).toBe("classic_lined");
     expect(DEFAULT_TAPE_DESIGN.j_card.title).toBe("");
     expect(DEFAULT_TAPE_DESIGN.center_sticker.text).toBe("");
+    expect(DEFAULT_TAPE_DESIGN.spine).toEqual({ text: "", typography: "printed", ink: "black" });
+    expect(DEFAULT_TAPE_DESIGN.side_notes).toEqual({ a: "", b: "" });
     expect(DEFAULT_TAPE_DESIGN.dedication).toBe("");
+  });
+
+  it("offers the four templates and the printed typography", () => {
+    expect([...LABEL_TEMPLATES]).toEqual(["classic_lined", "minimal", "retro_stripe", "typewriter_card"]);
+    expect([...LABEL_TYPOGRAPHIES]).toEqual(["marker", "typewriter", "pencil", "printed"]);
   });
 });
 
@@ -142,9 +173,25 @@ describe("serializeTapeDesign", () => {
     expect(out.j_card.title).toBe("Road trip");
     expect(out.center_sticker.text).toBe("x".repeat(DESIGN_LIMITS.stickerText));
     expect(out.dedication).toBe("a\nb");
-    expect(Object.keys(out).sort()).toEqual(
-      ["center_sticker", "dedication", "j_card", "schema_version", "shell"].sort(),
+    expect(Object.keys(out).sort()).toEqual(V2_KEYS);
+  });
+
+  it("always writes schema version 2", () => {
+    const old = { ...DEFAULT_TAPE_DESIGN, schema_version: 1 } as unknown as TapeDesign;
+    expect(serializeTapeDesign(old).schema_version).toBe(2);
+  });
+
+  it("sanitizes the spine and the side notes", () => {
+    const out = serializeTapeDesign(
+      makeDesign({
+        spine: { text: ` Road\u202E\u0000  trip ${"x".repeat(40)}`, typography: "printed", ink: "red" },
+        side_notes: { a: "a\nb\u202E", b: "😀".repeat(40) },
+      }),
     );
+    expect(out.spine.text).not.toContain("\u202E");
+    expect(codePointLength(out.spine.text)).toBe(DESIGN_LIMITS.spineText);
+    expect(out.side_notes.a).toBe("a b");
+    expect(codePointLength(out.side_notes.b)).toBe(DESIGN_LIMITS.sideNote);
   });
 
   it("does not mutate its input", () => {
@@ -175,6 +222,21 @@ describe("serialize -> JSON -> parse", () => {
     }
   });
 
+  it("round-trips a design that uses every v2 field", () => {
+    const design = makeDesign({
+      shell: "matte_black",
+      label_template: "typewriter_card",
+      j_card: { title: "Mix", typography: "printed", ink: "blue" },
+      spine: { text: "Summer ’94", typography: "pencil", ink: "green" },
+      side_notes: { a: "Daytime 🌞", b: "Night drive 🌙" },
+    });
+    expect(roundTrip(design)).toEqual(design);
+  });
+
+  it.each(LABEL_TEMPLATES)("round-trips the %s template", (label_template) => {
+    expect(roundTrip(makeDesign({ label_template }))).toEqual(makeDesign({ label_template }));
+  });
+
   it("round-trips hostile text as literal text", () => {
     const design = makeDesign({
       j_card: { title: "<script>alert(1)</script>", typography: "marker", ink: "black" },
@@ -195,11 +257,15 @@ describe("parseTapeDesign", () => {
     },
   );
 
-  it.each([undefined, 0, 2, "1", null, true])("rejects schema_version %s", (version) => {
-    const input = valid();
-    input.schema_version = version;
-    expect(parseTapeDesign(input)).toBeNull();
-  });
+  it.each([undefined, 0, 3, 99, "1", "2", null, true, -1, 1.5])(
+    "rejects schema_version %s",
+    (version) => {
+      for (const input of [valid(), validV1()]) {
+        input.schema_version = version;
+        expect(parseTapeDesign(input)).toBeNull();
+      }
+    },
+  );
 
   it("rejects a missing schema_version", () => {
     const input = valid();
@@ -285,8 +351,7 @@ describe("parseTapeDesign", () => {
 
   it("caps a schema_version 1 design saved under the older 40/24/140 limits, and does not reject it", () => {
     // Text at the old maximums: 40 / 24 / 140 code points (the dedication uses 4 lines).
-    const input = valid();
-    expect(input.schema_version).toBe(1);
+    const input = validV1();
     input.j_card.title = "j".repeat(40);
     input.center_sticker.text = "s".repeat(24);
     input.dedication = ["a".repeat(35), "b".repeat(35), "c".repeat(35), "d".repeat(32)].join("\n");
@@ -294,7 +359,7 @@ describe("parseTapeDesign", () => {
 
     const design = parseTapeDesign(input);
     expect(design).not.toBeNull();
-    expect(design!.schema_version).toBe(1);
+    expect(design!.schema_version).toBe(2);
     // Truncated to the new limits (the start is kept), not rejected.
     expect(design!.j_card.title).toBe("j".repeat(30));
     expect(design!.center_sticker.text).toBe("s".repeat(20));
@@ -318,17 +383,17 @@ describe("parseTapeDesign", () => {
     input.tape_wear_level = 0.5;
     input.j_card.extra = "x";
     const design = parseTapeDesign(input)!;
-    expect(Object.keys(design).sort()).toEqual(
-      ["center_sticker", "dedication", "j_card", "schema_version", "shell"].sort(),
-    );
+    expect(Object.keys(design).sort()).toEqual(V2_KEYS);
     expect(Object.keys(design.j_card).sort()).toEqual(["ink", "title", "typography"]);
   });
 
   it("does not pollute prototypes from a __proto__ key", () => {
     const input = JSON.parse(
-      '{"__proto__":{"polluted":true},"schema_version":1,"shell":"neon",' +
+      '{"__proto__":{"polluted":true},"schema_version":2,"shell":"neon","label_template":"minimal",' +
         '"j_card":{"typography":"marker","ink":"black"},' +
-        '"center_sticker":{"typography":"marker","ink":"black"}}',
+        '"center_sticker":{"typography":"marker","ink":"black"},' +
+        '"spine":{"__proto__":{"polluted":true},"typography":"printed","ink":"black"},' +
+        '"side_notes":{"__proto__":{"polluted":true},"a":"x"}}',
     );
     const design = parseTapeDesign(input);
     expect(design?.shell).toBe("neon");
@@ -353,5 +418,215 @@ describe("parseTapeDesign", () => {
       },
     });
     expect(parseTapeDesign(getter)).toBeNull();
+  });
+});
+
+describe("parseTapeDesign: v1 migration", () => {
+  it("migrates a version 1 design to version 2 with defaults", () => {
+    const input = validV1();
+    input.shell = "gold";
+    input.j_card = { title: "Road trip", typography: "pencil", ink: "blue" };
+    input.center_sticker = { text: "Side A", typography: "typewriter", ink: "red" };
+    input.dedication = "For Ana";
+    expect(parseTapeDesign(input)).toEqual({
+      schema_version: 2,
+      shell: "gold",
+      label_template: "classic_lined",
+      j_card: { title: "Road trip", typography: "pencil", ink: "blue" },
+      center_sticker: { text: "Side A", typography: "typewriter", ink: "red" },
+      spine: { text: "", typography: "printed", ink: "black" },
+      side_notes: { a: "", b: "" },
+      dedication: "For Ana",
+    });
+  });
+
+  it("does not read v2 fields from a version 1 design", () => {
+    const input = validV1();
+    input.label_template = "minimal";
+    input.spine = { text: "Sneaky", typography: "marker", ink: "red" };
+    input.side_notes = { a: "x", b: "y" };
+    const design = parseTapeDesign(input)!;
+    expect(design.label_template).toBe("classic_lined");
+    expect(design.spine.text).toBe("");
+    expect(design.side_notes).toEqual({ a: "", b: "" });
+  });
+
+  it("returns a fresh object for each migration, not the shared defaults", () => {
+    const a = parseTapeDesign(validV1())!;
+    const b = parseTapeDesign(validV1())!;
+    expect(a).toEqual(b);
+    expect(a).not.toBe(DEFAULT_TAPE_DESIGN);
+    expect(a.side_notes).not.toBe(b.side_notes);
+  });
+
+  it("is idempotent: parsing the migrated design gives the same design", () => {
+    const once = parseTapeDesign(validV1())!;
+    expect(parseTapeDesign(once)).toEqual(once);
+  });
+
+  it("still rejects a version 1 design that was invalid as version 1", () => {
+    const input = validV1();
+    input.shell = "chrome";
+    expect(parseTapeDesign(input)).toBeNull();
+    const other = validV1();
+    delete other.center_sticker;
+    expect(parseTapeDesign(other)).toBeNull();
+  });
+
+  it("does not accept the printed typography as a v1 enum value being missing", () => {
+    const input = validV1();
+    input.j_card.typography = "printed";
+    // `printed` is a valid typography of both versions: v1 data never has it, but it is not unsafe.
+    expect(parseTapeDesign(input)?.j_card.typography).toBe("printed");
+  });
+});
+
+describe("parseTapeDesign: v2 fields", () => {
+  it.each(["classic_lined", "minimal", "retro_stripe", "typewriter_card"])(
+    "accepts the %s template",
+    (template) => {
+      const input = valid();
+      input.label_template = template;
+      expect(parseTapeDesign(input)?.label_template).toBe(template);
+    },
+  );
+
+  it.each(["", "Classic", "classic", "stripe", 1, null, undefined, "__proto__", "constructor"])(
+    "rejects the label_template %s",
+    (template) => {
+      const input = valid();
+      input.label_template = template;
+      expect(parseTapeDesign(input)).toBeNull();
+    },
+  );
+
+  it("requires the template, spine and side notes in a version 2 design", () => {
+    for (const key of ["label_template", "spine", "side_notes"]) {
+      const input = valid();
+      delete input[key];
+      expect(parseTapeDesign(input), key).toBeNull();
+    }
+  });
+
+  it.each([undefined, null, "x", 5, [], true])("rejects a spine that is %s", (spine) => {
+    const input = valid();
+    input.spine = spine;
+    expect(parseTapeDesign(input)).toBeNull();
+  });
+
+  it.each([null, "x", 5, [], true])("rejects side_notes that are %s", (notes) => {
+    const input = valid();
+    input.side_notes = notes;
+    expect(parseTapeDesign(input)).toBeNull();
+  });
+
+  it.each(["sharpie", "Printed", "", 1, null, undefined, "constructor"])(
+    "rejects the spine typography %s",
+    (typography) => {
+      const input = valid();
+      input.spine.typography = typography;
+      expect(parseTapeDesign(input)).toBeNull();
+    },
+  );
+
+  it.each(["#fff", "purple", "", 1, null, undefined, "toString"])("rejects the spine ink %s", (ink) => {
+    const input = valid();
+    input.spine.ink = ink;
+    expect(parseTapeDesign(input)).toBeNull();
+  });
+
+  it.each([5, null, {}, [], true])("rejects spine and note text of the wrong type (%s)", (text) => {
+    const spine = valid();
+    spine.spine.text = text;
+    expect(parseTapeDesign(spine)).toBeNull();
+    const a = valid();
+    a.side_notes.a = text;
+    expect(parseTapeDesign(a)).toBeNull();
+    const b = valid();
+    b.side_notes.b = text;
+    expect(parseTapeDesign(b)).toBeNull();
+  });
+
+  it("turns missing spine and note text into empty strings", () => {
+    const input = valid();
+    delete input.spine.text;
+    delete input.side_notes.a;
+    delete input.side_notes.b;
+    const design = parseTapeDesign(input)!;
+    expect(design.spine.text).toBe("");
+    expect(design.side_notes).toEqual({ a: "", b: "" });
+  });
+
+  it("drops unknown keys inside the spine and the side notes", () => {
+    const input = valid();
+    input.spine.extra = "x";
+    input.side_notes.c = "x";
+    const design = parseTapeDesign(input)!;
+    expect(Object.keys(design.spine).sort()).toEqual(["ink", "text", "typography"]);
+    expect(Object.keys(design.side_notes).sort()).toEqual(["a", "b"]);
+  });
+});
+
+describe("v2 limits and hostile input", () => {
+  it("has the documented limits", () => {
+    expect(DESIGN_LIMITS).toMatchObject({ spineText: 24, sideNote: 24 });
+  });
+
+  it("caps the spine and each side note at 24 code points, by code point not UTF-16 unit", () => {
+    const input = valid();
+    input.spine.text = "😀".repeat(40);
+    input.side_notes.a = "é".repeat(40);
+    input.side_notes.b = "👩‍🎤".repeat(40);
+    const design = parseTapeDesign(input)!;
+    expect(codePointLength(design.spine.text)).toBe(24);
+    expect(codePointLength(design.side_notes.a)).toBe(24);
+    expect(codePointLength(design.side_notes.b)).toBeLessThanOrEqual(24);
+  });
+
+  it("keeps the spine and the notes on a single line", () => {
+    const input = valid();
+    input.spine.text = "one\ntwo\r\nthree";
+    input.side_notes.a = "a\u2028b\u2029c\nd";
+    input.side_notes.b = "\n\n";
+    const design = parseTapeDesign(input)!;
+    expect(design.spine.text).toBe("one two three");
+    expect(design.side_notes.a).not.toMatch(/[\n\r\u2028\u2029]/);
+    expect(design.side_notes.b).toBe("");
+  });
+
+  it("strips bidi and control characters from the new text fields", () => {
+    const hostile = "a\u202Eb\u202Ac\u2066d\u2069e\u200Ff\u061Cg\uFEFFh\u0000i\u0007j\ud800k";
+    const input = valid();
+    input.spine.text = hostile;
+    input.side_notes.a = hostile;
+    input.side_notes.b = hostile;
+    const design = parseTapeDesign(input)!;
+    for (const text of [design.spine.text, design.side_notes.a, design.side_notes.b]) {
+      expect(text).toBe("abcdefghijk");
+    }
+  });
+
+  it("keeps markup as literal text in the new fields", () => {
+    const hostile = "<img onerror=alert(1)>";
+    expect(codePointLength(hostile)).toBeLessThanOrEqual(24);
+    const input = valid();
+    input.spine.text = hostile;
+    input.side_notes.a = hostile;
+    input.side_notes.b = '"><script>x</script>';
+    const design = parseTapeDesign(input)!;
+    expect(design.spine.text).toBe(hostile);
+    expect(design.side_notes.a).toBe(hostile);
+    expect(design.side_notes.b).toBe('"><script>x</script>');
+  });
+
+  it("serialize then parse is stable for hostile new text", () => {
+    const design = makeDesign({
+      spine: { text: "x\u202Ey\u0000 z", typography: "printed", ink: "black" },
+      side_notes: { a: "<b>a</b>\n", b: "\u2066b" },
+    });
+    const out = roundTrip(design)!;
+    expect(out.spine.text).toBe("xy z");
+    expect(out.side_notes).toEqual({ a: "<b>a</b>", b: "b" });
+    expect(roundTrip(out)).toEqual(out);
   });
 });

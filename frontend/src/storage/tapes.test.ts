@@ -339,3 +339,74 @@ describe("Side B languages in storage", () => {
     expect(tapes[0].side_b_languages).toBeUndefined();
   });
 });
+
+describe("tape design version in storage", () => {
+  const v1Record = (id: string) => ({
+    ...makeMixtape({ id }),
+    design: {
+      schema_version: 1,
+      shell: "neon",
+      j_card: { title: "Night drive", typography: "pencil", ink: "blue" },
+      center_sticker: { text: "Side A", typography: "marker", ink: "black" },
+      dedication: "For Ana",
+    },
+  });
+
+  it("loads and lists a tape stored with a version 1 design, as version 2 with defaults", async () => {
+    await putRaw("tapes", v1Record(ID_A));
+
+    const loaded = await loadTape(ID_A);
+    expect(loaded?.tape.design).toMatchObject({
+      schema_version: 2,
+      shell: "neon",
+      label_template: "classic_lined",
+      spine: { text: "", typography: "printed", ink: "black" },
+      side_notes: { a: "", b: "" },
+      dedication: "For Ana",
+    });
+    expect(loaded?.tape.design.j_card.title).toBe("Night drive");
+
+    const listed = await listTapes();
+    expect(listed.skipped).toBe(0);
+    expect(listed.tapes[0].design.schema_version).toBe(2);
+  });
+
+  it("leaves the stored record alone on read, and writes version 2 when the tape is saved", async () => {
+    await putRaw("tapes", v1Record(ID_A));
+    const loaded = await loadTape(ID_A);
+    expect(((await raw("tapes"))[0].design as { schema_version: number }).schema_version).toBe(1);
+
+    await saveTape(loaded!.tape, []);
+    const stored = (await raw("tapes"))[0].design as Record<string, unknown>;
+    expect(stored.schema_version).toBe(2);
+    expect(stored).toHaveProperty("spine");
+    expect(stored).toHaveProperty("side_notes");
+    expect(stored).toHaveProperty("label_template", "classic_lined");
+  });
+
+  it("persists every version 2 field through save and load", async () => {
+    const tape = makeMixtape({
+      id: ID_B,
+      design: {
+        ...DEFAULT_TAPE_DESIGN,
+        shell: "matte_black",
+        label_template: "typewriter_card",
+        spine: { text: "Summer ’94", typography: "pencil", ink: "green" },
+        side_notes: { a: "Daytime", b: "Night drive" },
+      },
+    });
+    await saveTape(tape, []);
+    expect((await loadTape(ID_B))?.tape.design).toEqual(tape.design);
+    expect((await listTapes()).tapes[0].design).toEqual(tape.design);
+  });
+
+  it("keeps the database version: the design is a field inside the tape record, so no upgrade is needed", async () => {
+    const db = await openMixtapeDB();
+    try {
+      expect(db.version).toBe(1);
+    } finally {
+      db.close();
+    }
+  });
+});
+
