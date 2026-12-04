@@ -20,6 +20,7 @@ import type { PlayerDeps } from "./player/types";
 import { usePlayer } from "./player/usePlayer";
 import { useOnlineStatus } from "./player/useOnlineStatus";
 import { useLayoutMode } from "./hooks/useLayoutMode";
+import { useReducedMotion } from "./hooks/useReducedMotion";
 import { useTapeLibrary } from "./hooks/useTapeLibrary";
 import { addRejectionMessage } from "./lib/tapeMessages";
 import type { ShareableTape } from "./share/payload";
@@ -61,6 +62,7 @@ function Console({ playerDeps }: AppProps) {
   const mode = useLayoutMode();
   const mobile = mode === "mobile";
   const toast = useToast();
+  const reducedMotion = useReducedMotion();
 
   const [panel, setPanel] = useState<PanelId>("sideA");
   const [libraryOpen, setLibraryOpen] = useState(false);
@@ -97,6 +99,19 @@ function Console({ playerDeps }: AppProps) {
     setStudioOpen(false);
     setPanel("studio");
   }, [mobile, studioOpen]);
+
+  // On mobile the Deck fills the screen and the Workbench is below it, and on tablet it is below the
+  // Deck too, so choosing a panel brings the Workbench to the top of the scrolling area. Otherwise the tap would
+  // change a panel nobody can see. It is an instant jump with reduced motion.
+  const selectPanelFromBar = (next: PanelId) => {
+    setPanel(next);
+    window.requestAnimationFrame(() => {
+      workbenchRef.current?.scrollIntoView?.({
+        block: "start",
+        behavior: reducedMotion ? "auto" : "smooth",
+      });
+    });
+  };
 
   const online = useOnlineStatus();
   const wasOnline = useRef(online);
@@ -196,6 +211,9 @@ function Console({ playerDeps }: AppProps) {
   const [studioSeen, setStudioSeen] = useState(false);
   if (shownPanel === "studio" && !studioSeen) setStudioSeen(true);
 
+  // On mobile the page is the screen height and the header and bottom bar stay put, so `main` scrolls
+  // inside itself: the Deck above and the Workbench below, each at its natural height. On tablet the
+  // page scrolls and the header is sticky. From 1024px nothing scrolls except inside the columns.
   // Every scroll container below is `relative`. Visually hidden (`sr-only`) text is absolutely
   // positioned, and `overflow: hidden` or `auto` only clips an absolute child when the container is
   // its containing block. Without it the labels of the lower rows stretched the page past the screen.
@@ -235,7 +253,7 @@ function Console({ playerDeps }: AppProps) {
         </div>
       )}
 
-      <main className="flex min-h-0 flex-1 flex-col gap-3 p-3 md:gap-4 md:p-4 lg:grid lg:grid-cols-[minmax(0,11fr)_minmax(0,9fr)] lg:gap-6 lg:p-6">
+      <main className="flex min-h-0 flex-1 flex-col gap-3 p-3 max-md:overflow-y-auto max-md:overscroll-contain md:gap-4 md:p-4 lg:grid lg:grid-cols-[minmax(0,11fr)_minmax(0,9fr)] lg:gap-6 lg:p-6">
         <div className="relative flex flex-col gap-4 lg:min-h-0 lg:overflow-y-auto lg:pr-1">
           <Player player={player} design={design} format={state.format} compact={mode !== "desktop"} />
           {!mobile && capacityBar}
@@ -247,12 +265,12 @@ function Console({ playerDeps }: AppProps) {
           ref={workbenchRef}
           tabIndex={-1}
           aria-label="Workbench"
-          className="relative flex min-h-0 flex-1 flex-col overflow-hidden ui-panel rounded-panel focus:outline-none md:min-h-[28rem] lg:min-h-0"
+          className="relative flex min-h-0 flex-1 scroll-mt-16 flex-col overflow-hidden ui-panel rounded-panel focus:outline-none max-md:flex-none md:min-h-[28rem] lg:min-h-0"
         >
           <Tabs
             label="Workbench panels"
             value={shownPanel}
-            onValueChange={(id) => setPanel(id as PanelId)}
+            onValueChange={(id) => (mode === "tablet" ? selectPanelFromBar(id as PanelId) : setPanel(id as PanelId))}
             showTabList={!mobile}
             indicator
             className="flex min-h-0 flex-1 flex-col"
@@ -317,7 +335,7 @@ function Console({ playerDeps }: AppProps) {
       {mobile && (
         <BottomBar
           activePanel={shownPanel}
-          onSelectPanel={setPanel}
+          onSelectPanel={selectPanelFromBar}
           libraryOpen={libraryOpen}
           shareOpen={shareOpen}
           studioOpen={studioOpen}

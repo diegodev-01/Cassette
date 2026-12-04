@@ -742,6 +742,20 @@ textarea {
   }
 }
 
+/*
+ * Touch targets: at least 44px tall on small screens and on touch devices. Buttons are 40px (32px
+ * for the small ones) and fields 42px with a mouse, which is fine there. Unlayered, so it wins
+ * over the component rules above.
+ */
+@media (max-width: 767.98px), (pointer: coarse) {
+  .ui-button,
+  .ui-button-sm,
+  .ui-field,
+  .deck-key {
+    min-height: 2.75rem;
+  }
+}
+
 @media (max-width: 767.98px) {
   /* Clear the bottom bar (3.5rem). */
   .ui-toast-host {

@@ -150,6 +150,16 @@ describe("Console layout: page height", () => {
     expect(screen.getByRole("tabpanel", { name: "Side A" }).className.split(" ")).toContain("relative");
     expect(screen.getByRole("region", { name: "Player" }).parentElement!.className.split(" ")).toContain("relative");
   });
+
+  // Measured in a browser: on a phone the Deck fills the screen, so the Workbench has to be
+  // reachable by scrolling `main`, and on a tablet the header has to stay in view.
+  it("scrolls the content on mobile inside `main`, and keeps the header sticky", () => {
+    render(<App />);
+    const main = screen.getByRole("main").className.split(" ");
+    expect(main).toContain("max-md:overflow-y-auto");
+    expect(screen.getByRole("region", { name: "Workbench" }).className.split(" ")).toContain("max-md:flex-none");
+    expect(screen.getByRole("banner").className.split(" ")).toContain("sticky");
+  });
 });
 
 describe("Console layout: Workbench tabs", () => {
@@ -375,6 +385,37 @@ describe("Console layout: mobile", () => {
 
     // Studio is not a panel on mobile: it opens a sheet, so it is never the current page.
     expect(bar().getByRole("button", { name: "Studio" })).not.toHaveAttribute("aria-current");
+  });
+
+  it("brings the Workbench into view when a panel is chosen, since the Deck fills the screen", async () => {
+    const scrollIntoView = vi.fn();
+    Element.prototype.scrollIntoView = scrollIntoView;
+    const user = userEvent.setup();
+    render(<App />);
+    await user.click(bar().getByRole("button", { name: "Side B" }));
+    await waitFor(() => expect(scrollIntoView).toHaveBeenCalledTimes(1));
+    expect(scrollIntoView.mock.contexts[0]).toBe(screen.getByRole("region", { name: "Workbench" }));
+    expect(scrollIntoView).toHaveBeenCalledWith({ block: "start", behavior: "smooth" });
+    await user.click(bar().getByRole("button", { name: "Side A" }));
+    await waitFor(() => expect(scrollIntoView).toHaveBeenCalledTimes(2));
+    delete (Element.prototype as { scrollIntoView?: unknown }).scrollIntoView;
+  });
+
+  it("does the same for the tabs on a tablet, and not on a desktop", async () => {
+    const scrollIntoView = vi.fn();
+    Element.prototype.scrollIntoView = scrollIntoView;
+    mockViewport(VIEWPORT.tablet);
+    const user = userEvent.setup();
+    const first = render(<App />);
+    await user.click(tab("Side B"));
+    await waitFor(() => expect(scrollIntoView).toHaveBeenCalledTimes(1));
+    first.unmount();
+    scrollIntoView.mockClear();
+    mockViewport(VIEWPORT.desktop);
+    render(<App />);
+    await user.click(tab("Side B"));
+    expect(scrollIntoView).not.toHaveBeenCalled();
+    delete (Element.prototype as { scrollIntoView?: unknown }).scrollIntoView;
   });
 
   it("does not mark Library or Share as the current panel", async () => {
