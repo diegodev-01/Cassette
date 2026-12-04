@@ -4,7 +4,6 @@ import { BottomBar, PANEL_LABELS, type PanelId } from "./components/layout/Botto
 import { ShareModal } from "./components/layout/ShareModal";
 import { SideAPanel } from "./components/layout/SideAPanel";
 import { StudioPanel } from "./components/layout/StudioPanel";
-import { CapacityBar } from "./components/CapacityBar";
 import { Player } from "./components/Player";
 import { SharedTapeCard } from "./components/SharedTapeCard";
 import { ShareSizeMeter } from "./components/ShareSizeMeter";
@@ -47,7 +46,7 @@ export default function App({ playerDeps }: AppProps = {}) {
 
 /**
  * The app shell. From 1024px wide it is as tall as the screen and does not scroll: the Deck
- * (cassette and player) is on the left, and the Workbench (Side A, Side B and Studio tabs) is
+ * (cassette, telemetry and transport) is on the left, and the Workbench (Side A, Side B and Studio tabs) is
  * on the right and scrolls inside itself. Tablet stacks the two. On mobile the panels are
  * switched from a bottom bar, and the Library and Share open as sheets.
  */
@@ -189,17 +188,6 @@ function Console({ playerDeps }: AppProps) {
     };
   };
 
-  // The Deck shows the capacity of the side the Workbench is on. Mobile has no room for it
-  // there, so the Side A tab shows it, and the Side B tab always has its own.
-  const showSideBCapacity = !mobile && panel === "sideB" && state.sideB.length > 0;
-  const capacityBar = (
-    <CapacityBar
-      format={state.format}
-      tracks={showSideBCapacity ? sideBTracks : state.sideA}
-      label={showSideBCapacity ? "Side B" : "Side A"}
-    />
-  );
-
   const tapeTitle = design.j_card.title || "Untitled tape";
 
   // The mobile bar has no Studio tab: it opens the sheet. A tab left selected by a wider screen
@@ -256,7 +244,6 @@ function Console({ playerDeps }: AppProps) {
       <main className="flex min-h-0 flex-1 flex-col gap-3 p-3 max-md:overflow-y-auto max-md:overscroll-contain md:gap-4 md:p-4 lg:grid lg:grid-cols-[minmax(0,11fr)_minmax(0,9fr)] lg:gap-6 lg:p-6">
         <div className="relative flex flex-col gap-4 lg:min-h-0 lg:overflow-y-auto lg:pr-1">
           <Player player={player} design={design} format={state.format} compact={mode !== "desktop"} />
-          {!mobile && capacityBar}
           <ShareSizeMeter tape={shareTape} contact={shareContact} />
         </div>
 
@@ -291,7 +278,6 @@ function Console({ playerDeps }: AppProps) {
                     onRemove={(trackId) => dispatch({ type: "removeTrack", trackId })}
                     onReorder={(from, to) => dispatch({ type: "reorderTrack", from, to })}
                     getAddAvailability={getAddAvailability}
-                    meters={mobile ? capacityBar : undefined}
                   />
                 ),
               },
@@ -312,7 +298,6 @@ function Console({ playerDeps }: AppProps) {
                       dispatch({ type: "replaceSideBEntry", index, trackId, entry })
                     }
                     onClear={() => dispatch({ type: "clearSideB" })}
-                    showCapacity={!showSideBCapacity}
                   />
                 ),
               },

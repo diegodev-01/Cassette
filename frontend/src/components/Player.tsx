@@ -1,8 +1,7 @@
 import { useEffect, useRef, type KeyboardEvent, type PointerEvent, type ReactNode } from "react";
 import type { TapeDesign } from "../domain/design";
 import type { TapeFormat } from "../domain/tape";
-import { deckReadout } from "../lib/deckDisplay";
-import { formatClock } from "../lib/format";
+import { deckInfo, deckReadout } from "../lib/deckDisplay";
 import type { PlayerEngine, ScrubToken } from "../player/engine";
 import type { PlayerDeps, ScrubDirection } from "../player/types";
 import { usePlayer, type UsePlayerResult } from "../player/usePlayer";
@@ -10,13 +9,14 @@ import { useOnlineStatus } from "../player/useOnlineStatus";
 import type { Track } from "../types/track";
 import { useToast } from "./ui/Toast";
 import { ForwardIcon, NextIcon, PauseIcon, PlayIcon, PreviousIcon, RewindIcon } from "./icons";
-import { DeckDisplay } from "./deck/DeckDisplay";
+import { DeckDisplay, PREVIEW_LABEL } from "./deck/DeckDisplay";
+import { TapeTimeBar } from "./deck/TapeTimeBar";
 import { DeckLeds } from "./deck/DeckLeds";
 import { TapeEq } from "./TapeEq";
 import { TapePreview } from "./TapePreview";
 
 export const OFFLINE_MESSAGE = "Playback needs a connection — your tapes and labels are still here.";
-export const PREVIEW_LABEL = "30s preview";
+export { PREVIEW_LABEL };
 
 interface PlayerBaseProps {
   /** Shell and sticker of the cassette that shows the reels. */
@@ -24,8 +24,8 @@ interface PlayerBaseProps {
   /** The tape format, shown on the display. `---` without it. */
   format?: TapeFormat;
   /**
-   * A smaller cassette beside the track info, and no equalizer: the Deck on tablet and mobile.
-   * Every control stays.
+   * The Deck below `lg` (tablet and mobile): a smaller cassette, one compact VFD line instead of
+   * the telemetry column, and no equalizer. Every control stays.
    */
   compact?: boolean;
 }
@@ -185,8 +185,57 @@ function PlayerView({
   const running = state.status === "playing" || state.status === "loading";
   const canScrub = state.status === "playing" || state.status === "paused";
   const toggleState = running ? "playing" : state.status === "paused" ? "paused" : "stopped";
-  const sideShare = state.sideLength > 0 ? Math.min(1, state.sideElapsed / state.sideLength) : 0;
   const readout = deckReadout(state, format, online);
+  const info = deckInfo(state);
+
+  const flipButton = (
+    <button
+      type="button"
+      aria-disabled={!state.hasSideB}
+      onClick={() => {
+        if (state.hasSideB) engine.flip();
+      }}
+      className="ui-button ui-button-sm shrink-0"
+    >
+      {state.hasSideB ? `Flip to Side ${state.side === "A" ? "B" : "A"}` : "No Side B"}
+    </button>
+  );
+
+  const hissToggle = (
+    <label className="flex w-fit cursor-pointer items-center gap-2 font-mono text-sm text-ink-soft">
+      <input
+        type="checkbox"
+        checked={state.hiss}
+        onChange={(event) => engine.setHiss(event.target.checked)}
+      />
+      Analog hiss
+    </label>
+  );
+
+  // In the app, the toast region announces going offline. The text stays as the reason Play is off.
+  const offline = toast ? (
+    !online && (
+      <p id="player-offline" className="font-mono text-sm text-ink-muted">
+        {OFFLINE_MESSAGE}
+      </p>
+    )
+  ) : (
+    <div role="status" aria-label="Connection" className="font-mono text-sm text-ink-muted">
+      {!online && <p id="player-offline">{OFFLINE_MESSAGE}</p>}
+    </div>
+  );
+
+  const emptyHint = !state.track && (
+    <p className="font-mono text-sm text-ink-muted">Add a track to Side A to play it.</p>
+  );
+
+  // The tape window: the cassette, and the time bar along its bottom edge.
+  const tapeWindow = (
+    <div className="deck-window">
+      <TapePreview design={design} engine={engine} compact={compact} />
+      <TapeTimeBar side={state.side} elapsed={state.sideElapsed} length={state.sideLength} />
+    </div>
+  );
 
   return (
     <section
@@ -204,70 +253,54 @@ function PlayerView({
       ))}
       <div aria-hidden="true" className="deck-strip">
         <span className="deck-engraving">CASSETTE DECK</span>
-        <DeckLeds running={running} side={state.side} offline={!online} />
+        <DeckLeds running={running} offline={!online} />
       </div>
 
       <div className="deck-bay">
-        <DeckDisplay readout={readout} />
-
-        <div className={compact ? "flex items-start gap-3" : "contents"}>
-          <div className="deck-window">
-            <TapePreview design={design} engine={engine} compact={compact} />
-          </div>
-
-          <div className={compact ? "flex min-w-0 flex-1 flex-col gap-2" : "contents"}>
-            <div className="flex flex-wrap items-center gap-3 font-mono">
-              <p className="font-display text-base text-accent">{`Side ${state.side}`}</p>
-              <button
-                type="button"
-                aria-disabled={!state.hasSideB}
-                onClick={() => {
-                  if (state.hasSideB) engine.flip();
-                }}
-                className="ui-button ui-button-sm"
-              >
-                {state.hasSideB ? `Flip to Side ${state.side === "A" ? "B" : "A"}` : "No Side B"}
-              </button>
-            </div>
-
-            {state.track ? (
-              <div className="flex flex-col gap-1 font-mono">
-                <p className="truncate font-bold text-ink">{state.track.title}</p>
-                <p className="truncate text-sm text-ink-muted">{state.track.artist}</p>
-                <p className="flex flex-wrap items-center gap-2 text-xs text-ink-muted">
-                  <span className="ui-chip ui-chip-source">{state.track.source_badge}</span>
-                  {state.isPreview && <span className="text-ink-soft">{PREVIEW_LABEL}</span>}
-                  <span>
-                    Track {state.trackIndex + 1} of {state.queueLength}
-                  </span>
-                </p>
-                <p className="text-sm text-ink-soft">
-                  <span className="sr-only">Time </span>
-                  {formatClock(state.currentTime)} / {formatClock(state.playableLength)}
-                </p>
+        {compact ? (
+          <>
+            <DeckDisplay readout={readout} info={info} variant="line" />
+            <div className="flex items-start gap-3">
+              {tapeWindow}
+              <div className="flex min-w-0 flex-1 flex-col gap-2 font-mono">
+                {state.track && (
+                  <div aria-hidden="true" className="flex min-w-0 flex-col gap-1">
+                    <p className="truncate font-bold text-ink" title={state.track.title}>
+                      {state.track.title}
+                    </p>
+                    <p className="truncate text-sm text-ink-muted" title={state.track.artist}>
+                      {state.track.artist}
+                    </p>
+                    <p className="flex flex-wrap items-center gap-2 text-xs text-ink-muted">
+                      <span className="ui-chip ui-chip-source">{state.track.source_badge}</span>
+                      {state.isPreview && <span className="text-ink-soft">{PREVIEW_LABEL}</span>}
+                    </p>
+                  </div>
+                )}
+                {emptyHint}
+                <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                  {flipButton}
+                  {hissToggle}
+                </div>
+                {offline}
               </div>
-            ) : (
-              <p className="font-mono text-sm text-ink-muted">Add a track to Side A to play it.</p>
-            )}
+            </div>
+          </>
+        ) : (
+          <div className="deck-main">
+            {tapeWindow}
+            <div className="deck-side">
+              <DeckDisplay readout={readout} info={info} variant="panel" />
+              {emptyHint}
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-2 font-mono">
+                {flipButton}
+                {hissToggle}
+              </div>
+              <TapeEq engine={engine} running={state.status === "playing"} compact />
+              {offline}
+            </div>
           </div>
-        </div>
-
-        <div className="flex flex-col gap-1 font-mono text-xs text-ink-muted">
-          <div
-            role="progressbar"
-            aria-label="Side progress"
-            aria-valuemin={0}
-            aria-valuemax={Math.round(state.sideLength)}
-            aria-valuenow={Math.round(Math.min(state.sideElapsed, state.sideLength))}
-            aria-valuetext={`${formatClock(state.sideElapsed)} of ${formatClock(state.sideLength)}`}
-            className="ui-meter h-2 w-full"
-          >
-            <div className="ui-meter-fill" style={{ width: `${sideShare * 100}%` }} />
-          </div>
-          <span aria-hidden="true">
-            Side {formatClock(state.sideElapsed)} / {formatClock(state.sideLength)}
-          </span>
-        </div>
+        )}
 
         <div role="group" aria-label="Transport" className="deck-keywell">
           <button
@@ -326,29 +359,6 @@ function PlayerView({
           Press and hold to scrub through the track.
         </p>
 
-        {!compact && (
-          <div className="hidden sm:block">
-            <TapeEq engine={engine} running={state.status === "playing"} />
-          </div>
-        )}
-
-        <label className="flex w-fit cursor-pointer items-center gap-2 font-mono text-sm text-ink-soft">
-          <input
-            type="checkbox"
-            checked={state.hiss}
-            onChange={(event) => engine.setHiss(event.target.checked)}
-          />
-          Analog hiss
-        </label>
-
-        {/* In the app, the toast region announces going offline. The text stays as the reason Play is off. */}
-        <div
-          role={toast ? undefined : "status"}
-          aria-label={toast ? undefined : "Connection"}
-          className="font-mono text-sm text-ink-muted"
-        >
-          {!online && <p id="player-offline">{OFFLINE_MESSAGE}</p>}
-        </div>
         {!toast && (
           <div
             role="status"

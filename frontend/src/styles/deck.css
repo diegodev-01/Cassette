@@ -170,8 +170,12 @@
     box-shadow: var(--shadow-inset);
   }
 
-  /* The window the cassette sits in: dark glass. */
+  /* The window the cassette sits in: dark glass, with the time bar along its bottom edge. */
   .deck-window {
+    display: flex;
+    min-width: 0;
+    flex-direction: column;
+    gap: 0.375rem;
     border: 1px solid #000;
     border-radius: 0.5rem;
     background: radial-gradient(ellipse at 50% 0%, #20252a, #0b0c0e 75%);
@@ -239,6 +243,166 @@
     text-shadow: none;
   }
 
+  /* The telemetry column: a stack of single lines. Nothing wraps, so the height is fixed. */
+  .deck-telemetry {
+    display: flex;
+    min-width: 0;
+    flex: 1 1 auto;
+  }
+  .deck-telemetry > .vfd-glass {
+    flex: 1 1 auto;
+  }
+  .vfd-glass.vfd-panel {
+    min-width: 0;
+    flex-direction: column;
+    flex-wrap: nowrap;
+    align-items: stretch;
+    gap: 0.125rem;
+  }
+  .vfd-panel > * {
+    min-width: 0;
+  }
+  .vfd-head {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+  }
+  .vfd-sides {
+    display: inline-flex;
+    gap: 0.5rem;
+  }
+  .vfd-tape {
+    font-size: 1.125rem;
+  }
+  /* The width of the longest status (OFFLINE), so the unlit ghost behind it lines up. */
+  .vfd-panel .vfd-status {
+    min-width: 7ch;
+    margin-left: auto;
+    font-size: 1.5rem;
+  }
+  .vfd-title,
+  .vfd-artist,
+  .vfd-meta {
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+  .vfd-title {
+    font-size: 1.625rem;
+    line-height: 1.05;
+    color: var(--color-vfd);
+    text-shadow:
+      0 0 5px rgb(109 255 207 / 0.7),
+      0 0 14px rgb(109 255 207 / 0.3);
+  }
+  .vfd-artist {
+    font-size: 1.25rem;
+    line-height: 1.05;
+    color: var(--color-vfd-label);
+  }
+  .vfd-meta {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    font-size: 1.0625rem;
+    line-height: 1.1;
+    color: var(--color-vfd-label);
+  }
+  .vfd-meta > span {
+    flex: 0 1 auto;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+  .vfd-tag {
+    border: 1px solid var(--color-vfd-label);
+    border-radius: 0.25rem;
+    padding: 0 0.25rem;
+  }
+  .vfd-times {
+    display: grid;
+    grid-template-columns: 2.5rem minmax(0, 1fr) minmax(0, 1fr);
+    align-items: baseline;
+    gap: 0.25rem;
+  }
+  .vfd-panel .vfd-value {
+    font-size: 1.5rem;
+  }
+
+  /* The compact line below `lg`: track, side and time on one row, then the status. */
+  .vfd-glass.vfd-line {
+    flex-wrap: nowrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+  }
+  .vfd-line .vfd-value {
+    font-size: 1.375rem;
+  }
+  .vfd-line .vfd-line-text {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  /* The unlit-segment ghost of the line would be wider than the text. It is left off here. */
+  .vfd-line .vfd-value::before {
+    content: none;
+  }
+
+  /*
+   * From `lg` the bay is two columns: the cassette window, and the telemetry column (the VFD,
+   * the flip and hiss controls, and the equalizer). The transport sits in one row under both.
+   */
+  .deck-main {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    align-items: stretch;
+    gap: 0.75rem;
+  }
+  .deck-side {
+    display: flex;
+    min-width: 0;
+    flex-direction: column;
+    gap: 0.5rem;
+  }
+
+  /* ---------------------------------------------------------------- time bar */
+  /* A 6px strip with the side's elapsed and remaining time in VFD digits at its ends. */
+  .deck-timebar {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    font-family: var(--font-vfd);
+    font-size: 1.125rem;
+    line-height: 1;
+    color: var(--color-vfd);
+  }
+  .deck-timebar-count {
+    min-width: 2.75rem;
+    white-space: nowrap;
+    text-shadow: 0 0 5px rgb(109 255 207 / 0.55);
+  }
+  .deck-timebar-count[data-align="end"] {
+    text-align: right;
+  }
+  .deck-timebar-track {
+    position: relative;
+    box-sizing: border-box;
+    height: 6px;
+    flex: 1 1 0;
+    min-width: 0;
+    overflow: hidden;
+    border: 1px solid #000;
+    border-radius: 3px;
+    background: #050607;
+    box-shadow: var(--shadow-inset);
+  }
+  .deck-timebar-fill {
+    height: 100%;
+    background: var(--color-accent);
+    box-shadow: 0 0 4px rgb(255 176 46 / 0.6);
+  }
+
   /* ---------------------------------------------------------------- transport keys */
   .deck-keywell {
     display: flex;
@@ -246,7 +410,7 @@
     border: 1px solid #000;
     border-radius: 0.5rem;
     background: #07080a;
-    padding: 0.5rem 0.5rem 0.75rem;
+    padding: 0.375rem 0.5rem 0.625rem;
     box-shadow: var(--shadow-inset);
   }
 

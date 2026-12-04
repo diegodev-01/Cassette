@@ -7,6 +7,7 @@ import { UNAVAILABLE_PLAYBACK } from "../domain/trackMeta";
 import { HISS_STORAGE_KEY, localStorageHiss } from "../player/hissPreference";
 import { SCRUB_INTERVAL_MS, SCRUB_STEP_SEC } from "../player/engine";
 import { flush, makeHarness, type PlayerHarness } from "../test/fakeAudio";
+import { deckSide, vfd } from "../test/deck";
 import { makeTrack } from "../test/fixtures";
 import type { Track } from "../types/track";
 import { OFFLINE_MESSAGE, PREVIEW_LABEL, Player } from "./Player";
@@ -72,21 +73,25 @@ describe("Player", () => {
     expect(screen.getByText("Song 1")).toBeInTheDocument();
     expect(screen.getByText("Artist 1")).toBeInTheDocument();
     expect(screen.getByText("via Deezer")).toBeInTheDocument();
-    expect(screen.getByText("00:00 / 03:20")).toBeInTheDocument();
+    expect(screen.getByText("Track 1 of 1")).toBeInTheDocument();
+    expect(vfd("track-elapsed")).toBe("00:00");
+    expect(vfd("track-remaining")).toBe("-03:20");
     expect(screen.queryByText(PREVIEW_LABEL)).not.toBeInTheDocument();
   });
 
   it("labels a preview track '30s preview' and counts 30 seconds", () => {
     renderPlayer([preview(1)]);
     expect(screen.getByText("30s preview")).toBeInTheDocument();
-    expect(screen.getByText("00:00 / 00:30")).toBeInTheDocument();
+    expect(vfd("track-elapsed")).toBe("00:00");
+    expect(vfd("track-remaining")).toBe("-00:30");
   });
 
   it("switches to the measured length once the audio reports it", async () => {
     renderPlayer([preview(1)]);
     await load(29.4);
     act(() => h.cors.tick(12));
-    expect(screen.getByText("00:12 / 00:29")).toBeInTheDocument();
+    expect(vfd("track-elapsed")).toBe("00:12");
+    expect(vfd("track-remaining")).toBe("-00:17");
   });
 
   it("says there is nothing to play, and disables Play, with no tracks", () => {
@@ -102,7 +107,7 @@ describe("Player", () => {
     await load(30);
     act(() => h.cors.tick(15));
     expect(bar).toHaveAttribute("aria-valuenow", "15");
-    expect(bar).toHaveAttribute("aria-valuetext", "00:15 of 02:00");
+    expect(bar).toHaveAttribute("aria-valuetext", "00:15 of 02:00, Side A");
   });
 
   describe("Play and Pause", () => {
@@ -221,7 +226,8 @@ describe("Player", () => {
       await act(flush);
 
       expect(changes).not.toHaveBeenCalled();
-      expect(screen.getByText("00:20 / 03:20")).toBeInTheDocument();
+      expect(vfd("track-elapsed")).toBe("00:20");
+      expect(vfd("track-remaining")).toBe("-03:00");
       observer.disconnect();
     });
   });
@@ -597,7 +603,7 @@ describe("Player", () => {
 
     it("shows the current side and is disabled, labelled 'No Side B', without a Side B", () => {
       renderPlayer([track(1)]);
-      expect(screen.getByText("Side A", { selector: "p" })).toBeInTheDocument();
+      expect(deckSide()).toBe("A");
 
       const flip = button("No Side B");
       expect(flip).toHaveAttribute("aria-disabled", "true");
@@ -614,7 +620,7 @@ describe("Player", () => {
 
       fireEvent.click(flip);
 
-      expect(screen.getByText("Side A", { selector: "p" })).toBeInTheDocument();
+      expect(deckSide()).toBe("A");
       expect(screen.getByText("Song 1")).toBeInTheDocument();
       expect(button("Pause")).toHaveAttribute("data-state", "playing");
     });
@@ -632,25 +638,25 @@ describe("Player", () => {
       fireEvent.click(button("Flip to Side B"));
       await act(flush);
       act(() => h.cors.canPlay());
-      expect(screen.getByText("Side B", { selector: "p" })).toBeInTheDocument();
+      expect(deckSide()).toBe("B");
       expect(screen.getByText("Song 11")).toBeInTheDocument();
       expect(screen.getByText("Track 1 of 2")).toBeInTheDocument();
       expect(button("Pause")).toHaveAttribute("data-state", "playing");
 
       fireEvent.click(button("Flip to Side A"));
       await act(flush);
-      expect(screen.getByText("Side A", { selector: "p" })).toBeInTheDocument();
+      expect(deckSide()).toBe("A");
       expect(screen.getByText("Song 1")).toBeInTheDocument();
     });
 
     it("returns to Side A when Side B is cleared", async () => {
       const { rerender } = renderPlayer([track(1)], sideB);
       fireEvent.click(button("Flip to Side B"));
-      expect(screen.getByText("Side B", { selector: "p" })).toBeInTheDocument();
+      expect(deckSide()).toBe("B");
 
       rerender(<Player design={DEFAULT_TAPE_DESIGN} sideA={[track(1)]} sideB={[]} deps={h.deps} />);
 
-      expect(screen.getByText("Side A", { selector: "p" })).toBeInTheDocument();
+      expect(deckSide()).toBe("A");
       expect(button("No Side B")).toBeInTheDocument();
     });
 

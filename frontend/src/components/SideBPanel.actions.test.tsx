@@ -14,6 +14,7 @@ import {
 import { usePlayer } from "../player/usePlayer";
 import { initialTapeState, tapeReducer, type TapeState } from "../state/tapeReducer";
 import { HARNESS_START_TIME, flush, makeHarness, type PlayerHarness } from "../test/fakeAudio";
+import { deckSide, vfd } from "../test/deck";
 import { makeProfileMatch, makeSideBResponse, makeTrack } from "../test/fixtures";
 import type { ReplaceSideBResponse, SideBEntry } from "../types/sideB";
 import type { Track } from "../types/track";
@@ -279,7 +280,7 @@ describe("SideBPanel: regenerate", () => {
     expect(h.cors.paused).toBe(true);
     // Not playing: the toggle is named "Play" (it would be "Pause" while running).
     expect(button("Play")).not.toHaveAttribute("data-state", "playing");
-    expect(screen.getByText("Side B", { selector: "p" })).toBeInTheDocument();
+    expect(deckSide()).toBe("B");
   });
 
   it("leaves Side A playing when the deck is on Side A", async () => {
@@ -763,9 +764,10 @@ describe("SideBPanel: play from the list", () => {
     await user.click(button("Flip to Side A"));
     await act(flush);
 
-    expect(screen.getByText("Side A", { selector: "p" })).toBeInTheDocument();
+    expect(deckSide()).toBe("A");
     expect(playerStatus()).toBe("Track 2 of 2");
-    expect(screen.getByText("00:30 / 03:20")).toBeInTheDocument();
+    expect(vfd("track-elapsed")).toBe("00:30");
+    expect(vfd("track-remaining")).toBe("-02:50");
   });
 });
 

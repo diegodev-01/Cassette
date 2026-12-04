@@ -318,37 +318,35 @@ describe("TapeReels with a player", () => {
   });
 
   describe("with reduced motion", () => {
-    it("does not spin or run a frame loop, and shows a progress bar", async () => {
+    it("does not spin or run a frame loop, and draws no progress bar of its own", async () => {
       stubReducedMotion(true);
       const { engine, h } = await loadedEngine();
       h.cors.currentTime = 50;
       render(<TapeReels accent="x" engine={engine} />);
 
       expect(requestFrame).not.toHaveBeenCalled();
-      expect(screen.getByTestId("reel-progress")).toBeInTheDocument();
       expect(rotation(hubs()[0])).toBe("");
-      const bar = screen.getByTestId("reel-progress").firstElementChild as HTMLElement;
-      expect(bar.style.transform).toBe("scaleX(0.25)");
+      // The time strip of the deck (see Deck.test.tsx) is the progress display, not the cassette.
+      expect(screen.queryByTestId("reel-progress")).not.toBeInTheDocument();
     });
 
-    it("moves the bar with the playhead through player updates, not frames", async () => {
+    it("stays still through player updates, with no frames", async () => {
       stubReducedMotion(true);
       const { engine, h } = await loadedEngine();
       render(<TapeReels accent="x" engine={engine} />);
-      const bar = screen.getByTestId("reel-progress").firstElementChild as HTMLElement;
 
       act(() => h.cors.tick(100));
-      expect(bar.style.transform).toBe("scaleX(0.5)");
+      expect(rotation(hubs()[0])).toBe("");
       expect(requestFrame).not.toHaveBeenCalled();
     });
 
-    it("has no progress bar without reduced motion", async () => {
+    it("has no progress bar in the drawing without reduced motion either", async () => {
       const { engine } = await loadedEngine();
       render(<TapeReels accent="x" engine={engine} />);
       expect(screen.queryByTestId("reel-progress")).not.toBeInTheDocument();
     });
 
-    it("switches between the spin and the bar when the preference changes", async () => {
+    it("switches between spinning and standing still when the preference changes", async () => {
       const motion = stubReducedMotion(false);
       const { engine } = await loadedEngine();
       render(<TapeReels accent="x" engine={engine} />);
@@ -356,11 +354,9 @@ describe("TapeReels with a player", () => {
 
       motion.set(true);
       expect(frames.size).toBe(0);
-      expect(screen.getByTestId("reel-progress")).toBeInTheDocument();
 
       motion.set(false);
       expect(frames.size).toBe(1);
-      expect(screen.queryByTestId("reel-progress")).not.toBeInTheDocument();
     });
   });
 });

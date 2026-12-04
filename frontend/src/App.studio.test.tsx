@@ -15,6 +15,7 @@ import {
   selectStudioSection,
   selectTab,
 } from "./test/console";
+import { deckSide } from "./test/deck";
 import { makeMixtape, makeProfileMatch, makeSideBResponse, makeTrack } from "./test/fixtures";
 import type { Track } from "./types/track";
 
@@ -166,7 +167,7 @@ describe("Studio: peeking at Side B", () => {
       { timeout: FLIP_WAIT },
     );
     expect(player().getByRole("button", { name: "Flip to Side B" })).toBeInTheDocument();
-    expect(player().getByText("Side A", { selector: "p" })).toBeInTheDocument();
+    expect(deckSide(screen.getByRole("region", { name: "Player" }))).toBe("A");
     expect(
       screen.getByRole("region", { name: "Player" }).querySelector("text[data-label='side-note']"),
     ).toHaveTextContent("Daytime");

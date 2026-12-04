@@ -13,6 +13,8 @@ interface TapeEqProps {
   engine: PlayerEngine;
   /** The player is playing. The loop runs only then. */
   running: boolean;
+  /** A short meter with its caption beside it, for the telemetry column of the deck. */
+  compact?: boolean;
 }
 
 /** Average of the frequency bins that belong to bar `index`, from 0 to 1. */
@@ -39,7 +41,7 @@ const height = (level: number) => `${Math.round(Math.max(EQ_REST_LEVEL, Math.min
  * The frame loop writes to the bars through refs, never through React state, and it stops when
  * the player is not playing or the tab is hidden. With reduced motion the bars are a static meter.
  */
-export function TapeEq({ engine, running }: TapeEqProps) {
+export function TapeEq({ engine, running, compact = false }: TapeEqProps) {
   const reduced = useReducedMotion();
   const visible = useDocumentVisible();
   const bars = useRef<(HTMLSpanElement | null)[]>([]);
@@ -73,12 +75,12 @@ export function TapeEq({ engine, running }: TapeEqProps) {
   }, [animate, reduced, engine]);
 
   return (
-    <div className="flex flex-col gap-1">
+    <div className={compact ? "flex items-center gap-2" : "flex flex-col gap-1"}>
       <div
         aria-hidden="true"
         data-testid="eq"
         data-static={reduced ? "true" : "false"}
-        className="ui-well flex h-10 items-end gap-1 p-1"
+        className={`ui-well flex items-end gap-1 p-1 ${compact ? "h-6 min-w-0 flex-1" : "h-10"}`}
       >
         {Array.from({ length: EQ_BAR_COUNT }, (_, index) => (
           <span
@@ -91,7 +93,7 @@ export function TapeEq({ engine, running }: TapeEqProps) {
           />
         ))}
       </div>
-      <p className="font-mono text-xs text-ink-muted">Decorative meter</p>
+      <p className="shrink-0 font-mono text-xs text-ink-muted">Decorative meter</p>
     </div>
   );
 }

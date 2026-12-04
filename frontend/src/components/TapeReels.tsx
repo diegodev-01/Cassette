@@ -37,10 +37,9 @@ const ABOUT_CENTER = { transformBox: "fill-box", transformOrigin: "center" } as 
 interface Refs {
   packs: (SVGElement | null)[];
   hubs: (SVGElement | null)[];
-  bar: SVGElement | null;
 }
 
-const newRefs = (): Refs => ({ packs: [], hubs: [], bar: null });
+const newRefs = (): Refs => ({ packs: [], hubs: [] });
 
 interface ReelProps {
   accent: string;
@@ -94,14 +93,6 @@ function Reel({ accent, spoke, tape, index, refs }: ReelProps) {
   );
 }
 
-/** Draws the progress bar that takes the place of the reels with reduced motion. */
-function paintBar(engine: PlayerEngine, refs: Refs): void {
-  if (!refs.bar) return;
-  const { elapsed, total } = engine.getSideProgress();
-  const share = total > 0 ? Math.min(1, elapsed / total) : 0;
-  refs.bar.style.transform = `scaleX(${share})`;
-}
-
 /**
  * Draws the reels at `angle`. Writes to the elements directly: transforms only. The pack radius
  * is exact, from the time played on the side, whatever the reels are doing.
@@ -139,11 +130,8 @@ function LiveReels({
   const drive = useRef<ReelDrive | null>(null);
 
   useEffect(() => {
-    if (reduced) {
-      const draw = () => paintBar(engine, refs.current);
-      draw();
-      return engine.subscribe(draw);
-    }
+    // Reduced motion: the reels stay still. The deck's time strip shows the progress.
+    if (reduced) return;
 
     const modeNow = () => reelModeOf(engine.getState());
     const playhead = () => reelAngle(engine.getCurrentTime());
@@ -192,25 +180,6 @@ function LiveReels({
   return (
     <>
       <Reel accent={accent} spoke={spoke} tape={tape} index={0} refs={refs.current} />
-      {reduced && (
-        <g>
-          <rect x={140} y={133} width={40} height={6} rx={3} fill="#0a0a0b" stroke="#2c2d31" />
-          <g data-testid="reel-progress">
-            <rect
-              ref={(element) => {
-                refs.current.bar = element;
-              }}
-              x={141}
-              y={134}
-              width={38}
-              height={4}
-              rx={2}
-              fill="#ece6d6"
-              style={{ transformBox: "fill-box", transformOrigin: "left center", transform: "scaleX(0)" }}
-            />
-          </g>
-        </g>
-      )}
       <Reel accent={accent} spoke={spoke} tape={tape} index={1} refs={refs.current} />
     </>
   );
@@ -224,8 +193,9 @@ function LiveReels({
  * and spin about six times faster while fast-forwarding or rewinding (see `player/reelMotion.ts`).
  * A `requestAnimationFrame` loop writes to the elements through refs (never React state). It runs
  * only while the tape moves or the reels are still coasting, and while the tab is visible. With
- * `prefers-reduced-motion` the reels stay still and a progress bar takes their place. Everything here is decoration, so the parent
- * hides it from assistive technology.
+ * `prefers-reduced-motion` the reels stay still, and the time strip of the deck (see `Player`) is
+ * the progress display. Everything here is decoration, so the parent hides it from assistive
+ * technology.
  */
 export function TapeReels({ accent, spoke = "#2a2b2f", tape = "#4a3020", engine }: TapeReelsProps) {
   const still = useRef<Refs>(newRefs());

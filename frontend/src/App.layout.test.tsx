@@ -95,19 +95,18 @@ describe("Console layout: desktop", () => {
     await waitFor(() => expect(header.queryByText(/unsaved changes/i)).not.toBeInTheDocument());
   });
 
-  it("keeps the Deck on screen: player, capacity and share meter", async () => {
+  it("keeps the Deck on screen: player and share meter", async () => {
     const user = userEvent.setup();
     render(<App />);
     await addToSideA(user, [track("1")]);
     expect(screen.getByRole("region", { name: "Player" })).toBeInTheDocument();
-    expect(screen.getByRole("progressbar", { name: "Side A capacity" })).toBeInTheDocument();
     await waitFor(() => expect(screen.getByRole("group", { name: "Share size" })).toBeInTheDocument());
     // Another tab does not take the Deck away.
     await selectTab("Studio", user);
     expect(screen.getByRole("region", { name: "Player" })).toBeInTheDocument();
   });
 
-  it("shows Side A capacity in the Deck and Side B capacity there once the Side B tab is open", async () => {
+  it("shows each side's capacity in its own Workbench tab, never in the Deck", async () => {
     const user = userEvent.setup();
     await saveTape(
       makeMixtape({
@@ -121,12 +120,19 @@ describe("Console layout: desktop", () => {
     await user.click(await library.findByRole("button", { name: /^load/i }));
     await screen.findByText(/you're offline/i);
 
+    const deck = within(screen.getByRole("region", { name: "Player" }));
+    expect(deck.queryByRole("progressbar", { name: /capacity/i })).not.toBeInTheDocument();
     expect(screen.getAllByRole("progressbar", { name: /capacity/i })).toHaveLength(1);
-    expect(screen.getByRole("progressbar", { name: "Side A capacity" })).toBeInTheDocument();
+    expect(
+      within(screen.getByRole("tabpanel", { name: "Side A" })).getByRole("progressbar", { name: "Side A capacity" }),
+    ).toBeInTheDocument();
     await selectTab("Side B", user);
-    // One bar at a time: the Deck follows the tab, and the Side B panel does not repeat it.
+    // One bar at a time: each tab has its own, and the hidden tab's bar is out of the page.
     expect(screen.getAllByRole("progressbar", { name: /capacity/i })).toHaveLength(1);
-    expect(screen.getByRole("progressbar", { name: "Side B capacity" })).toBeInTheDocument();
+    expect(
+      within(screen.getByRole("tabpanel", { name: "Side B" })).getByRole("progressbar", { name: "Side B capacity" }),
+    ).toBeInTheDocument();
+    expect(deck.queryByRole("progressbar", { name: /capacity/i })).not.toBeInTheDocument();
   });
 
   it("opens the recipient's Shared tape as a card above the console, not as a dialog", async () => {

@@ -18,6 +18,23 @@ export interface DeckReadout {
   status: DeckStatus;
 }
 
+/** What is on the deck besides the numbers: the track, and the time on the side. */
+export interface DeckInfo {
+  /** Empty when the side has no track. */
+  title: string;
+  artist: string;
+  /** The source badge, such as `via Deezer`. */
+  badge: string;
+  /** The track plays only a short preview. */
+  preview: boolean;
+  /** Tracks on the side on the deck. */
+  trackCount: number;
+  /** `mm:ss` played on the side. */
+  sideElapsed: string;
+  /** `-mm:ss` left on the side. */
+  sideRemaining: string;
+}
+
 /** Plain-words names of the statuses, for the text alternative of the display. */
 export const STATUS_WORDS: Record<DeckStatus, string> = {
   PLAY: "playing",
@@ -56,15 +73,35 @@ export function deckReadout(state: PlayerState, format: TapeFormat | undefined, 
   };
 }
 
+export function deckInfo(state: PlayerState): DeckInfo {
+  const left = Math.max(0, state.sideLength - state.sideElapsed);
+  return {
+    title: state.track?.title ?? "",
+    artist: state.track?.artist ?? "",
+    badge: state.track?.source_badge ?? "",
+    preview: state.isPreview,
+    trackCount: state.queueLength,
+    sideElapsed: formatClock(Math.min(state.sideElapsed, state.sideLength)),
+    sideRemaining: `-${formatClock(left)}`,
+  };
+}
+
 /**
  * The display as one plain sentence, for the `sr-only` text next to it. It is not a live region,
- * so a change of the time every second is never announced.
+ * so a change of the time every second is never announced. With `info` it also says which track
+ * is on the deck (the full title and artist, which the glass may cut short) and the side time.
  */
-export function deckSummary(readout: DeckReadout): string {
+export function deckSummary(readout: DeckReadout, info?: DeckInfo): string {
   const track = readout.track === "--" ? "no track" : `track ${Number(readout.track)}`;
   const format = readout.format === "---" ? "" : `, ${readout.format}`;
-  return (
+  const base =
     `Deck display: side ${readout.side}, ${track}${format}, ${STATUS_WORDS[readout.status]}, ` +
-    `${readout.elapsed} elapsed, ${readout.remaining.slice(1)} remaining.`
-  );
+    `${readout.elapsed} elapsed, ${readout.remaining.slice(1)} remaining.`;
+  if (!info) return base;
+  const count = info.trackCount > 0 ? ` of ${info.trackCount}` : "";
+  const what =
+    info.title === ""
+      ? ""
+      : ` Track${count}: ${info.title} by ${info.artist}, ${info.badge}${info.preview ? ", 30s preview" : ""}.`;
+  return `${base}${what} Side ${readout.side}: ${info.sideElapsed} played, ${info.sideRemaining.slice(1)} left.`;
 }
