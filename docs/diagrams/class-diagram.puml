@@ -101,6 +101,7 @@ class SideBEntry {
     +Track track
     +string explainability_note
     +string origin
+    +string? language
 }
 
 note right of SideBEntry
@@ -109,6 +110,8 @@ note right of SideBEntry
   (Deezer, Audius, iTunes) para esta petición.
   catalog: candidato del dataset resuelto a una
   pista reproducible (fallback).
+  language: idioma detectado (código ISO 639-1 o
+  null), no forma parte de Track.
 end note
 
 enum ShellStyle {
@@ -222,6 +225,7 @@ class Mixtape {
     +TapeFormat format
     +TapeSide side_a
     +TapeSide side_b
+    +string[]? side_b_languages
     +TapeDesign design
     +string toCompactPayload()
 }
@@ -229,6 +233,8 @@ class Mixtape {
 note right of Mixtape
   El payload compacto (LZ-String) contiene
   track_id + config visual, no datos completos de Track.
+  side_b_languages (opcional; vacío o ausente = cualquier
+  idioma) se guarda con la cinta y no va en el payload.
   El receptor resuelve IDs: IndexedDB local y luego
   POST /tracks/resolve.
 end note

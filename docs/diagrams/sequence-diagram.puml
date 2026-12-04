@@ -11,8 +11,8 @@ participant "Caché en memoria\n(TTL 300 s / LRU)" as CACHE
 participant "Fuentes Externas\n(SoundCloud, Deezer,\niTunes, Audius, Jamendo)" as EXT
 
 Usuario -> FE: Pulsa "Generate Side B" o "Regenerate Side B"\n(elige Side A + Intención)
-FE -> API: POST /recommend-side-b\n{side_a_tracks, intent, max_side_sec,\nexclude_track_ids?}
-note right of FE: Regenerate envía exclude_track_ids:\nel Lado B actual + el historial de la sesión (máx. 300)
+FE -> API: POST /recommend-side-b\n{side_a_tracks, intent, max_side_sec,\nexclude_track_ids?, languages?}
+note right of FE: Regenerate envía exclude_track_ids:\nel Lado B actual + el historial de la sesión (máx. 300)\nlanguages = idiomas permitidos (0–12 códigos ISO 639-1; vacío = cualquier idioma).\nCambiar la selección reinicia el historial y no regenera
 
 API -> ML: Extraer perfil Side A\n(tags, género, tempo, energy, valence)
 ML -> DS: Consultar features del Lado A\ny vectores de candidatas
@@ -76,15 +76,15 @@ API -> ML: Ordenar con suavizado de BPM (pistas en vivo y del catálogo juntas)\
 ML --> API: Orden final
 API -> API: Reconstruir explainability_note por pista\nsobre el orden final (sufijo de transición\nrefiere a la pista previa de la cinta)
 
-API --> FE: Respuesta 200 OK\n{side_b_tracks[{track, explainability_note, origin}], reason,\nprofile_match{exact, estimated, ignored, estimated_by},\nsource_mix{live, catalog}, fallback_reason}
-note right of API: origin = live | catalog (las del catálogo terminan su nota con "(from our mood catalog)")\nsource_mix: live + catalog = len(side_b_tracks)\nfallback_reason = none | too_few_live | live_timeout | live_rate_limited |\nlive_error | live_disabled\nreason solo se informa cuando la lista está vacía\n(insufficient_audio_features, dataset_unavailable,\nno_candidates, no_playable_matches)\ninsufficient_audio_features es raro: solo si ninguna pista del Lado A es utilizable\nprofile_match siempre se informa:\nexact + estimated + ignored = len(side_a_tracks)\nestimated_by{artist, genre, default} suma estimated
+API --> FE: Respuesta 200 OK\n{side_b_tracks[{track, explainability_note, origin, language}], reason,\nprofile_match{exact, estimated, ignored, estimated_by},\nsource_mix{live, catalog}, fallback_reason,\nlanguage_mix{in_pool, unknown, out_of_pool}, language_fallback}
+note right of API: origin = live | catalog (las del catálogo terminan su nota con "(from our mood catalog)")\nsource_mix: live + catalog = len(side_b_tracks)\nfallback_reason = none | too_few_live | live_timeout | live_rate_limited |\nlive_error | live_disabled\nreason solo se informa cuando la lista está vacía\n(insufficient_audio_features, dataset_unavailable,\nno_candidates, no_playable_matches)\ninsufficient_audio_features es raro: solo si ninguna pista del Lado A es utilizable\nlanguage = idioma detectado (código o null); language_mix suma len(side_b_tracks):\nin = idioma del pool, unknown = sin detectar con un idioma latino en el pool,\nout = fuera del pool (solo si el lado quedaría bajo SIDE_B_LIVE_MIN_FILL)\nlanguage_fallback = true si se usó alguna pista fuera del pool\nprofile_match siempre se informa:\nexact + estimated + ignored = len(side_a_tracks)\nestimated_by{artist, genre, default} suma estimated
 FE -> FE: Sellar playback.resolvedAt con la hora de llegada, guardar en IndexedDB\ny renderizar la tracklist con la marca "Catalog pick" en las del catálogo,\nbotón Play por fila y nota de fallback si hay pistas del catálogo
 FE --> Usuario: Muestra Lado B listo para reproducir\n(Play en una fila voltea la cinta al Lado B)
 
 == Reemplazar una pista del Lado B ==
 
 Usuario -> FE: Pulsa "Replace" en una fila\n(no disponible para la pista que suena)
-FE -> API: POST /recommend-side-b/replace\n{side_a_tracks, intent, max_side_sec, side_b_tracks,\nreplace_index, exclude_track_ids?}
+FE -> API: POST /recommend-side-b/replace\n{side_a_tracks, intent, max_side_sec, side_b_tracks,\nreplace_index, exclude_track_ids?, languages?}
 API -> API: presupuesto = max_side_sec − duración de las demás pistas del Lado B\n(replace_index fuera de rango o presupuesto ≤ 0 → 422)
 API -> CACHE: Mismo flujo en vivo para un solo hueco\n(tope de peticiones a la mitad = 10; misma caché compartida)
 CACHE --> API: Pool en vivo (aciertos de caché y peticiones reales)
@@ -94,7 +94,7 @@ alt Sin pista en vivo que sirva
     EXT --> API: Track reproducible / nada
 end
 alt Hay reemplazo
-    API --> FE: 200 OK\n{entry{track, explainability_note, origin}, reason: null,\nprofile_match, fallback_reason}
+    API --> FE: 200 OK\n{entry{track, explainability_note, origin, language}, reason: null,\nprofile_match, fallback_reason}
     FE -> FE: Cambiar la fila en su sitio, añadir la pista sustituida\nal historial de exclusión y sellar resolvedAt
 else Nada cabe
     API --> FE: 200 OK\n{entry: null, reason: "no_replacement",\nprofile_match, fallback_reason}

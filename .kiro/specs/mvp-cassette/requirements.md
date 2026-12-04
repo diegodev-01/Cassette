@@ -25,6 +25,7 @@ Define the functional and non-functional requirements for the Minimum Viable Pro
 - Users must be able to generate **Side B** from **Side A** by choosing an intent: **Same Vibe**, **Deep Cut Discovery**, or **Plot Twist**.
 - The recommendation engine must extract the acoustic profile and tags from **Side A**, compute vector similarity/KNN against the base dataset, and order tracks by smoothing BPM transitions.
 - **Side B** is live-first: its tracks are mainly found through external catalog lookups around **Side A**, and the mood dataset tops up what they cannot fill. Each entry is marked `live` or `catalog` (`origin`).
+- Users can restrict **Side B** to a pool of languages (or leave it on "Any language"): generation, regeneration and replacement prefer that pool and fall back to other languages only when the side would otherwise stay short, and each Side B track reports its detected language.
 - Users can **Regenerate** Side B for fresh tracks that exclude the ones already shown in the session, and **replace a single track** with another that fits the same intent and the remaining time.
 - Users can **play a recommended track directly** from the Side B list.
 - **Side B** must work for any **Side A**. When a track is not in the base dataset, its features are estimated from data the backend already has (the artist's other tracks, then genre and mood tags, then the dataset average), with no extra network calls.
