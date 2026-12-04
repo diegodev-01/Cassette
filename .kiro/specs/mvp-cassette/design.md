@@ -14,17 +14,18 @@ Define the technical architecture for creating digital tapes with a hand-curated
    - The **Studio**: a customizer for the shell, the label template, the labels (*J-Card*, center sticker, spine), a short note for each side, and the back-case dedication, with a live preview (see "Console and UI" and "Tape Design Model").
    - Player built with Web Audio API (mechanical clicks, optional *hiss*, visual equalizer), A/B flip and spinning reel animations, and QR / LZ-String / Web NFC support.
 2. **FastAPI Backend:**
-   - `GET /search`, `POST /tracks/resolve`, `POST /recommend-side-b`, and `POST /recommend-side-b/replace`.
+   - `GET /search`, `POST /tracks/resolve`, `POST /recommend-side-b`, `POST /recommend-side-b/replace`, `POST /telemetry` (anonymous events, see "Telemetry (DynamoDB)"), and `GET /health` (liveness, also answers `HEAD`). The routes that call external sources or take a body are rate limited per client IP (see "Rate limiting").
    - Parallel aggregator with a 1.5s–2s *timeout*, silent failure hiding, and mapping to the `Track` model. It queries SoundCloud, Deezer, iTunes, Jamendo, and Audius. Spotify is post-MVP, and the local dataset is not a search source (its rows have no playable URL). It keeps only playable tracks: it discards `external_only` tracks and tracks without a valid stream/preview URL.
 3. **ML Engine and Persistence:**
    - Side A profile extraction (exact dataset features, or estimates from artist and genre when a track is not in the dataset), in-process FAISS vector search, live-first Side B sourcing from external catalogs with the dataset as fallback, and BPM transition ordering (see "Side B Engine").
    - The MVP stores tapes in IndexedDB and shares them through LZ-String payloads, plus `POST /tracks/resolve`. Remote tape CRUD backed by PostgreSQL / Supabase is optional and post-MVP.
+   - Tapes and track metadata stay on the device. The only data the backend keeps is anonymous telemetry events (no PII), written to DynamoDB when telemetry is enabled and the user has not opted out (see "Telemetry (DynamoDB)"). They are not tape storage.
 
 ## Key Data Flow
 
 1. The user builds **Side A** within the minute limit of the selected tape format.
 2. Optionally, when **Side B** is requested, FastAPI extracts acoustic features and tags from Side A and builds a mood profile. It then asks external catalogs (Deezer, Audius, iTunes) for playable tracks around Side A, estimates their mood with the same profile cascade, samples them at random with a bias toward good scores, and fits them to the side. The local dataset tops up what live tracks cannot fill: similarity/KNN candidates are resolved through the external sources until a playable version with `source_badge` is obtained. Tracks are ordered by BPM (see "Side B Engine").
-3. The tape is saved to IndexedDB (remote storage on the backend is post-MVP), and a share link/QR (with optional LZ-String payload) or Web NFC exchange is generated. The LZ-String payload holds compact track references (`track_id` values) plus the visual config (design (`TapeDesign`, see design.md "Tape Design Model")), not full track data. When the tape has `.vcf` contact data, it travels in the QR payload (FR-05).
+3. The tape is saved to IndexedDB (remote tape storage on the backend is post-MVP; anonymous telemetry events are not tapes, see "Telemetry (DynamoDB)"), and a share link/QR (with optional LZ-String payload) or Web NFC exchange is generated. The LZ-String payload holds compact track references (`track_id` values) plus the visual config (design (`TapeDesign`, see design.md "Tape Design Model")), not full track data. When the tape has `.vcf` contact data, it travels in the QR payload (FR-05).
 4. On load, the recipient's client resolves the `track_id` values from local IndexedDB first. If that fails, it calls `POST /tracks/resolve`. Side B is loaded and playable only when the tape has one. When a shared tape is loaded or played, the client always resolves fresh `playback` URLs through `POST /tracks/resolve` while online. IndexedDB caches metadata only, and the MVP caches no audio (see "Player and Sharing").
 
 ## Track Model Rules
@@ -141,6 +142,15 @@ Covers FR-04. The frontend owns this model. It adds no backend change.
   - Neighbour-tempo preference: the sampling weight of each pick (live or dataset) is multiplied by `exp(-gap / 15)`, where `gap` is the mean BPM distance to the neighbours on the tape, half and double tempo counting as equal (`tempo_gap`). The neighbours are the previous and the next track, or the Side A's last tempo for the first slot. A gap of 8 BPM keeps about 59% of the weight and 30 BPM about 14%, so the preference is soft. Tempos of the neighbours come from the Side A cascade.
   - The note is built for the slot: its transition suffix refers to the previous track of the list (none for the first slot).
   - The request cap is half the full one (`max(1, SIDE_B_LIVE_REQUEST_CAP // 2)`, 10 by default), and the cache is the shared one. A failure in the live path falls back to the dataset the same way, with a WARNING (`side b replace: live failed, using the catalog only live_error=<Class>`). One INFO line per request logs `side b replace: intent=<I> index=<n> budget=<s> <origin|none> fallback=<reason> cache_hits=<n> live_requests=<n> languages=<codes|any> lang_in=<n> lang_unknown=<n> lang_out=<n>`.
+
+- `POST /telemetry` records one anonymous event the frontend reports (see "Telemetry (DynamoDB)"). It is rate limited (group `telemetry`).
+  - Body, at most 1024 bytes, strict (unknown fields are rejected), discriminated by `event`:
+    - `track_played`: `{event, track_id, side: "A" | "B", origin?: "live" | "catalog" | null, intent?: "SAME_VIBE" | "DEEP_CUT_DISCOVERY" | "PLOT_TWIST" | null, language?: <language code> | null, preview: bool}`. `track_id` matches the `POST /tracks/resolve` pattern, and `preview` must be a real boolean.
+    - `tape_shared`: `{event, method, format: "C-60" | "C-90", side_a_count: int 0–100, side_b_count: int 0–100, languages?: string[]}`. `method` is one of `copy_bar`, `copy_modal`, `qr_svg`, `qr_png`, `native_share`, `email`, `whatsapp`, `telegram`, `x`, `nfc`. `languages` follows the `/recommend-side-b` rules (supported codes, no repeats, at most 12).
+  - `202 {accepted: bool}`. The event is recorded after the response. `accepted` is `false` when the request carried an opt-out signal (`X-Cassette-Telemetry: off`, `Sec-GPC: 1` or `DNT: 1`), and nothing was recorded. It is `true` otherwise, even when telemetry is off on the server or the write later fails, because the write is best effort and the answer never depends on it. Nothing about the event is echoed.
+  - `413 {"detail": "Payload too large"}` when `Content-Length` is over 1024, or the body read so far goes over 1024 bytes (reading stops there). `400 {"detail": "Bad request"}` when `Content-Length` is not a number. `422 {"detail": "Invalid event"}` for any body that fails validation, with a fixed message that never echoes the input. `429` when rate limited.
+- `429` on rate limited routes. Over the limit, `GET /search`, `POST /tracks/resolve`, `POST /recommend-side-b`, `POST /recommend-side-b/replace` and `POST /telemetry` answer `429 {"detail": "Too many requests"}` with `Retry-After` (whole seconds, at least 1). Their other responses carry `X-RateLimit-Limit` and `X-RateLimit-Remaining`. See "Rate limiting".
+- `GET /health` returns `200 {"status": "ok"}`, and `HEAD /health` is allowed for probes that use it. It is constant: it reads no app state, calls no source and no database, and has no rate limit.
 
 ## Dataset
 
@@ -483,9 +493,251 @@ Covers the Side B panel (`SideBPanel`, `SideBList`). The backend contract is in 
 - `LOG_LEVEL` (`CRITICAL`, `ERROR`, `WARNING`, `INFO` or `DEBUG`, any case, default `INFO`) sets the level. Any other value fails settings validation at startup.
 - Each `POST /recommend-side-b` logs one INFO line with counts only: `side b: intent=<INTENT> side_a=<n> exact=<e> estimated=<s> (artist=<a> genre=<g> default=<d>) ignored=<k> reason=<reason|none> fitted=<f> genres=<g> same=<s> related=<r> other=<o> quota=<q> live=<enabled|disabled> pool=<n> live_fitted=<n> catalog_fitted=<n> fallback=<reason> cache_hits=<n> live_requests=<n> languages=<codes|any> lang_in=<n> lang_unknown=<n> lang_out=<n>`. `languages` is the requested codes in display order separated by commas (`en,es`), or `any`, and `lang_in`, `lang_unknown` and `lang_out` count the side's tracks by language tier (codes and counts only, never titles; for "Any language" `lang_in` is the tracks with a detected language and `lang_out` is 0). `genres` is the top 3 Side A genres with their weights rounded to 2 decimals (`metal:0.67,rock:0.33`), or `none`. `same`, `related` and `other` count the fitted dataset tracks by bucket, and stay 0 for Plot Twist, for live-only sides or when Side A has no genres. `quota` is the fitted `same` dataset picks per assigned Side A genre, most picks first, ties by name (`quota=metal:4,pop:4`), or `none`. The live fields are described in "Side B Engine > Live-first sourcing". When dataset candidates were resolved, the existing line `side b: candidates=<c> resolved=<r> fitted=<f> timed_out=<t>` comes first. Each `POST /recommend-side-b/replace` logs one INFO line (see "API Contracts"), and a failure in the live path logs one WARNING with the error class only. Genre names are logged. Titles, artists, URLs and credentials are never logged.
 
+- Deployment logging. The Render start command passes `--no-access-log`, so uvicorn's access log is off: it would record client IPs and the search queries in the URL. The app's own logs never contain either.
+- Rate limiting writes one aggregate INFO line per route group, at most once per 60 seconds: `rate limit: group=<group> limited=<n>`, where `n` counts the 429 answers since the previous line for that group. It holds counts only, never an address or a hash. The line is written by the first 429 after the interval, so the last count of a quiet period stays unwritten.
+- Telemetry logs three kinds of lines. At startup, one INFO line says why it is off (`telemetry is off: TELEMETRY_ENABLED is false`, or `telemetry is off: TELEMETRY_TABLE or AWS_REGION is not set`) or that it is on (`telemetry is on (writes are best effort and rate limited)`). On the first write without AWS credentials, one INFO line says `telemetry is off: no AWS credentials found`. A failed write logs one WARNING at most every 60 seconds: `telemetry write failed error=<Class> code=<AWS error code> failures=<n>`, where `code=` appears only for an AWS `ClientError` and is a fixed name such as `ProvisionedThroughputExceededException`. Error messages are never logged, because they can carry ARNs, table names or request ids. Two more WARNINGs name only the error class: `telemetry event not built error=<Class>` and `telemetry store raised error=<Class>`.
+- When both `ALLOWED_ORIGINS` and `CORS_ORIGINS` are set, one WARNING at startup says `ALLOWED_ORIGINS and CORS_ORIGINS are both set; using ALLOWED_ORIGINS`. The values are never logged.
+
+## Deployment (Render)
+
+Only the backend is deployed from `render.yaml` (repository root). The frontend is not part of the blueprint. **Nothing has been deployed with it and no Render account has been used**, so every statement about Render's behaviour marked "verify" needs a check against Render's documentation first.
+
+**Service.**
+
+| Setting | Value |
+| --- | --- |
+| `type`, `runtime`, `plan` | `web`, `python`, `free` |
+| `name` | `cassette-api` |
+| `rootDir` | `backend` |
+| `buildCommand` | `pip install --upgrade pip && pip install .` (reads `backend/pyproject.toml`) |
+| `startCommand` | `uvicorn app.main:app --host 0.0.0.0 --port ${PORT:-8000} --no-access-log` |
+| `healthCheckPath` | `/health` |
+| `autoDeploy` | `false`: deploys are manual (dashboard or API), so a push cannot change production |
+
+`backend/requirements.txt` is not used. It has a `git+ssh` editable line for this repository and does not list `boto3`, while `backend/pyproject.toml` does (`boto3>=1.34`).
+
+**Environment variables.** `sync: false` means the value is asked for in the Render dashboard on the first Blueprint sync and never stored in git.
+
+| Variable | In the blueprint | Notes |
+| --- | --- | --- |
+| `PYTHON_VERSION` | `3.11.2` | Full x.y.z, the minor the tests run on. Verify that Render accepts it. |
+| `ALLOWED_ORIGINS` | `sync: false` | Origin of the deployed frontend. Comma-separated or JSON list. Wins over `CORS_ORIGINS`. |
+| `TRUSTED_PROXY_HOPS` | `1` | See "Rate limiting". Verify against Render's docs. |
+| `RATE_LIMIT_ENABLED` | `true` | |
+| `RATE_LIMIT_SEARCH_PER_MIN` | `60` | |
+| `RATE_LIMIT_RESOLVE_PER_MIN` | `30` | |
+| `RATE_LIMIT_SIDE_B_PER_MIN` | `10` | |
+| `RATE_LIMIT_REPLACE_PER_MIN` | `30` | |
+| `RATE_LIMIT_TELEMETRY_PER_MIN` | `120` | |
+| `TELEMETRY_ENABLED` | `true` | Telemetry stays off while the table, the region or the credentials are missing. |
+| `TELEMETRY_TABLE` | `sync: false` | Name of the DynamoDB table. |
+| `AWS_REGION` | `us-east-1` | Must be the region of the table. |
+| `AWS_ACCESS_KEY_ID` | `sync: false` | IAM user that can only `dynamodb:PutItem` on the table. |
+| `AWS_SECRET_ACCESS_KEY` | `sync: false` | Same user. |
+| `DATASET_PATH` | `/etc/secrets/dataset.csv` | See "Dataset as a Secret File". |
+| `SOUNDCLOUD_CLIENT_ID` | `sync: false` | Optional. |
+| `JAMENDO_CLIENT_ID` | `sync: false` | Optional. Deezer, iTunes and Audius need no key. |
+
+Every other setting in `backend/.env.example` keeps its default (for example `TELEMETRY_MAX_WRITES_PER_SEC` 4 and `TELEMETRY_TTL_DAYS` 180). A test (`backend/tests/test_render_blueprint.py`) checks the blueprint: the service type and plan, the commands, that every `sync: false` variable holds no value, and the proxy hops and dataset path.
+
+**Health check.** `GET /health` returns a constant `{"status": "ok"}`. It uses no app state, source or database and has no rate limit, so a dependency outage cannot make the platform check fail.
+
+**Dataset as a Secret File.** The audio-features dataset is not in git. Add it in the dashboard (Environment, Secret Files) as a file named `dataset.csv`. Render mounts Secret Files under `/etc/secrets/` (per Render docs; verify), which is the path `DATASET_PATH` points to. The lifespan loads it once at startup and builds the feature index and the FAISS index from the same rows. Without the file the app still starts. `/search` and `/tracks/resolve` work, and Side B answers with `reason: dataset_unavailable`.
+
+**Free plan notes** (per Render docs; verify):
+
+- The service spins down when idle. The first request after a spin-down pays the cold start plus the dataset and FAISS load, which the lifespan repeats on every start.
+- One instance, so per-process state is enough. Each restart or spin-down also empties the rate-limit buckets and the live lookup cache.
+
+## Rate limiting
+
+Per-IP limits, in memory and per process, in `app/net/client_ip.py` and `app/net/rate_limit.py`. The lifespan creates a `RateLimiter` on `app.state.rate_limiter`, and each limited route has the dependency `rate_limit(group)`. Without a limiter on `app.state` (tests that skip the lifespan), or with `RATE_LIMIT_ENABLED=false`, the dependency does nothing.
+
+**Client IP.** With `TRUSTED_PROXY_HOPS = N` (0–3, default 0):
+
+- `N = 0`: the socket address is the client, and `X-Forwarded-For` (XFF) is ignored.
+- `N > 0`: all XFF header lines are read as one comma-separated list, in order. Each proxy appends the address it received the connection from, so the entries the app's own proxies added are at the right end and the ones to their left may be written by the client. The client is the entry at index `len(entries) - N`: the rightmost-trusted rule, not the leftmost entry.
+- When the list has fewer than `N` entries, or the chosen entry is not an IP address, the socket address is used. Behind a proxy that is the proxy's address, so those requests share one bucket, which is the safe direction.
+- Render puts one proxy in front, so the blueprint sets `1`. Verify against Render's docs how it builds XFF (whether it appends to a client-supplied header or replaces it) before relying on this.
+
+**IPv6 and mapped addresses.** An IPv6 address is bucketed by its /64 network (`2001:db8:1:2::/64`), because one user usually owns a whole /64. An IPv4-mapped address (`::ffff:1.2.3.4`) counts as the IPv4 address. A peer that is not an IP is used as it is, and a request with no peer is `unknown`.
+
+**Algorithm.** A token bucket per (route group, client). The bucket holds up to `limit` tokens (the burst), refills at `limit / 60` per second, and each request takes one. A refused request gets `Retry-After`: the seconds until one token is back, rounded up, at least 1.
+
+**Groups and settings.** Requests per minute and client. Each is `RATE_LIMIT_<GROUP>_PER_MIN`, 1–1000.
+
+| Group | Route | Default |
+| --- | --- | --- |
+| `search` | `GET /search` | 60 |
+| `resolve` | `POST /tracks/resolve` | 30 |
+| `side_b` | `POST /recommend-side-b` | 10 |
+| `replace` | `POST /recommend-side-b/replace` | 30 |
+| `telemetry` | `POST /telemetry` | 120 |
+
+`RATE_LIMIT_ENABLED` (default `true`) turns the limiter on or off. `/health` has no limit.
+
+**Keys and memory.** The bucket key is `HMAC-SHA256(key, ip)` plus the group, where `key` is 32 random bytes made at startup and never stored or logged. The digests mean nothing after a restart, and no raw IP is kept or logged. At most 10 000 buckets live at once, least recently used first out (`DEFAULT_MAX_KEYS`). An evicted client starts again with a full bucket, so a flood from thousands of addresses can reset other clients' counts. That is the price of a hard memory cap.
+
+**Responses.** An allowed request carries `X-RateLimit-Limit` and `X-RateLimit-Remaining`. A refused one answers `429 {"detail": "Too many requests"}` with those two and `Retry-After`. CORS lists all three in `expose_headers`, so the browser can read them.
+
+**Logging.** One aggregate INFO line per group per minute at most (see "Logging").
+
+**Scope.** Counters are per process. The free plan runs one instance, and with several, each would allow the full limit. The limiter protects the API. The per-source timeouts, the live request cap and the live cache keep protecting the external sources.
+
+## Telemetry (DynamoDB)
+
+Anonymous usage events are written to a DynamoDB table. The intended use is a future training dataset of implicit signals: `track_played` and `tape_shared` as positive signals, `track_replaced` as a negative one, and `side_b_generated` as context. **No model is trained and nothing reads the table yet.** This is groundwork. It is not tape storage: tapes and track metadata stay on the device (see "Local Storage").
+
+Code: `backend/app/telemetry/` (`events.py`, `items.py`, `dynamo.py`, `store.py`, `factory.py`, `deps.py`, `models.py`) and `backend/app/routers/telemetry.py`. Nothing has been run against a real AWS account. The unit tests use fake clients.
+
+### Events
+
+| Event | Recorded by | Fields |
+| --- | --- | --- |
+| `side_b_generated` | `POST /recommend-side-b`, from the values the request already computed | intent, language pool, `max_side_sec`, whether it was a regenerate, top 3 Side A genres with weights, Side A profile (energy, valence, tempo), `profile_match` counts, `source_mix`, `fallback_reason`, `language_mix`, track count, up to 30 result tracks as `track_id:origin[:language]`, and `reason` when the result is empty |
+| `track_replaced` | `POST /recommend-side-b/replace` | intent, language pool, rejected `track_id`, `replace_index`, `profile_match` counts, `fallback_reason`, and either the replacement (`track_id:origin[:language]`) or the reason (`no_replacement`) |
+| `track_played` | `POST /telemetry` | `track_id`, side, origin (Side B only), intent and language of the Side B entry when known, and whether only the preview played |
+| `tape_shared` | `POST /telemetry` | share method, tape format, Side A and Side B track counts, Side B language pool |
+
+### Item layout and attribute names
+
+The store builds each item from a flat event dict, keeps only the names in an allow-list (`ATTRIBUTES` in `app/telemetry/items.py`) and adds the keys and the envelope. Names are short because DynamoDB counts attribute names in the item size.
+
+| Name | Meaning | Events |
+| --- | --- | --- |
+| `pk` | partition key, `DATE#YYYY-MM-DD` (UTC day) | all |
+| `sk` | sort key, `<ISO 8601 UTC with ms>Z#<uuid4>` | all |
+| `event` | event type | all |
+| `v` | schema version (1) | all |
+| `ts` | event time, epoch seconds UTC | all |
+| `expires_at` | TTL attribute, epoch seconds: `ts` plus the retention days | all |
+| `i` | intent | all but `tape_shared` |
+| `lg` | language pool: `any`, or codes joined by commas (`en,es`) | all but `track_played` |
+| `ms` | `max_side_sec` | `side_b_generated` |
+| `rg` | regenerate: `exclude_track_ids` was not empty | `side_b_generated` |
+| `g` | top 3 Side A genres, `{genre: weight}` with 2 decimals | `side_b_generated` |
+| `f` | Side A profile `{e: energy, v: valence, t: tempo}` | `side_b_generated` |
+| `pm` | `profile_match` counts `{ex, ar, ge, de, ig}` (exact, estimated by artist, by genre, by default, ignored) | `side_b_generated`, `track_replaced` |
+| `sm` | `source_mix` `{l: live, c: catalog}` | `side_b_generated` |
+| `fb` | `fallback_reason` | `side_b_generated`, `track_replaced` |
+| `lm` | `language_mix` `{in, un, out}` | `side_b_generated` |
+| `tr` | result tracks, at most 30: `<track_id>:<l or c>[:<language>]` | `side_b_generated` |
+| `n` | number of result tracks (before any trimming of `tr`) | `side_b_generated` |
+| `rs` | reason the result is empty, or `no_replacement` | `side_b_generated`, `track_replaced` |
+| `rj` | `track_id` of the rejected track | `track_replaced` |
+| `rp` | replacement, same format as one `tr` entry | `track_replaced` |
+| `ix` | `replace_index` | `track_replaced` |
+| `ti` | `track_id` | `track_played` |
+| `sd` | side, `A` or `B` | `track_played` |
+| `o` | origin, `l` or `c` | `track_played` |
+| `la` | language of the track | `track_played` |
+| `pv` | true when only the preview played | `track_played` |
+| `mt` | share method | `tape_shared` |
+| `fm` | tape format | `tape_shared` |
+| `na`, `nb` | Side A and Side B track counts | `tape_shared` |
+
+**Privacy rules.** Events hold enums, counts, rounded numbers, language codes and `track_id`s that the request or response already carried. The code never reads an IP, a header, a user agent, a URL, a title, an artist name, free text, contact data or a session id, and any attribute outside the allow-list is dropped. The uuid in `sk` is random per event and links nothing.
+
+**Key design.** `pk = DATE#YYYY-MM-DD` and `sk = <timestamp>#<uuid>` (for example `2026-12-04T14:38:19.123Z#<uuid4>`). Sort keys order by time within a day. A training export runs one `Query` per day (`pk = DATE#<day>`, optionally with a range on `sk`) and never a `Scan`.
+
+**Size guard.** `item_size` estimates the DynamoDB size of an item (names plus values) as an upper bound. One write unit covers an item up to 1 KB, and the limit is 1000 bytes. An item of 1000 bytes or more is trimmed in this order until it is under the limit: `tr` cut to its first 20 entries, then 10, then 5; `tr` dropped; then `f`, `g`, `pm`, `lm`, `sm`, `lg`. The keys, the envelope and every other attribute are never dropped, and `n` keeps the original track count. If the item is still too large, nothing is written.
+
+**Write-rate guard.** A token bucket of one token spaces writes at least `1 / TELEMETRY_MAX_WRITES_PER_SEC` seconds apart (default 4, range 1–20), so the writes in any one second never exceed the rate. An event over the rate is dropped and counted, never queued. With items under 1 KB each write costs one write unit, and the default stays under the 5 provisioned WCU. A higher setting needs a table with more write capacity.
+
+**boto3 client.** Low-level `boto3.client("dynamodb", region_name=AWS_REGION, config=...)` with `connect_timeout=1`, `read_timeout=1` and `retries={"max_attempts": 2, "mode": "standard"}`: one try plus up to two retries. It is created on the first write, not at startup, and the item is sent with `put_item`. `record` never raises. Every failure is counted and logged as described in "Logging".
+
+**Store selection.** `build_telemetry_store(settings)` returns a no-op `NullTelemetryStore` when `TELEMETRY_ENABLED` is false or `TELEMETRY_TABLE` or `AWS_REGION` is empty. Otherwise it returns the `DynamoTelemetryStore`. That store looks for credentials on its first write with `boto3.Session().get_credentials()`, and with none it turns itself off for the rest of the process. App code never reads credentials: boto3 uses its standard chain. When no earlier source in the chain supplies credentials, the lookup may probe the EC2 instance metadata service (IMDS), which could slow that first write (verify against boto3's documentation). A request that has no store on `app.state` (the lifespan did not run) also gets the no-op store. Events are queued with `BackgroundTasks`, so the write runs after the response. Nothing is built when the request opted out or the store is a no-op, and a failure while building an event is logged and ignored.
+
+### Opt-out
+
+- **Server.** A request with `X-Cassette-Telemetry: off`, `Sec-GPC: 1` or `DNT: 1` records nothing. This covers `side_b_generated`, `track_replaced` and `POST /telemetry` (which answers `accepted: false`).
+- **Frontend toggle.** The Library drawer ends with a "Share anonymous usage data" checkbox, on by default, with this line under it: "Helps improve recommendations. We record track IDs and anonymous settings, never your IP, names, titles, or contact info." The choice is stored in `localStorage["mixtape:telemetry"]` (see "Browser preferences").
+- **GPC and DNT.** When the browser reports Global Privacy Control (`navigator.globalPrivacyControl`) or Do Not Track (`navigator.doNotTrack === "1"`), the checkbox shows off and disabled, with the note "Your browser's privacy setting is on.", and the signal wins over the stored choice.
+- **Opted out.** `apiHeaders()` adds `X-Cassette-Telemetry: off` to the calls to `/search`, `/tracks/resolve`, `/recommend-side-b` and `/recommend-side-b/replace`, and the client sends no `POST /telemetry`. A custom header makes a cross-origin request need a CORS preflight, which a plain `GET /search` does not. Only opted-out users pay for it, and the CORS setup allows all headers.
+- **Test mode.** The client never sends events when `import.meta.env.MODE === "test"`, so no test posts by accident. Its unit tests turn the rule off with `vi.stubEnv`.
+
+### `POST /telemetry` contract
+
+See "API Contracts". `202 {accepted}`, `413` over 1024 bytes, `422 {"detail": "Invalid event"}` for an invalid body, `429` when rate limited. The frontend also limits itself to 30 events per 60 seconds.
+
+### Frontend seams
+
+- `onTrackStarted` (`PlayerDeps` in `src/player/types.ts`): the engine calls it once each time a track starts to play (Play from stopped, a row Play, the next track after one ends, next or previous while playing). It is not called when Play resumes a paused track, when a URL is re-resolved after an error, or when a track fails to load. A throw is ignored. `usePlayer` takes it as a fourth argument. `App` turns the `{track_id, side, index, isPreview}` it receives into a `track_played` event. For Side B it adds the entry's `origin` and `language`, and the intent from a `WeakMap` that `SideBPanel` fills when it generates or replaces (a loaded tape has no intent, so it reports `null`).
+- `onShared` (`OnShared` in `src/api/telemetry.ts`): `ShareBar` calls it with `copy_bar`, `SharePanel` with `copy_modal`, `ShareQr` with `qr_svg` or `qr_png`, `ShareSend` with `native_share` (after the share sheet finished, not when it was closed) or the quick link id (`email`, `whatsapp`, `telegram`, `x`) on click, and `NfcWrite` with `nfc`. `App` builds the `tape_shared` event with the tape format, the track counts (capped at 100) and the Side B languages.
+- `apiHeaders(base)` (`src/api/headers.ts`): returns `base` plus the opt-out header when the user or browser opted out.
+- `reportEvent` (`src/api/telemetry.ts`) copies the event field by field, sends it with `fetch` and `keepalive: true`, and never waits, throws or shows an error.
+
+### Table setup (AWS CLI)
+
+The table name must be the value of `TELEMETRY_TABLE`, and the region the value of `AWS_REGION`.
+
+```bash
+export AWS_REGION=us-east-1
+export TABLE=cassette-telemetry
+
+aws dynamodb create-table \
+  --region "$AWS_REGION" \
+  --table-name "$TABLE" \
+  --attribute-definitions AttributeName=pk,AttributeType=S AttributeName=sk,AttributeType=S \
+  --key-schema AttributeName=pk,KeyType=HASH AttributeName=sk,KeyType=RANGE \
+  --billing-mode PROVISIONED \
+  --provisioned-throughput ReadCapacityUnits=5,WriteCapacityUnits=5 \
+  --table-class STANDARD
+
+aws dynamodb wait table-exists --region "$AWS_REGION" --table-name "$TABLE"
+
+aws dynamodb update-time-to-live \
+  --region "$AWS_REGION" \
+  --table-name "$TABLE" \
+  --time-to-live-specification "Enabled=true,AttributeName=expires_at"
+```
+
+- The CLI creates a fixed 5/5 table and sets up no auto-scaling. The write guard (4 per second) is what keeps writes under 5 WCU, so scaling is not needed.
+- Do not switch the table to on-demand. This design is sized in provisioned capacity units against the free allowance. Check the current AWS Free Tier page for how on-demand usage is billed.
+- None of these commands has been run as part of this project. Check the current AWS documentation for each of them.
+
+### IAM policy (least privilege)
+
+Attach it to the IAM user whose access key goes in `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY`. Replace `ACCOUNT_ID`. The app only calls `PutItem`. `DescribeTable` is optional, for checking the table from the CLI as that user.
+
+```json
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Sid": "TelemetryWriteOnly",
+      "Effect": "Allow",
+      "Action": [
+        "dynamodb:PutItem"
+      ],
+      "Resource": "arn:aws:dynamodb:us-east-1:ACCOUNT_ID:table/cassette-telemetry"
+    },
+    {
+      "Sid": "OptionalDescribe",
+      "Effect": "Allow",
+      "Action": [
+        "dynamodb:DescribeTable"
+      ],
+      "Resource": "arn:aws:dynamodb:us-east-1:ACCOUNT_ID:table/cassette-telemetry"
+    }
+  ]
+}
+```
+
+### Free-tier fit and usage checks
+
+As of the AWS Always Free tier (check the current AWS Free Tier page): 25 GB of storage, 25 provisioned write capacity units and 25 read capacity units, and TTL deletes do not consume write capacity. This table uses 5 WCU and 5 RCU of those 25.
+
+- In the AWS console, open Billing, then Free Tier, to see usage against each allowance.
+- Hourly consumed write units, from CloudWatch (GNU `date`). Divide a `Sum` by 3600 for the average write units per second in that hour:
+
+```bash
+aws cloudwatch get-metric-statistics --region us-east-1 --namespace AWS/DynamoDB --metric-name ConsumedWriteCapacityUnits --dimensions Name=TableName,Value=cassette-telemetry --start-time "$(date -u -d '-1 day' +%FT%TZ)" --end-time "$(date -u +%FT%TZ)" --period 3600 --statistics Sum
+```
+
 ## Local Storage
 
-Covers the saved tapes of FR-05 (Phase 4). Tapes live in the browser's IndexedDB. There is no remote tape storage in the MVP.
+Covers the saved tapes of FR-05 (Phase 4). Tapes live in the browser's IndexedDB. There is no remote tape storage in the MVP. Anonymous telemetry events that go to DynamoDB when enabled (see "Telemetry (DynamoDB)") hold no tape, no title and no contact data.
 
 ### `Mixtape` record (v1)
 
@@ -548,6 +800,7 @@ A `track_id` can be on the tape once, on either side. Adding a track to Side A i
 
 - `localStorage["mixtape:sideBLanguages"]` holds the last used Side B language selection as a JSON array of codes (`["en","es"]`, or `[]` for "Any language"). It is the default for new tapes and is written when the user changes the selection (loading a tape does not write it). It is validated on read: a missing value, malformed JSON, or anything that is not an array of distinct supported codes reads as "Any language". It is a preference, so it is not part of the `Mixtape` record's content and is never shared. If `localStorage` is unavailable, the selection is "Any language" and is not remembered.
 - `localStorage["mixtape:hiss"]` holds one boolean: whether the analog hiss is on, stored as `"1"` (on) or `"0"` (off). It is a preference, not tape data, so it is not part of the `Mixtape` record and is never shared. It holds no user data, and the default is off. If `localStorage` is unavailable, the preference stays off and is not saved.
+- `localStorage["mixtape:telemetry"]` holds the anonymous usage data choice: `"0"` (off) or `"1"` (on). The default is on, and any other stored value, a missing key or an unavailable `localStorage` reads as on. It is a preference, so it is not part of the `Mixtape` record and is never shared (see "Telemetry (DynamoDB) > Opt-out").
 
 ## Player and Sharing
 
@@ -681,6 +934,7 @@ The app is one console that is as tall as the screen. The layout depends on the 
 The Share modal opens from **Share…** in the share link bar (focus returns to that button when it closes), or from **Share** in the bottom bar on mobile. There is no Share button in the header, and no share trigger in the Deck.
 
 - The **Library** (saved tapes) is a `Dialog` (drawer, or bottom sheet on mobile). Loading a tape closes it. Focus returns to the Library button.
+- The Library drawer also holds the telemetry toggle below the saved tapes (see "Telemetry (DynamoDB) > Opt-out").
 - The **Share modal** is a `Dialog` named "Share", with the description "Send this tape as a link, a QR code or an NFC tag." Its body is the `SharePanel` component, in this order:
   1. The **tape card**: a small cassette in the current shell and label template with the note of Side A on it, the J-Card title, the format, the track counts, both side notes (as text, "A: ..." and "B: ...") and the start of the dedication. It appears only when the tape has a Side A track.
   2. **Contact info (optional)** with its warning ("Anyone who scans this code or opens the link can read this contact info.").
@@ -800,3 +1054,4 @@ Only `transform` and `opacity` animate. Nothing animated carries a filter, a blu
 - The 1000-character share cap refuses all four worst-case tapes under design version 2 (see "Measured size" in "Sharing"), where one fit under version 1. A tape with long labels, notes, a dedication or a contact has room for far fewer tracks than a bare tape: 27 with every text at its maximum, 44 for a typical customized tape, and 63 for the default design. The size meter warns early, but raising the cap or shortening the payload (for example, omitting the default design fields) is a product decision.
 - Sharing, the QR code and Web NFC have only been tested with jsdom and a mocked `NDEFReader`. They need checks on real devices (phone camera, Safari and Chrome on Android, a real NFC tag).
 - The SoundCloud adapter has not been checked against the live API. If SoundCloud stream URLs need authenticated access, SoundCloud stays unusable, because the MVP has no backend audio proxy (see "Player and Sharing"). It stays disabled unless credentials are set.
+- Deployment, rate limiting and telemetry have only been tested with unit tests and fakes. Nothing has been deployed to Render or run against a real AWS account. Check against the vendor docs: Render's `X-Forwarded-For` behaviour and `TRUSTED_PROXY_HOPS=1`, the Secret Files path `/etc/secrets`, acceptance of `PYTHON_VERSION=3.11.2`, the free-plan spin-down, the boto3 credential-chain IMDS probe, and the DynamoDB Always Free allowances and CLI commands.

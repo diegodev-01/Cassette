@@ -58,6 +58,15 @@ Define the functional and non-functional requirements for the Minimum Viable Pro
 
 - The frontend, FastAPI backend, and ML engine must follow the `Track` schema, `.kiro/steering/` rules, and alignment with `PLANNING.es.md` and the PlantUML diagrams.
 
+### NFR-04: Privacy and Abuse Protection
+
+- Anonymous usage telemetry is opt-out and contains no personal data: no IP, user agent, title, URL or contact data. It respects Global Privacy Control and Do Not Track, and never delays or breaks a response.
+- Per-IP rate limiting protects the public API and answers `429` with `Retry-After`. No raw IP is stored or logged.
+
+### NFR-05: Deployment
+
+- The backend is deployable to Render from `render.yaml`, with a dependency-free health check (`GET /health`) and configuration read only from environment variables, with no secrets in git.
+
 ## 4. MVP Acceptance Criteria
 
 - A user creates a **Side A** within the selected tape format's minute limit and reorders its tracks.

@@ -30,6 +30,14 @@ package "Servicios y Catálogos Externos" {
   [Spotify API (post-MVP)\n(Opcional / Sujeto a Cuota)] as SpotifyAPI
 }
 
+package "Hosting (Render)" {
+  node "Render\n(Web Service plan gratuito,\nrender.yaml, uvicorn sin access log,\nGET /health)" as Render
+}
+
+package "Telemetría Anónima (AWS)" {
+  database "DynamoDB\n(tabla de eventos anónimos sin PII,\nTTL 180 días; no almacena cintas)" as Dynamo
+}
+
 Creator --> PWA : Crea Side A, genera Side B,\npersonaliza cinta y comparte
 Recipient --> PWA : Abre el enlace (cámara del teléfono\no etiqueta NFC), inserta cinta y reproduce
 
@@ -46,5 +54,11 @@ ML --> S3 : Carga dataset base\ny features offline
 
 API --> ExtSources : Consultas en paralelo\n(timeout 1.5s - 2s,\ncon source_badge)
 API ..> SpotifyAPI : (post-MVP) Consulta opcional si hay cuota\n(omisión silenciosa en error/429)
+
+Render ..> API : Aloja y ejecuta la API\n(límite de tasa por IP: 429 + Retry-After)
+Render ..> ML : Monta el dataset como Secret File\n(/etc/secrets/dataset.csv; verificar)
+
+PWA --> API : POST /telemetry\n(eventos anónimos track_played y tape_shared;\nopt-out en la biblioteca, respeta GPC/DNT)
+API ..> Dynamo : PutItem en segundo plano (boto3,\nsin bloquear la respuesta). También registra\nside_b_generated y track_replaced
 
 @enduml

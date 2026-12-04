@@ -28,3 +28,33 @@ inclusion: always
 - `track_id` is globally unique, in the form `<prefix>_<native_id>` (for example `sc_9847123`, `dz_3135556`, `it_1234`), so it can be resolved through `POST /tracks/resolve`. The prefix is lowercase and comes from a fixed set: `sc` SoundCloud, `sp` Spotify, `dz` Deezer, `it` iTunes, `jm` Jamendo, `au` Audius, `ds` Dataset. Parsing splits on the first `_`.
 - `danceability` is a dataset-only feature and is not part of the `Track` contract.
 - Side B entries wrap a `Track` and add `explainability_note` (string), as required by FR-03, `origin` (`live | catalog`), and the detected `language` (string | null). Neither `origin`, `language`, nor `explainability_note` is part of the base `Track` contract.
+
+## Deployment
+
+- The backend runs on Render as a free web service, defined by `render.yaml` at the repository root (`rootDir: backend`). The blueprint deploys only the backend. Nothing has been deployed with it yet.
+- Build: `pip install --upgrade pip && pip install .`, which reads `backend/pyproject.toml`. `backend/requirements.txt` is not used for deployment.
+- Start: `uvicorn app.main:app --host 0.0.0.0 --port ${PORT:-8000} --no-access-log`. There is no access log on purpose: it would record client IPs and the search queries that travel in the URL. The app's own logs contain neither.
+- `GET /health` (and `HEAD /health`) answers a constant `{"status": "ok"}`. It touches no app state, source or database, and is exempt from rate limiting. It is the `healthCheckPath`.
+- CORS origins come from `ALLOWED_ORIGINS`, a comma-separated or JSON list. It wins over `CORS_ORIGINS`, and a warning is logged when both are set. CORS never allows credentials.
+- The audio-features dataset is not in git. It ships as a Render Secret File named `dataset.csv`, read through `DATASET_PATH=/etc/secrets/dataset.csv` (verify against Render's docs that Secret Files are mounted under `/etc/secrets`). Without it the app still starts: `/search` and `/tracks/resolve` work, and Side B answers with `reason: dataset_unavailable`.
+- Deploys are manual (`autoDeploy: false`). `PYTHON_VERSION` is `3.11.2` (verify that Render accepts it).
+
+## Rate limiting
+
+- Per-IP limiting, in memory and per process, in `app/net/`. It is a FastAPI dependency (`rate_limit(group)`) on each limited route. The free Render plan runs one instance, so per-process counters are enough.
+- The client IP is proxy-aware. With `TRUSTED_PROXY_HOPS=N` (0-3, default 0) the app trusts the last N proxies and takes the `X-Forwarded-For` entry at index `len(entries) - N`: the rightmost-trusted rule. Entries to its left are written by the client and are ignored. With 0 the socket address is used. Render sets 1 (verify how Render builds `X-Forwarded-For` before relying on it). IPv6 addresses are bucketed by /64.
+- Buckets are keyed by `HMAC-SHA256(random per-process key, ip)` plus the group. No raw IP is stored or logged.
+- Route groups and default limits, in requests per minute: `search` 60 (`GET /search`), `resolve` 30 (`POST /tracks/resolve`), `side_b` 10 (`POST /recommend-side-b`), `replace` 30 (`POST /recommend-side-b/replace`), `telemetry` 120 (`POST /telemetry`). Each is set by `RATE_LIMIT_<GROUP>_PER_MIN` (1-1000), and `RATE_LIMIT_ENABLED=false` turns it off.
+- Over the limit the answer is `429 {"detail": "Too many requests"}` with `Retry-After`. Allowed requests carry `X-RateLimit-Limit` and `X-RateLimit-Remaining`.
+- This limiter complements the upstream caps (per-source timeouts, the live request cap and the live cache). It protects the API, and they protect the external sources.
+
+## Anonymous telemetry
+
+- Anonymous usage events go to a DynamoDB table through boto3. The write runs in a FastAPI `BackgroundTasks` task after the response is sent, so it never adds latency and never changes a response. Every failure is swallowed and counted, and at most one WARNING per minute is logged with the error class only.
+- Events: `side_b_generated` and `track_replaced` (recorded by the backend while it serves those endpoints), and `track_played` and `tape_shared` (reported by the frontend through `POST /telemetry`).
+- Privacy: only attributes in an allow-list (`ATTRIBUTES` in `app/telemetry/items.py`) are stored. Events hold enums, counts, rounded numbers, language codes and `track_id`s. Never an IP, header, user agent, URL, title, artist name, free text, contact data or session id. The sort key holds a random UUID that links nothing.
+- Opt-out: the request header `X-Cassette-Telemetry: off`, `Sec-GPC: 1` or `DNT: 1` stops the server from recording anything for that request. The frontend sends the first header when the user turns the toggle off in the Library drawer, and sends no `/telemetry` events at all. The browser's GPC or DNT setting overrides the toggle. The test build sends nothing.
+- When telemetry is off (`TELEMETRY_ENABLED=false`, or no `TELEMETRY_TABLE` or `AWS_REGION`) the app uses a no-op `NullTelemetryStore`. A DynamoDB store that finds no AWS credentials on first use turns itself off too. Nothing calls AWS at startup.
+- The table is designed to stay inside the DynamoDB Always Free tier: keys `pk` and `sk` (strings), provisioned capacity 5 RCU / 5 WCU, table class STANDARD, TTL on `expires_at` (180 days by default), a write guard of 4 writes per second (`TELEMETRY_MAX_WRITES_PER_SEC`), and items kept under 1 KB so each write costs one write unit. Check the current AWS Free Tier page for the allowance.
+- Credentials are never read by app code and never committed. boto3 finds them in its standard chain, and the IAM user may only `dynamodb:PutItem` on the table.
+- **Telemetry is not tape storage.** Tapes and their track metadata stay on the device (IndexedDB). Remote tape CRUD remains post-MVP.
