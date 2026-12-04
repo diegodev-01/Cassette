@@ -252,8 +252,10 @@
 
   /*
    * A piano key: raised at rest, pushed down 3px on :active, and latched down while `aria-pressed`
-   * is true. A latched key also lights the bar on its top edge, so the state is a shape and a
-   * position, not only a colour. At least 44px each way.
+   * is true (scrub keys), or while `data-state` is "playing" or "paused" (the Play/Pause toggle,
+   * whose name changes instead of carrying `aria-pressed`). A latched key also lights the bar on
+   * its top edge (amber while playing, a plain grey bar while paused), so the state is a shape
+   * and a position, not only a colour. At least 44px each way.
    */
   .deck-key {
     position: relative;
@@ -296,6 +298,8 @@
   .deck-key:hover:not(:disabled) {
     color: var(--color-accent-strong);
   }
+  .deck-key[data-state="playing"],
+  .deck-key[data-state="paused"],
   .deck-key:active:not(:disabled),
   .deck-key[aria-pressed="true"] {
     transform: translateY(var(--travel-deck-key));
@@ -305,12 +309,17 @@
       inset 0 -1px 0 rgb(255 255 255 / 0.06),
       0 1px 0 #050506;
   }
-  .deck-key[aria-pressed="true"] {
+  .deck-key[aria-pressed="true"],
+  .deck-key[data-state="playing"] {
     color: var(--color-accent);
   }
-  .deck-key[aria-pressed="true"]::after {
+  .deck-key[aria-pressed="true"]::after,
+  .deck-key[data-state="playing"]::after {
     background: var(--color-accent);
     box-shadow: 0 0 6px rgb(255 176 46 / 0.85);
+  }
+  .deck-key[data-state="paused"]::after {
+    background: var(--color-ink-muted);
   }
   .deck-key:disabled {
     cursor: not-allowed;

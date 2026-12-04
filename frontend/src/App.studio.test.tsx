@@ -199,8 +199,10 @@ describe("Studio: peeking at Side B", () => {
       screen.getByRole("region", { name: "Player" }).querySelectorAll("[data-active='true']"),
     ).toHaveLength(beforeLeds);
     expect(player().getByRole("button", { name: "Flip to Side B" })).toBeInTheDocument();
+    // Still stopped: the one toggle is "Play", latched as stopped, and there is no Pause key.
     expect(player().getByRole("button", { name: "Play" })).toBeEnabled();
-    expect(player().getByRole("button", { name: "Pause" })).toBeDisabled();
+    expect(player().getByRole("button", { name: "Play" })).toHaveAttribute("data-state", "stopped");
+    expect(player().queryByRole("button", { name: "Pause" })).not.toBeInTheDocument();
     // The Deck's cassette is still on Side A.
     expect(
       screen.getByRole("region", { name: "Player" }).querySelector(".cassette-flip"),

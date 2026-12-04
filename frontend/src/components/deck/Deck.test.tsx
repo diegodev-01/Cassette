@@ -136,27 +136,29 @@ describe("Deck", () => {
   it("keeps every transport control reachable by its name, in a group", () => {
     renderDeck([track(1)]);
     expect(screen.getByRole("group", { name: "Transport" })).toBeInTheDocument();
-    for (const name of ["Previous track", "Rewind", "Play", "Pause", "Fast-forward", "Next track"]) {
+    for (const name of ["Previous track", "Rewind", "Play", "Fast-forward", "Next track"]) {
       expect(button(name)).toBeInTheDocument();
       expect(button(name)).toHaveClass("deck-key");
     }
+    expect(screen.queryByRole("button", { name: "Pause" })).not.toBeInTheDocument();
   });
 
-  it("shows PLAY and latches the Play key through aria-pressed while the tape runs", async () => {
+  it("shows PLAY and latches the toggle through data-state, named Pause, while the tape runs", async () => {
     const { container } = renderDeck([track(1)]);
-    expect(button("Play")).toHaveAttribute("aria-pressed", "false");
+    expect(button("Play")).toHaveAttribute("data-state", "stopped");
 
     fireEvent.click(button("Play"));
     await act(flush);
     act(() => h.cors.canPlay(200));
 
-    expect(button("Play")).toHaveAttribute("aria-pressed", "true");
-    expect(button("Pause")).toHaveAttribute("aria-pressed", "false");
+    expect(button("Pause")).toHaveAttribute("data-state", "playing");
+    expect(button("Pause")).not.toHaveAttribute("aria-pressed");
+    expect(screen.queryByRole("button", { name: "Play" })).not.toBeInTheDocument();
     expect(container.querySelector(".vfd-glass")).toHaveTextContent("PLAY");
     expect(container.querySelector("[data-part='side-marker']")).toBeInTheDocument();
   });
 
-  it("latches Pause instead of Play while paused, and shows PAUSE", async () => {
+  it("keeps the toggle latched as 'paused', named Play, while paused, and shows PAUSE", async () => {
     const { container } = renderDeck([track(1)]);
     fireEvent.click(button("Play"));
     await act(flush);
@@ -164,8 +166,8 @@ describe("Deck", () => {
 
     fireEvent.click(button("Pause"));
 
-    expect(button("Pause")).toHaveAttribute("aria-pressed", "true");
-    expect(button("Play")).toHaveAttribute("aria-pressed", "false");
+    expect(button("Play")).toHaveAttribute("data-state", "paused");
+    expect(button("Play")).not.toHaveAttribute("aria-pressed");
     expect(container.querySelector(".vfd-glass")).toHaveTextContent("PAUSE");
     expect(summary()).toHaveTextContent("paused");
   });

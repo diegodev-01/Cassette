@@ -24,7 +24,7 @@ const track = (n: number, overrides: Partial<Track> = {}) =>
 const preview = (n: number) =>
   track(n, { playback: { type: "preview", url: `https://old.test/${n}.mp3` }, duration_sec: 224 });
 
-const button = (name: string) => screen.getByRole("button", { name });
+const button = (name: string | RegExp) => screen.getByRole("button", { name });
 const notices = () => screen.getByRole("status", { name: "Player notices" });
 
 function setOnline(online: boolean) {
@@ -58,11 +58,13 @@ afterEach(() => {
 });
 
 describe("Player", () => {
-  it("shows the transport as buttons with accessible names", () => {
+  it("shows the transport as buttons with accessible names, with one Play/Pause toggle", () => {
     renderPlayer([track(1)]);
-    for (const name of ["Previous track", "Rewind", "Play", "Pause", "Fast-forward", "Next track"]) {
+    for (const name of ["Previous track", "Rewind", "Play", "Fast-forward", "Next track"]) {
       expect(button(name)).toBeInTheDocument();
     }
+    // Stopped, the toggle is "Play". There is no separate Pause button.
+    expect(screen.queryByRole("button", { name: "Pause" })).not.toBeInTheDocument();
   });
 
   it("shows the current track, its badge and the time over the playable length", () => {
@@ -116,21 +118,55 @@ describe("Player", () => {
       expect(h.ctx.resumeCalls).toBe(1);
     });
 
-    it("reflects the state with aria-pressed", async () => {
+    it("is one toggle: its name and data-state follow the player, and it never sets aria-pressed", async () => {
       renderPlayer([track(1)]);
-      expect(button("Play")).toHaveAttribute("aria-pressed", "false");
-      expect(button("Pause")).toBeDisabled();
+      expect(button("Play")).toHaveAttribute("data-state", "stopped");
+      expect(button("Play")).not.toHaveAttribute("aria-pressed");
+      expect(screen.queryByRole("button", { name: "Pause" })).not.toBeInTheDocument();
 
       await load();
-      expect(button("Play")).toHaveAttribute("aria-pressed", "true");
-      expect(button("Pause")).toHaveAttribute("aria-pressed", "false");
+      expect(button("Pause")).toHaveAttribute("data-state", "playing");
+      expect(button("Pause")).not.toHaveAttribute("aria-pressed");
+      expect(screen.queryByRole("button", { name: "Play" })).not.toBeInTheDocument();
 
       fireEvent.click(button("Pause"));
-      expect(button("Play")).toHaveAttribute("aria-pressed", "false");
-      expect(button("Pause")).toHaveAttribute("aria-pressed", "true");
+      expect(button("Play")).toHaveAttribute("data-state", "paused");
+      expect(button("Play")).not.toHaveAttribute("aria-pressed");
+      expect(screen.queryByRole("button", { name: "Pause" })).not.toBeInTheDocument();
 
       fireEvent.click(button("Play"));
-      expect(button("Play")).toHaveAttribute("aria-pressed", "true");
+      expect(button("Pause")).toHaveAttribute("data-state", "playing");
+    });
+
+    it("keeps the same button element across the label switch, so focus stays on it", async () => {
+      renderPlayer([track(1)]);
+      const toggle = button("Play");
+      toggle.focus();
+      await load();
+      expect(button("Pause")).toBe(toggle);
+      expect(toggle).toHaveFocus();
+    });
+
+    it("switches the icon between play and pause", async () => {
+      renderPlayer([track(1)]);
+      const iconOf = () => button(/play|pause/i).querySelector("svg")!.innerHTML;
+      const stopped = iconOf();
+      await load();
+      expect(iconOf()).not.toBe(stopped);
+      fireEvent.click(button("Pause"));
+      expect(iconOf()).toBe(stopped);
+    });
+
+    it("starts and stops with Space and Enter like any native button", async () => {
+      const user = userEvent.setup();
+      renderPlayer([track(1)]);
+      button("Play").focus();
+      await user.keyboard("{Enter}");
+      await act(flush);
+      act(() => h.cors.canPlay(200));
+      expect(button("Pause")).toHaveAttribute("data-state", "playing");
+      await user.keyboard(" ");
+      expect(button("Play")).toHaveAttribute("data-state", "paused");
     });
 
     it("moves between tracks with Next and Previous, disabling them at the ends", async () => {
@@ -442,6 +478,18 @@ describe("Player", () => {
       expect(screen.queryByText(OFFLINE_MESSAGE)).not.toBeInTheDocument();
     });
 
+    it("keeps Pause available when the connection drops while playing", async () => {
+      renderPlayer([track(1)]);
+      await load();
+      act(() => void window.dispatchEvent(new Event("offline")));
+      expect(button("Pause")).toBeEnabled();
+      fireEvent.click(button("Pause"));
+      expect(button("Play")).toHaveAttribute("data-state", "paused");
+      // Stopped again, Play is off with its reason.
+      expect(button("Play")).toBeDisabled();
+      expect(button("Play")).toHaveAccessibleDescription(OFFLINE_MESSAGE);
+    });
+
     it("does not start playback or create the AudioContext while offline", () => {
       setOnline(false);
       renderPlayer([track(1)]);
@@ -473,7 +521,7 @@ describe("Player", () => {
         </StrictMode>,
       );
       await load();
-      expect(screen.getByRole("button", { name: "Play" })).toHaveAttribute("aria-pressed", "true");
+      expect(screen.getByRole("button", { name: "Pause" })).toHaveAttribute("data-state", "playing");
     });
   });
 
@@ -568,7 +616,7 @@ describe("Player", () => {
 
       expect(screen.getByText("Side A", { selector: "p" })).toBeInTheDocument();
       expect(screen.getByText("Song 1")).toBeInTheDocument();
-      expect(button("Play")).toHaveAttribute("aria-pressed", "true");
+      expect(button("Pause")).toHaveAttribute("data-state", "playing");
     });
 
     it("offers to flip to Side B when there is one", () => {
@@ -587,7 +635,7 @@ describe("Player", () => {
       expect(screen.getByText("Side B", { selector: "p" })).toBeInTheDocument();
       expect(screen.getByText("Song 11")).toBeInTheDocument();
       expect(screen.getByText("Track 1 of 2")).toBeInTheDocument();
-      expect(button("Play")).toHaveAttribute("aria-pressed", "true");
+      expect(button("Pause")).toHaveAttribute("data-state", "playing");
 
       fireEvent.click(button("Flip to Side A"));
       await act(flush);

@@ -47,6 +47,8 @@ const bar = () => within(screen.getByRole("navigation", { name: "Cassette" }));
 
 beforeEach(() => {
   searchMock.mockReset();
+  // A search that fires after a test has finished typing must still get a promise back.
+  searchMock.mockResolvedValue([]);
   resolveMock.mockReset();
   resolveMock.mockResolvedValue([]);
 });

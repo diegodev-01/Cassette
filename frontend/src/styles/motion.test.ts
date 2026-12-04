@@ -51,6 +51,8 @@ describe("button motion", () => {
   it("moves a key down on :active, and keeps a latched key down through aria-pressed", () => {
     expect(index).toMatch(/\.ui-button:active[^{]*\{[^}]*translateY\(var\(--travel-key\)\)/);
     expect(deck).toMatch(/\.deck-key:active[^{]*,\s*\.deck-key\[aria-pressed="true"\]\s*\{[^}]*translateY\(var\(--travel-deck-key\)\)/);
+    // The Play/Pause toggle latches through `data-state` instead, in the same rule.
+    expect(deck).toMatch(/\.deck-key\[data-state="playing"\],\s*\.deck-key\[data-state="paused"\],\s*\.deck-key:active/);
   });
 
   it("makes the travel minimal and instant with reduced motion", () => {

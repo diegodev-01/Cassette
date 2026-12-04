@@ -184,6 +184,7 @@ function PlayerView({
   const hasTracks = state.queueLength > 0;
   const running = state.status === "playing" || state.status === "loading";
   const canScrub = state.status === "playing" || state.status === "paused";
+  const toggleState = running ? "playing" : state.status === "paused" ? "paused" : "stopped";
   const sideShare = state.sideLength > 0 ? Math.min(1, state.sideElapsed / state.sideLength) : 0;
   const readout = deckReadout(state, format, online);
 
@@ -286,27 +287,22 @@ function PlayerView({
             active={state.scrubbing === "rewind"}
             disabled={!canScrub}
           />
+          {/*
+            One key for Play and Pause. Its name changes with what a press does, so it carries no
+            `aria-pressed` (a toggle uses a changing name or `aria-pressed`, never both). The
+            latched look is `data-state`. Pause stays available while running, even offline.
+          */}
           <button
             type="button"
-            disabled={!hasTracks || !online}
-            aria-pressed={running}
-            aria-describedby={online ? undefined : "player-offline"}
-            onClick={() => engine.play()}
+            disabled={!running && (!hasTracks || !online)}
+            aria-describedby={running || online ? undefined : "player-offline"}
+            data-state={toggleState}
+            onClick={() => (running ? engine.pause() : engine.play())}
             className={KEY}
             data-wide="true"
           >
-            <PlayIcon />
-            <span className="sr-only">Play</span>
-          </button>
-          <button
-            type="button"
-            disabled={!running}
-            aria-pressed={state.status === "paused"}
-            onClick={() => engine.pause()}
-            className={KEY}
-          >
-            <PauseIcon />
-            <span className="sr-only">Pause</span>
+            {running ? <PauseIcon /> : <PlayIcon />}
+            <span className="sr-only">{running ? "Pause" : "Play"}</span>
           </button>
           <ScrubButton
             engine={engine}

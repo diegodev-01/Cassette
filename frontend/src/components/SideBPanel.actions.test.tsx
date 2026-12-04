@@ -277,7 +277,8 @@ describe("SideBPanel: regenerate", () => {
     expect(notices()).toHaveTextContent("Side B was regenerated.");
     expect(screen.getByText("Track 1 of 2")).toBeInTheDocument();
     expect(h.cors.paused).toBe(true);
-    expect(button("Play")).toHaveAttribute("aria-pressed", "false");
+    // Not playing: the toggle is named "Play" (it would be "Pause" while running).
+    expect(button("Play")).not.toHaveAttribute("data-state", "playing");
     expect(screen.getByText("Side B", { selector: "p" })).toBeInTheDocument();
   });
 
@@ -293,7 +294,8 @@ describe("SideBPanel: regenerate", () => {
     await screen.findByText("Song 4");
 
     expect(h.cors.paused).toBe(false);
-    expect(button("Play")).toHaveAttribute("aria-pressed", "true");
+    // Still playing: the toggle is named "Pause".
+    expect(button("Pause")).toHaveAttribute("data-state", "playing");
     expect(notices()).not.toHaveTextContent("Side B was regenerated.");
     // Side B starts from track 0 the next time it is flipped to.
     await user.click(button("Flip to Side B"));
