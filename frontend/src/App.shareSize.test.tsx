@@ -48,6 +48,12 @@ async function addTracks(user: ReturnType<typeof userEvent.setup>, results: Trac
   }
 }
 
+/** Puts `text` in a field in one input event, like pasting it. */
+async function paste(user: ReturnType<typeof userEvent.setup>, name: string, text: string) {
+  await user.click(screen.getByRole("textbox", { name }));
+  await user.paste(text);
+}
+
 beforeEach(() => {
   searchMock.mockReset();
   resolveMock.mockReset();
@@ -135,9 +141,11 @@ describe("App: share size meter", () => {
     const nearFull = meterLength();
     expect(nearFull).toBeLessThanOrEqual(1000);
 
-    await user.type(screen.getByRole("textbox", { name: "Name" }), "Maria Fernandez");
-    await user.type(screen.getByRole("textbox", { name: "Email" }), "maria.fernandez@example.com");
-    await user.type(screen.getByRole("textbox", { name: "Phone" }), "+34 600 123 456");
+    // Pasted, not typed: each keystroke re-renders the app and re-encodes the Share panel link
+    // (that part is not debounced), which took about 2 s for these 62 characters.
+    await paste(user, "Name", "Maria Fernandez");
+    await paste(user, "Email", "maria.fernandez@example.com");
+    await paste(user, "Phone", "+34 600 123 456");
 
     await waitFor(() => expect(meterGroup()).toHaveAttribute("data-state", "over"));
     expect(meterLength()).toBeGreaterThan(1000);
