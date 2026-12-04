@@ -47,6 +47,12 @@ class FallbackReason(StrEnum):
     LIVE_DISABLED = "live_disabled"
 
 
+class ReplaceReason(StrEnum):
+    """Why `POST /recommend-side-b/replace` gave no entry. The value is the API string."""
+
+    NO_REPLACEMENT = "no_replacement"
+
+
 class Context(StrEnum):
     """Where a live pick was found, which decides how its note reads."""
 

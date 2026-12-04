@@ -4,12 +4,19 @@ See design.md "API Contracts". `explainability_note` belongs to the Side B
 entry, not to `Track`.
 """
 
+from collections.abc import Sequence
 from typing import Annotated
 
 from pydantic import BaseModel, Field, StringConstraints, model_validator
 
 from app.models.track import TRACK_ID_PATTERN, Track
-from app.recommender.models import FallbackReason, Intent, Origin, SideBReason
+from app.recommender.models import (
+    FallbackReason,
+    Intent,
+    Origin,
+    ReplaceReason,
+    SideBReason,
+)
 
 TrackId = Annotated[str, StringConstraints(pattern=TRACK_ID_PATTERN)]
 
@@ -92,4 +99,62 @@ class RecommendSideBResponse(BaseModel):
     def _mix_adds_up(self) -> "RecommendSideBResponse":
         if self.source_mix.live + self.source_mix.catalog != len(self.side_b_tracks):
             raise ValueError("source_mix must add up to the number of side_b_tracks")
+        return self
+
+
+MAX_REPLACE_SIDE_B = 60
+
+
+def replace_budget(
+    max_side_sec: int, side_b_tracks: Sequence[Track], replace_index: int
+) -> int:
+    """Seconds left for the replacement: the capacity minus the other tracks."""
+    return max_side_sec - sum(
+        track.duration_sec for i, track in enumerate(side_b_tracks) if i != replace_index
+    )
+
+
+class ReplaceSideBRequest(BaseModel):
+    """Request of `POST /recommend-side-b/replace`: swap one track of a Side B.
+
+    `side_b_tracks` is the current Side B in tape order. The track at
+    `replace_index` is the one to replace. The replacement must fit in
+    `max_side_sec` minus the other tracks; a request with no room left is a 422.
+    """
+
+    side_a_tracks: Annotated[list[Track], Field(min_length=1, max_length=100)]
+    intent: Intent
+    max_side_sec: Annotated[int, Field(ge=60, le=2700)]
+    side_b_tracks: Annotated[list[Track], Field(min_length=1, max_length=MAX_REPLACE_SIDE_B)]
+    replace_index: Annotated[int, Field(ge=0)]
+    exclude_track_ids: Annotated[list[TrackId], Field(max_length=MAX_EXCLUDED_IDS)] = Field(
+        default_factory=list
+    )
+
+    @model_validator(mode="after")
+    def _index_and_budget(self) -> "ReplaceSideBRequest":
+        if self.replace_index >= len(self.side_b_tracks):
+            raise ValueError("replace_index is out of range of side_b_tracks")
+        if replace_budget(self.max_side_sec, self.side_b_tracks, self.replace_index) <= 0:
+            raise ValueError("no time is left for a replacement in max_side_sec")
+        return self
+
+
+class ReplaceSideBResponse(BaseModel):
+    """Response of `POST /recommend-side-b/replace`.
+
+    `entry` is the replacement, or None with `reason: "no_replacement"` when
+    nothing fits. Its note is built for its position, with the transition
+    suffix relative to the previous track of the list.
+    """
+
+    entry: SideBEntry | None = None
+    reason: ReplaceReason | None = None
+    profile_match: ProfileMatch
+    fallback_reason: FallbackReason
+
+    @model_validator(mode="after")
+    def _reason_iff_no_entry(self) -> "ReplaceSideBResponse":
+        if (self.entry is None) != (self.reason is not None):
+            raise ValueError("reason is set exactly when entry is null")
         return self

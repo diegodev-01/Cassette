@@ -27,7 +27,7 @@ import random
 import secrets
 import time
 from collections import Counter
-from collections.abc import Collection, Mapping, Sequence
+from collections.abc import Callable, Collection, Mapping, Sequence
 from dataclasses import dataclass, replace
 
 import httpx
@@ -56,7 +56,7 @@ from app.recommender.engine import per_artist_cap, recommend_side_b
 from app.recommender.explain import explain_catalog, explain_live
 from app.recommender.genres import Bucket, GenreProfile
 from app.recommender.index import VectorIndex, artist_key
-from app.recommender.live_pool import build_pool
+from app.recommender.live_pool import LivePick, build_pool
 from app.recommender.live_select import select_live
 from app.recommender.models import (
     FallbackReason,
@@ -483,15 +483,23 @@ async def run_live(
     fitter: "_Fitter",
     limit: int,
     blocked_ids: Collection[str],
+    blocked_keys: Collection[tuple[str, str]],
     *,
-    artist_sample: int | None = None,
+    genre_profile: GenreProfile | None = None,
+    factor: Callable[[LivePick], float] | None = None,
+    max_picks: int | None = None,
 ) -> LiveOutcome:
     """Build, score, sample and fit the live pool within the live deadline.
 
-    Exceptions propagate: the caller owns the guard that falls back to the
-    dataset. A pool that is late is cancelled and counted as `timed_out`.
+    `blocked_ids` and `blocked_keys` (Side A, exclusions) never get through.
+    `genre_profile` replaces the Side A one for the quotas (an empty one turns
+    them off), `factor` multiplies each pick's sampling weight, and `max_picks`
+    stops fitting after that many picks. Exceptions propagate: the caller owns
+    the guard that falls back to the dataset. A pool that is late is cancelled
+    and counted as `timed_out`.
     """
     assert result.profile is not None and result.query_vector is not None
+    profile = result.genre_profile if genre_profile is None else genre_profile
     task = asyncio.create_task(
         build_pool(
             intent,
@@ -502,7 +510,7 @@ async def run_live(
             feature_index=feature_index,
             profile=result.profile,
             genre_profile=result.genre_profile,
-            artist_sample=artist_sample or settings.side_b_live_artist_sample,
+            artist_sample=settings.side_b_live_artist_sample,
         )
     )
     pending = await wait_until_deadline(
@@ -511,24 +519,25 @@ async def run_live(
     if task.cancelled():
         return LiveOutcome(timed_out=pending > 0)
     pool = task.result()  # re-raises what the pool raised
-    blocked_keys = {
-        key for t in side_a if _usable(key := dedup_key(t.artist, t.title))
-    }
     ordered = select_live(
         pool.picks,
         intent,
         query_vector=result.query_vector,
         default_danceability=vector_index.default_danceability,
-        genre_profile=result.genre_profile,
+        genre_profile=profile,
         limit=limit,
         rng=rng,
-        blocked_ids={t.track_id for t in side_a} | set(blocked_ids),
+        blocked_ids=blocked_ids,
         blocked_keys=blocked_keys,
+        factor=factor,
     )
-    fitted = tuple(
-        Resolved(pick.candidate, pick.track) for pick in ordered if fitter.take(pick.track)
-    )
-    return LiveOutcome(fitted, pool=len(pool))
+    fitted: list[Resolved] = []
+    for pick in ordered:
+        if max_picks is not None and len(fitted) >= max_picks:
+            break
+        if fitter.take(pick.track):
+            fitted.append(Resolved(pick.candidate, pick.track))
+    return LiveOutcome(tuple(fitted), pool=len(pool))
 
 
 def fallback_reason(
@@ -642,7 +651,8 @@ async def build_side_b(
                 settings,
                 fitter,
                 wanted,
-                exclude_ids,
+                exclude_ids | {t.track_id for t in side_a},
+                {key for t in side_a if _usable(key := dedup_key(t.artist, t.title))},
             )
         except asyncio.CancelledError:
             raise
