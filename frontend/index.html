@@ -5,7 +5,20 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="theme-color" content="#1c1917" />
     <link rel="icon" href="/icon.svg" type="image/svg+xml" />
-    <title>Mixtape Resurrection</title>
+    <title>Cassette</title>
+    <meta name="description" content="Build, customize and share retro cassette mixtapes." />
+    <!--
+      Static link-preview tags. A share link carries the tape in the URL fragment (#s=...), and
+      browsers never send the fragment to a server, so crawlers never see the tape: every link
+      preview is this generic card. There is no og:image on purpose: it must be an absolute URL
+      on the deployed origin, which is not known at build time.
+    -->
+    <meta property="og:title" content="Cassette" />
+    <meta property="og:description" content="Build, customize and share retro cassette mixtapes." />
+    <meta property="og:type" content="website" />
+    <meta name="twitter:card" content="summary" />
+    <meta name="twitter:title" content="Cassette" />
+    <meta name="twitter:description" content="Build, customize and share retro cassette mixtapes." />
   </head>
   <body>
     <div id="root"></div>

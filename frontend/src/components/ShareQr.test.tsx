@@ -81,8 +81,8 @@ describe("ShareQr", () => {
 
     await user.click(screen.getByRole("button", { name: "Download QR (SVG)" }));
 
-    expect(QR_DOWNLOAD_NAME).toBe("mixtape-qr.svg");
-    expect(downloads).toEqual([{ name: "mixtape-qr.svg", href: "blob:qr" }]);
+    expect(QR_DOWNLOAD_NAME).toBe("cassette-qr.svg");
+    expect(downloads).toEqual([{ name: "cassette-qr.svg", href: "blob:qr" }]);
     expect(created[0].type).toBe("image/svg+xml;charset=utf-8");
     const text = await new Promise<string>((resolve) => {
       const reader = new FileReader();

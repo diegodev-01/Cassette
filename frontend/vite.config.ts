@@ -12,9 +12,9 @@ export default defineConfig({
       registerType: "autoUpdate",
       includeAssets: ["icon.svg"],
       manifest: {
-        name: "Mixtape Resurrection",
-        short_name: "Mixtape",
-        description: "Build and share retro cassette mixtapes.",
+        name: "Cassette",
+        short_name: "Cassette",
+        description: "Build, customize and share retro cassette mixtapes.",
         display: "standalone",
         start_url: "/",
         background_color: "#1c1917",

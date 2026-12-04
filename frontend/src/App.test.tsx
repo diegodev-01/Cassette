@@ -40,7 +40,7 @@ afterEach(() => {
 describe("App", () => {
   it("renders the heading, an empty Side A and a full C-60 capacity bar", () => {
     render(<App />);
-    expect(screen.getByRole("heading", { name: /mixtape resurrection/i })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Cassette" })).toBeInTheDocument();
     expect(screen.getByText(/side a is empty/i)).toBeInTheDocument();
     expect(screen.getByText("00:00 / 30:00")).toBeInTheDocument();
     expect(screen.getByText("30:00 left")).toBeInTheDocument();

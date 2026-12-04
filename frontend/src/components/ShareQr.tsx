@@ -3,7 +3,7 @@ import { QRCodeSVG } from "qrcode.react";
 import { downloadBlob } from "../lib/download";
 
 export const QR_LABEL = "QR code for this tape's share link";
-export const QR_DOWNLOAD_NAME = "mixtape-qr.svg";
+export const QR_DOWNLOAD_NAME = "cassette-qr.svg";
 
 interface ShareQrProps {
   /** The share URL. The caller renders this only when encoding succeeded. */

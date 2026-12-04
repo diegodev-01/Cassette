@@ -111,7 +111,7 @@ export default function App({ playerDeps }: AppProps = {}) {
     <main className="mx-auto flex min-h-screen max-w-6xl flex-col gap-8 px-5 py-8 text-stone-100 lg:px-8">
       <header>
         <h1 className="font-display text-4xl tracking-tight text-amber-400 sm:text-5xl">
-          Mixtape Resurrection
+          Cassette
         </h1>
       </header>
 
