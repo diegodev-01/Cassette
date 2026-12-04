@@ -1,0 +1,82 @@
+# Render Blueprint for the Cassette API. Only the backend is deployed here.
+# Variables marked `sync: false` are asked for in the Render dashboard on the
+# first Blueprint sync and are never stored in git.
+services:
+  - type: web
+    name: cassette-api
+    runtime: python
+    plan: free
+    rootDir: backend
+    # `pip install .` reads backend/pyproject.toml. backend/requirements.txt is
+    # not used.
+    buildCommand: pip install --upgrade pip && pip install .
+    # --no-access-log: the access log would record client IPs and the search
+    # queries in the URL. App logs stay on and never contain either.
+    startCommand: uvicorn app.main:app --host 0.0.0.0 --port ${PORT:-8000} --no-access-log
+    # Constant answer, no dependencies, never rate limited.
+    healthCheckPath: /health
+    # Deploys are manual (dashboard or API), so a push cannot change production
+    # by itself. Change to `commit` to deploy every push.
+    autoDeploy: false
+    envVars:
+      # Full x.y.z version, the same minor as the one the tests run on
+      # (venv 3.11.2). faiss-cpu ships wheels for it. Verify the version is
+      # accepted by Render.
+      - key: PYTHON_VERSION
+        value: "3.11.2"
+
+      # Origin of the deployed frontend, for example https://cassette.example.
+      # A comma-separated list or a JSON list. Wins over CORS_ORIGINS.
+      - key: ALLOWED_ORIGINS
+        sync: false
+
+      # Render puts one proxy in front of the service. The app takes the last
+      # X-Forwarded-For entry (the one that proxy added) as the client IP, and
+      # ignores the entries the client wrote itself. With 0 every visitor
+      # would share the proxy's address and one rate-limit bucket.
+      - key: TRUSTED_PROXY_HOPS
+        value: "1"
+
+      # In-memory per-IP limits, per minute. The free plan has one instance, so
+      # per-process counters are enough.
+      - key: RATE_LIMIT_ENABLED
+        value: "true"
+      - key: RATE_LIMIT_SEARCH_PER_MIN
+        value: "60"
+      - key: RATE_LIMIT_RESOLVE_PER_MIN
+        value: "30"
+      - key: RATE_LIMIT_SIDE_B_PER_MIN
+        value: "10"
+      - key: RATE_LIMIT_REPLACE_PER_MIN
+        value: "30"
+      - key: RATE_LIMIT_TELEMETRY_PER_MIN
+        value: "120"
+
+      # Anonymous usage events in DynamoDB. Telemetry stays off while the table,
+      # the region or the credentials are missing.
+      - key: TELEMETRY_ENABLED
+        value: "true"
+      - key: TELEMETRY_TABLE
+        sync: false
+      # Must be the region of the table.
+      - key: AWS_REGION
+        value: us-east-1
+      # Credentials of an IAM user that can only dynamodb:PutItem on the table.
+      - key: AWS_ACCESS_KEY_ID
+        sync: false
+      - key: AWS_SECRET_ACCESS_KEY
+        sync: false
+
+      # The audio-features dataset is not in git. Add it in the Render
+      # dashboard (Environment > Secret Files) as a file named `dataset.csv`.
+      # Render mounts Secret Files under /etc/secrets/ (per Render docs; verify).
+      # Without it /search and /tracks/resolve work, but Side B answers with
+      # reason `dataset_unavailable`.
+      - key: DATASET_PATH
+        value: /etc/secrets/dataset.csv
+
+      # Optional source keys. Deezer, iTunes and Audius need none.
+      - key: SOUNDCLOUD_CLIENT_ID
+        sync: false
+      - key: JAMENDO_CLIENT_ID
+        sync: false

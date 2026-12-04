@@ -8,7 +8,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.aggregator.adapters import build_adapters
-from app.config import get_settings
+from app.config import CORS_ALLOW_CREDENTIALS, get_settings
 from app.dataset import (
     DatasetRow,
     FeatureIndex,
@@ -55,6 +55,9 @@ def _build_indexes(
 async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     # First, so the dataset and index lines below are visible.
     configure_logging(settings.log_level)
+    if settings.origins_conflict:
+        # Names only: the values are never logged.
+        logger.warning("ALLOWED_ORIGINS and CORS_ORIGINS are both set; using ALLOWED_ORIGINS")
     # One shared client for all sources; per-source timeouts are enforced by
     # the aggregator.
     async with httpx.AsyncClient(
@@ -79,7 +82,8 @@ app = FastAPI(title="Cassette API", lifespan=lifespan)
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=settings.cors_origins,
+    allow_origins=settings.effective_cors_origins,
+    allow_credentials=CORS_ALLOW_CREDENTIALS,
     allow_methods=["*"],
     allow_headers=["*"],
 )
@@ -89,6 +93,9 @@ app.include_router(side_b.router)
 app.include_router(tracks.router)
 
 
-@app.get("/health")
+# Liveness only: a constant answer that touches no app state, external API or
+# database, so a platform health check can never fail because of a dependency.
+# It has no rate limit either. HEAD is allowed for probes that use it.
+@app.api_route("/health", methods=["GET", "HEAD"])
 async def health() -> dict[str, str]:
     return {"status": "ok"}

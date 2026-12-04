@@ -182,3 +182,98 @@ def test_env_example_lists_the_live_settings_and_not_the_old_ones():
     ):
         assert f"\n{name}=\n" in text
     assert "DISCOVERY" not in text
+
+
+# --- allowed origins -----------------------------------------------------------------
+
+DEFAULT_ORIGINS = ["http://localhost:5173", "http://localhost:4173"]
+
+
+def test_origins_default():
+    s = make()
+    assert s.cors_origins == DEFAULT_ORIGINS
+    assert s.allowed_origins is None
+    assert s.effective_cors_origins == DEFAULT_ORIGINS
+    assert s.origins_conflict is False
+
+
+@pytest.mark.parametrize("name", ["ALLOWED_ORIGINS", "CORS_ORIGINS"])
+def test_origins_accept_a_comma_list(monkeypatch, name):
+    monkeypatch.setenv(name, "https://a.example, https://b.example")
+    assert make().effective_cors_origins == ["https://a.example", "https://b.example"]
+
+
+@pytest.mark.parametrize("name", ["ALLOWED_ORIGINS", "CORS_ORIGINS"])
+def test_origins_accept_a_json_list(monkeypatch, name):
+    monkeypatch.setenv(name, '["https://a.example", " https://b.example "]')
+    assert make().effective_cors_origins == ["https://a.example", "https://b.example"]
+
+
+@pytest.mark.parametrize("name", ["ALLOWED_ORIGINS", "CORS_ORIGINS"])
+def test_a_single_origin_is_a_list_of_one(monkeypatch, name):
+    monkeypatch.setenv(name, "https://a.example")
+    assert make().effective_cors_origins == ["https://a.example"]
+
+
+@pytest.mark.parametrize("name", ["ALLOWED_ORIGINS", "CORS_ORIGINS"])
+def test_origins_drop_empty_items_and_whitespace(monkeypatch, name):
+    monkeypatch.setenv(name, " https://a.example ,, ,https://b.example,")
+    assert make().effective_cors_origins == ["https://a.example", "https://b.example"]
+
+
+@pytest.mark.parametrize("value", ["", " ", ",", " , ,", "[]", "[ ]", '[""]'])
+@pytest.mark.parametrize("name", ["ALLOWED_ORIGINS", "CORS_ORIGINS"])
+def test_empty_origins_mean_the_default(monkeypatch, name, value):
+    monkeypatch.setenv(name, value)
+    s = make()
+    assert s.effective_cors_origins == DEFAULT_ORIGINS
+    assert s.allowed_origins is None
+
+
+@pytest.mark.parametrize("value", ["[not json", '{"a": 1}', "[1, 2]"])
+def test_malformed_origins_are_rejected(monkeypatch, value):
+    monkeypatch.setenv("ALLOWED_ORIGINS", value)
+    with pytest.raises(ValidationError):
+        make()
+
+
+def test_allowed_origins_wins_over_cors_origins(monkeypatch):
+    monkeypatch.setenv("ALLOWED_ORIGINS", "https://new.example")
+    monkeypatch.setenv("CORS_ORIGINS", '["https://old.example"]')
+    s = make()
+    assert s.effective_cors_origins == ["https://new.example"]
+    assert s.origins_conflict is True
+
+
+def test_cors_origins_alone_is_used(monkeypatch):
+    monkeypatch.setenv("CORS_ORIGINS", '["https://old.example"]')
+    s = make()
+    assert s.effective_cors_origins == ["https://old.example"]
+    assert s.origins_conflict is False
+
+
+def test_wildcard_is_rejected_with_credentials(monkeypatch):
+    monkeypatch.setattr("app.config.CORS_ALLOW_CREDENTIALS", True)
+    with pytest.raises(ValidationError):
+        make(allowed_origins="*")
+    with pytest.raises(ValidationError):
+        make(cors_origins=["https://a.example", "*"])
+
+
+def test_wildcard_is_allowed_without_credentials():
+    from app.config import CORS_ALLOW_CREDENTIALS
+
+    assert CORS_ALLOW_CREDENTIALS is False
+    assert make(allowed_origins="*").effective_cors_origins == ["*"]
+
+
+def test_the_app_does_not_use_cors_credentials():
+    from app.main import app
+
+    cors = next(m for m in app.user_middleware if m.cls.__name__ == "CORSMiddleware")
+    assert cors.kwargs["allow_credentials"] is False
+
+
+def test_env_example_lists_the_origins_setting():
+    text = (Path(__file__).parent.parent / ".env.example").read_text()
+    assert "\nALLOWED_ORIGINS=\n" in text

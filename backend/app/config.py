@@ -1,9 +1,41 @@
+import json
 from functools import lru_cache
 from pathlib import Path
-from typing import Any, Literal
+from typing import Annotated, Any, Literal
 
-from pydantic import Field, SecretStr, field_validator
-from pydantic_settings import BaseSettings, SettingsConfigDict
+from pydantic import Field, SecretStr, field_validator, model_validator
+from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
+
+DEFAULT_CORS_ORIGINS = ["http://localhost:5173", "http://localhost:4173"]
+
+# The API never uses cookies or other credentialed requests, so CORS does not
+# allow credentials. A wildcard origin is only acceptable while this is False,
+# and the settings validator below enforces it.
+CORS_ALLOW_CREDENTIALS = False
+
+
+def parse_origins(value: Any) -> Any:
+    """A list of origins from a comma-separated string, a JSON list or a list.
+
+    Whitespace is trimmed and empty items are dropped. Anything else (for
+    example a number) is returned unchanged for pydantic to reject.
+    """
+    if isinstance(value, str):
+        text = value.strip()
+        if text.startswith(("[", "{")):
+            try:
+                value = json.loads(text)
+            except ValueError as exc:
+                raise ValueError("origins must be a comma-separated list or a JSON list") from exc
+            if not isinstance(value, list):
+                raise ValueError("origins must be a comma-separated list or a JSON list")
+        else:
+            value = text.split(",")
+    if isinstance(value, (list, tuple)):
+        if not all(isinstance(item, str) for item in value):
+            raise ValueError("every origin must be a string")
+        return [item.strip() for item in value if item.strip()]
+    return value
 
 
 class Settings(BaseSettings):
@@ -51,8 +83,16 @@ class Settings(BaseSettings):
     tracks_resolve_deadline_sec: float = Field(default=8.0, ge=2.0, le=15.0)
 
     # Allowed CORS origins: the Vite dev server (5173) and `vite preview` (4173)
-    # by default. JSON list in env.
-    cors_origins: list[str] = ["http://localhost:5173", "http://localhost:4173"]
+    # by default. A comma-separated list or a JSON list in env. `NoDecode` keeps
+    # pydantic-settings from JSON-decoding the value before the validator runs.
+    # An empty value means the default.
+    cors_origins: Annotated[list[str], NoDecode] = Field(
+        default_factory=lambda: list(DEFAULT_CORS_ORIGINS)
+    )
+    # Same format, and it wins over `cors_origins` when both are set. This is the
+    # name used for deployments (`ALLOWED_ORIGINS` on Render). None when unset
+    # or empty.
+    allowed_origins: Annotated[list[str] | None, NoDecode] = None
 
     spotify_client_id: SecretStr | None = None
     spotify_client_secret: SecretStr | None = None
@@ -68,6 +108,34 @@ class Settings(BaseSettings):
     # Local audio-features dataset (.csv or .json). Optional: without it,
     # `audio_features` stays null. Loading from S3 arrives in a later task.
     dataset_path: Path | None = None
+
+    @field_validator("cors_origins", mode="before")
+    @classmethod
+    def _parse_cors_origins(cls, value: Any) -> Any:
+        parsed = parse_origins(value)
+        return parsed if parsed != [] else list(DEFAULT_CORS_ORIGINS)
+
+    @field_validator("allowed_origins", mode="before")
+    @classmethod
+    def _parse_allowed_origins(cls, value: Any) -> Any:
+        parsed = parse_origins(value)
+        return parsed if parsed != [] else None
+
+    @property
+    def origins_conflict(self) -> bool:
+        """Whether both `ALLOWED_ORIGINS` and `CORS_ORIGINS` were given."""
+        return self.allowed_origins is not None and "cors_origins" in self.model_fields_set
+
+    @property
+    def effective_cors_origins(self) -> list[str]:
+        """The origins CORS allows: `allowed_origins` when set, else `cors_origins`."""
+        return self.allowed_origins if self.allowed_origins is not None else self.cors_origins
+
+    @model_validator(mode="after")
+    def _no_wildcard_with_credentials(self) -> "Settings":
+        if CORS_ALLOW_CREDENTIALS and "*" in self.effective_cors_origins:
+            raise ValueError("a wildcard CORS origin cannot be combined with credentials")
+        return self
 
     @field_validator("log_level", mode="before")
     @classmethod
