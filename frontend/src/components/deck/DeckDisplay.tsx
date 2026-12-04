@@ -61,7 +61,7 @@ export function DeckDisplay({ readout, info, variant = "panel" }: DeckDisplayPro
       <div className="deck-vfd deck-vfd-line" data-status={readout.status}>
         <div aria-hidden="true" className="vfd-glass vfd-line">
           <span className="vfd-value vfd-line-text" data-vfd="line">
-            {`TRK ${readout.track}${count} · SIDE ${readout.side} · ${readout.elapsed} ${readout.remaining}`}
+            {`#${readout.track}${count} · SIDE ${readout.side} · ${readout.elapsed} ${readout.remaining}`}
           </span>
           <span className="vfd-value vfd-line-status">{readout.status}</span>
         </div>
@@ -79,7 +79,7 @@ export function DeckDisplay({ readout, info, variant = "panel" }: DeckDisplayPro
             <Led label="B" lit={readout.side === "B"} />
           </span>
           <span className="vfd-caption vfd-tape">{readout.format}</span>
-          <span className="vfd-value vfd-status" data-ghost="OFFLINE" data-vfd="status">
+          <span className="vfd-value vfd-status" data-vfd="status">
             {readout.status}
           </span>
         </div>

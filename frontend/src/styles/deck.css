@@ -25,7 +25,7 @@
    * while it runs. `--duration-flip` matches FLIP_DURATION_MS.
    */
   .cassette-flip {
-    perspective: 900px;
+    perspective: 1200px;
   }
   .cassette-card {
     position: relative;
@@ -179,7 +179,8 @@
     border: 1px solid #000;
     border-radius: 0.5rem;
     background: radial-gradient(ellipse at 50% 0%, #20252a, #0b0c0e 75%);
-    padding: 0.625rem;
+    /* Room above for the cassette while it turns (it grows a little at the midpoint). */
+    padding: 0.875rem 0.625rem 0.625rem;
     box-shadow: var(--shadow-inset);
   }
 
@@ -274,11 +275,13 @@
   .vfd-tape {
     font-size: 1.125rem;
   }
-  /* The width of the longest status (OFFLINE), so the unlit ghost behind it lines up. */
+  /* No unlit ghost behind the status: the ghost of OFFLINE would read "STOPINE". */
   .vfd-panel .vfd-status {
-    min-width: 7ch;
     margin-left: auto;
     font-size: 1.5rem;
+  }
+  .vfd-panel .vfd-status::before {
+    content: none;
   }
   .vfd-title,
   .vfd-artist,
@@ -338,6 +341,12 @@
   }
   .vfd-line .vfd-value {
     font-size: 1.375rem;
+  }
+  /* Below 480px the line is "#01/05 · SIDE A · 00:00 -03:20" and a status: it must fit 296px. */
+  @media (max-width: 479.98px) {
+    .vfd-line .vfd-value {
+      font-size: 1.125rem;
+    }
   }
   .vfd-line .vfd-line-text {
     min-width: 0;
@@ -528,4 +537,13 @@
     animation: none;
     will-change: auto;
   }
+}
+
+/*
+ * The cassette in the deck window is at most 20rem wide. The turn grows its edge by the
+ * perspective (about 1.15 at this width and 1200px of perspective), and the window has the room
+ * for that. Unlayered, so it wins over the `max-w-sm` utility of the stage.
+ */
+.deck-window .cassette-stage {
+  max-width: 20rem;
 }

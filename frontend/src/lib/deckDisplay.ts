@@ -102,6 +102,6 @@ export function deckSummary(readout: DeckReadout, info?: DeckInfo): string {
   const what =
     info.title === ""
       ? ""
-      : ` Track${count}: ${info.title} by ${info.artist}, ${info.badge}${info.preview ? ", 30s preview" : ""}.`;
+      : ` Track ${Number(readout.track)}${count}: ${info.title} by ${info.artist}, ${info.badge}${info.preview ? ", 30s preview" : ""}.`;
   return `${base}${what} Side ${readout.side}: ${info.sideElapsed} played, ${info.sideRemaining.slice(1)} left.`;
 }

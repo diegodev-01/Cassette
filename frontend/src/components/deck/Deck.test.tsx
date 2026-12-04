@@ -99,6 +99,7 @@ describe("DeckDisplay", () => {
     expect(vfd("side-elapsed", container)).toBe("03:12");
     expect(vfd("side-remaining", container)).toBe("-26:48");
     expect(vfd("status", container)).toBe("PLAY");
+    expect(summary()).toHaveTextContent("Track 1 of 5: Song One by Artist One, via Deezer, 30s preview.");
   });
 
   it("cuts a long title and artist with an ellipsis on one line, and keeps them in title and the summary", () => {
@@ -118,7 +119,7 @@ describe("DeckDisplay", () => {
   it("is one compact line, track · side · time, below lg, with the same single summary", () => {
     const { container } = render(<DeckDisplay readout={readout} info={info} variant="line" />);
     const line = container.querySelector("[data-vfd='line']")!;
-    expect(line).toHaveTextContent("TRK 01/05 · SIDE A · 00:05 -03:15");
+    expect(line).toHaveTextContent("#01/05 · SIDE A · 00:05 -03:15");
     expect(container.querySelector(".vfd-glass")).toHaveAttribute("aria-hidden", "true");
     expect(container.querySelector(".vfd-panel")).toBeNull();
     expect(screen.getAllByTestId("deck-summary")).toHaveLength(1);
@@ -275,7 +276,7 @@ describe("Deck", () => {
       const { container } = renderCompact();
       expect(container.querySelector(".vfd-panel")).toBeNull();
       expect(container.querySelectorAll(".vfd-glass")).toHaveLength(1);
-      expect(container.querySelector("[data-vfd='line']")).toHaveTextContent("TRK 01/02 · SIDE A · 00:00 -03:20");
+      expect(container.querySelector("[data-vfd='line']")).toHaveTextContent("#01/02 · SIDE A · 00:00 -03:20");
       expect(screen.getAllByTestId("deck-summary")).toHaveLength(1);
       expect(screen.queryByText("Decorative meter")).not.toBeInTheDocument();
     });
