@@ -15,10 +15,26 @@ export type SideBReason =
   | "no_playable_matches";
 
 /**
- * Where a Side B entry came from. `catalog`: picked from the mood dataset. `discovery`: a fresh
- * pick found through an external catalog lookup.
+ * Where a Side B entry came from. `live`: found through an external catalog lookup for this
+ * request (the default, so it has no badge). `catalog`: picked from the mood dataset to fill what
+ * live search could not.
  */
-export type SideBOrigin = "catalog" | "discovery";
+export type SideBOrigin = "live" | "catalog";
+
+/** Why the catalog filled in part or all of Side B, or `none`. */
+export type FallbackReason =
+  | "none"
+  | "too_few_live"
+  | "live_timeout"
+  | "live_rate_limited"
+  | "live_error"
+  | "live_disabled";
+
+/** How many entries of a Side B are `live` and how many are `catalog`. */
+export interface SourceMix {
+  live: number;
+  catalog: number;
+}
 
 /**
  * A Side B track plus the note that explains why it was picked. The note and the origin are not
@@ -36,6 +52,8 @@ export interface RecommendSideBRequest {
   intent: Intent;
   /** Full Side B capacity in seconds, 60 to 2700. */
   max_side_sec: number;
+  /** Tracks that must not come back, up to 300 `track_id`s. */
+  exclude_track_ids?: string[];
 }
 
 /** Estimated Side A tracks, by what supplied their features. */
@@ -66,4 +84,8 @@ export interface RecommendSideBResponse {
   reason: SideBReason | null;
   /** Sent for every reason, including an empty result. */
   profile_match: ProfileMatch;
+  /** `live + catalog` is the number of entries. Derived from the entries when the body lacks it. */
+  source_mix: SourceMix;
+  /** Why the catalog filled in. An unknown value reads as `none`. */
+  fallback_reason: FallbackReason;
 }

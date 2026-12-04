@@ -1,6 +1,6 @@
 import { DEFAULT_TAPE_DESIGN, type TapeDesign } from "../domain/design";
 import { MIXTAPE_SCHEMA_VERSION, type Mixtape } from "../domain/mixtape";
-import type { ProfileMatch } from "../types/sideB";
+import type { ProfileMatch, RecommendSideBResponse } from "../types/sideB";
 import type { Track } from "../types/track";
 
 export function makeDesign(overrides: Partial<TapeDesign> = {}): TapeDesign {
@@ -30,6 +30,25 @@ export function makeProfileMatch(overrides: Partial<ProfileMatch> = {}): Profile
     estimated: 0,
     ignored: 0,
     estimated_by: { artist: 0, genre: 0, default: 0 },
+    ...overrides,
+  };
+}
+
+/**
+ * A `POST /recommend-side-b` response: no reason, a catalog-only profile, `fallback_reason: "none"`
+ * and a `source_mix` counted from the entries, unless overridden.
+ */
+export function makeSideBResponse(
+  overrides: Partial<RecommendSideBResponse> = {},
+): RecommendSideBResponse {
+  const entries = overrides.side_b_tracks ?? [];
+  const catalog = entries.filter((entry) => entry.origin === "catalog").length;
+  return {
+    side_b_tracks: entries,
+    reason: null,
+    profile_match: makeProfileMatch(),
+    source_mix: { live: entries.length - catalog, catalog },
+    fallback_reason: "none",
     ...overrides,
   };
 }

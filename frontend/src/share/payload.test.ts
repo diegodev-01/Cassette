@@ -79,7 +79,7 @@ describe("encodeShareUrl", () => {
     const mixed: ShareableTape = {
       ...tape(),
       side_b: [
-        { track_id: "dz_8", explainability_note: "Fresh pick: more.", origin: "discovery" },
+        { track_id: "dz_8", explainability_note: "Live pick: more.", origin: "live" },
         { track_id: "dz_9", explainability_note: "Similar mood.", origin: "catalog" },
       ],
     };
@@ -93,7 +93,7 @@ describe("encodeShareUrl", () => {
     const json = decompressFromEncodedURIComponent(url.split("#s=")[1]);
     expect(JSON.parse(json).b).toEqual(["dz_8", "dz_9"]);
     expect(json).not.toContain("origin");
-    expect(json).not.toContain("discovery");
+    expect(json).not.toContain("live");
     expect(decodeSharePayload(url.slice(url.indexOf("#")))).toMatchObject({ b: ["dz_8", "dz_9"] });
   });
 

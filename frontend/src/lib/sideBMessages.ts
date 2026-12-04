@@ -1,4 +1,4 @@
-import type { Intent, ProfileMatch, SideBReason } from "../types/sideB";
+import type { FallbackReason, Intent, ProfileMatch, SideBReason } from "../types/sideB";
 
 export const INTENT_OPTIONS: readonly { value: Intent; label: string; description: string }[] = [
   {
@@ -69,4 +69,31 @@ export function profileMatchMessage({ exact, estimated, estimated_by }: ProfileM
   }
   if (estimated_by.default > 0) parts.push(`${estimated_by.default} without mood info (not used)`);
   return `Mood profile: ${parts.join(", ")}.`;
+}
+
+/** Shown when live search found few tracks and the mood catalog topped up the rest. */
+export const SIDE_B_TOO_FEW_LIVE_MESSAGE =
+  "Live search found only a few tracks, so we topped up from our mood catalog.";
+
+/** Shown when live search was slow, busy or failed, so the catalog supplied the tracks. */
+export const SIDE_B_LIVE_SLOW_MESSAGE =
+  "Live search was slow or busy, so these come from our mood catalog.";
+
+/**
+ * The neutral line under a Side B that has catalog picks, by why the catalog filled in. It is
+ * never an error. `none` and `live_disabled` have no line: nothing went wrong, or live search is
+ * simply off.
+ */
+export function fallbackMessage(reason: FallbackReason): string | null {
+  switch (reason) {
+    case "too_few_live":
+      return SIDE_B_TOO_FEW_LIVE_MESSAGE;
+    case "live_timeout":
+    case "live_rate_limited":
+    case "live_error":
+      return SIDE_B_LIVE_SLOW_MESSAGE;
+    case "none":
+    case "live_disabled":
+      return null;
+  }
 }

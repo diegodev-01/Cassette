@@ -6,7 +6,7 @@ import * as searchApi from "./api/search";
 import * as sideBApi from "./api/sideB";
 import App from "./App";
 import { saveTape } from "./storage/tapes";
-import { makeMixtape, makeProfileMatch, makeTrack } from "./test/fixtures";
+import { makeMixtape, makeProfileMatch, makeSideBResponse, makeTrack } from "./test/fixtures";
 import type { Track } from "./types/track";
 
 vi.mock("./api/search", async (importOriginal) => ({
@@ -45,11 +45,11 @@ async function addToSideA(user: ReturnType<typeof userEvent.setup>, results: Tra
 }
 
 async function generateSideB(user: ReturnType<typeof userEvent.setup>, ids: string[]) {
-  recommendMock.mockResolvedValue({
+  recommendMock.mockResolvedValue(makeSideBResponse({
     side_b_tracks: ids.map((id) => ({ track: track(id), explainability_note: `note ${id}`, origin: "catalog" })),
     reason: null,
     profile_match: makeProfileMatch(),
-  });
+  }));
   await user.click(screen.getByRole("button", { name: "Generate Side B" }));
   await screen.findByRole("list", { name: "Side B tracklist" });
 }

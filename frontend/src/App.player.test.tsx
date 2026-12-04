@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import * as searchApi from "./api/search";
 import * as sideBApi from "./api/sideB";
 import App from "./App";
-import { makeProfileMatch, makeTrack } from "./test/fixtures";
+import { makeProfileMatch, makeSideBResponse, makeTrack } from "./test/fixtures";
 
 vi.mock("./api/search", async (importOriginal) => ({
   ...(await importOriginal<typeof import("./api/search")>()),
@@ -44,11 +44,11 @@ describe("App: player", () => {
   });
 
   it("offers the flip once Side B is generated", async () => {
-    recommendMock.mockResolvedValue({
+    recommendMock.mockResolvedValue(makeSideBResponse({
       side_b_tracks: [{ track: track("8", "Digital Love"), explainability_note: "Similar mood.", origin: "catalog" }],
       reason: null,
       profile_match: makeProfileMatch(),
-    });
+    }));
     const user = userEvent.setup();
     render(<App />);
     searchMock.mockResolvedValue([track("1", "Around the World")]);

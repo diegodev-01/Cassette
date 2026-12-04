@@ -1,7 +1,7 @@
 import { isPlayable } from "../domain/trackMeta";
 import { formatDuration } from "../lib/format";
 import type { SideBEntry } from "../types/sideB";
-import { FreshPickBadge } from "./FreshPickBadge";
+import { CatalogPickBadge } from "./CatalogPickBadge";
 import { MoodDataBadge } from "./MoodDataBadge";
 import { AlbumArt } from "./TrackSearch";
 
@@ -30,7 +30,7 @@ export function SideBList({ entries }: SideBListProps) {
                 {track.source_badge}
               </span>
               <MoodDataBadge track={track} />
-              <FreshPickBadge origin={origin} />
+              <CatalogPickBadge origin={origin} />
               {!isPlayable(track) && (
                 <>
                   {" · "}

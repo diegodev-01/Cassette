@@ -38,11 +38,11 @@ describe("buildMixtape", () => {
       ...state,
       sideB: [
         { track: makeTrack({ track_id: "dz_3" }), explainability_note: "a", origin: "catalog" },
-        { track: makeTrack({ track_id: "dz_4" }), explainability_note: "Fresh pick: b", origin: "discovery" },
+        { track: makeTrack({ track_id: "dz_4" }), explainability_note: "b", origin: "live" },
       ],
     };
     const tape = buildMixtape(mixed, DEFAULT_TAPE_DESIGN, undefined, NOW);
-    expect(tape.side_b.map((entry) => entry.origin)).toEqual(["catalog", "discovery"]);
+    expect(tape.side_b.map((entry) => entry.origin)).toEqual(["catalog", "live"]);
     expect(parseMixtape(tape)).toEqual(tape);
   });
 

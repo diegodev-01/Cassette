@@ -41,10 +41,27 @@ describe("RecommendSideBResponse type", () => {
       ignored: 0,
       estimated_by: { artist: 0, genre: 1, default: 0 },
     } satisfies ProfileMatch;
-    const response = { side_b_tracks: [], reason: null, profile_match: match } satisfies RecommendSideBResponse;
+    const response = {
+      side_b_tracks: [],
+      reason: null,
+      profile_match: match,
+      source_mix: { live: 0, catalog: 0 },
+      fallback_reason: "none",
+    } satisfies RecommendSideBResponse;
     // @ts-expect-error profile_match is required: the backend sends it for every reason.
-    const missing: RecommendSideBResponse = { side_b_tracks: [], reason: null };
-    expect(Object.keys(response).sort()).toEqual(["profile_match", "reason", "side_b_tracks"]);
+    const missing: RecommendSideBResponse = {
+      side_b_tracks: [],
+      reason: null,
+      source_mix: { live: 0, catalog: 0 },
+      fallback_reason: "none",
+    };
+    expect(Object.keys(response).sort()).toEqual([
+      "fallback_reason",
+      "profile_match",
+      "reason",
+      "side_b_tracks",
+      "source_mix",
+    ]);
     expect(missing).toBeDefined();
   });
 });
@@ -68,6 +85,15 @@ describe("recommendSideB", () => {
     });
   });
 
+  it("sends exclude_track_ids when the request has them", async () => {
+    const fetchMock = mockFetch(async () => jsonResponse({ side_b_tracks: [], reason: "no_candidates" }));
+    await recommendSideB({ ...request, exclude_track_ids: ["dz_5", "it_6"] });
+    expect(JSON.parse(fetchMock.mock.calls[0][1]?.body as string).exclude_track_ids).toEqual([
+      "dz_5",
+      "it_6",
+    ]);
+  });
+
   it("returns entries as {track, explainability_note} with a null reason", async () => {
     mockFetch(async () =>
       jsonResponse({ side_b_tracks: [entry("dz_5", "Similar mood."), entry("it_6")], reason: null }),
@@ -80,11 +106,11 @@ describe("recommendSideB", () => {
     ]);
   });
 
-  it("keeps origin: discovery and maps a missing or unknown origin to catalog", async () => {
+  it("keeps origin: live, reads the legacy discovery as live, and maps a missing or unknown origin to catalog", async () => {
     mockFetch(async () =>
       jsonResponse({
         side_b_tracks: [
-          { ...entry("dz_1"), origin: "discovery" },
+          { ...entry("dz_1"), origin: "live" },
           { ...entry("dz_2"), origin: "catalog" },
           entry("dz_3"),
           { ...entry("dz_4"), origin: "mystery" },
@@ -96,13 +122,73 @@ describe("recommendSideB", () => {
     );
     const result = await recommendSideB(request);
     expect(result.side_b_tracks.map((e) => [e.track.track_id, e.origin])).toEqual([
-      ["dz_1", "discovery"],
+      ["dz_1", "live"],
       ["dz_2", "catalog"],
       ["dz_3", "catalog"],
       ["dz_4", "catalog"],
       ["dz_5", "catalog"],
       ["dz_6", "catalog"],
     ]);
+  });
+
+  it("reads the legacy discovery origin as live", async () => {
+    mockFetch(async () =>
+      jsonResponse({ side_b_tracks: [{ ...entry("dz_1"), origin: "discovery" }], reason: null }),
+    );
+    expect((await recommendSideB(request)).side_b_tracks[0].origin).toBe("live");
+  });
+
+  describe("source_mix and fallback_reason", () => {
+    const tracks = [
+      { ...entry("dz_1"), origin: "live" },
+      { ...entry("dz_2"), origin: "catalog" },
+      { ...entry("dz_3"), origin: "live" },
+    ];
+
+    it("returns the source_mix from the body", async () => {
+      mockFetch(async () =>
+        jsonResponse({ side_b_tracks: tracks, reason: null, source_mix: { live: 2, catalog: 1 } }),
+      );
+      expect((await recommendSideB(request)).source_mix).toEqual({ live: 2, catalog: 1 });
+    });
+
+    it.each([
+      ["missing", undefined],
+      ["null", null],
+      ["not an object", "2/1"],
+      ["has a negative count", { live: -1, catalog: 4 }],
+      ["has a fractional count", { live: 1.5, catalog: 1.5 }],
+      ["lacks a key", { live: 3 }],
+      ["does not add up to the entries", { live: 3, catalog: 3 }],
+    ])("derives the source_mix from the entries when it is %s", async (_name, source_mix) => {
+      mockFetch(async () => jsonResponse({ side_b_tracks: tracks, reason: null, source_mix }));
+      expect((await recommendSideB(request)).source_mix).toEqual({ live: 2, catalog: 1 });
+    });
+
+    it("derives a zero mix for an empty result and counts the legacy discovery as live", async () => {
+      mockFetch(async () => jsonResponse({ side_b_tracks: [], reason: "no_candidates" }));
+      expect((await recommendSideB(request)).source_mix).toEqual({ live: 0, catalog: 0 });
+      mockFetch(async () =>
+        jsonResponse({ side_b_tracks: [{ ...entry("dz_1"), origin: "discovery" }], reason: null }),
+      );
+      expect((await recommendSideB(request)).source_mix).toEqual({ live: 1, catalog: 0 });
+    });
+
+    it.each(["none", "too_few_live", "live_timeout", "live_rate_limited", "live_error", "live_disabled"])(
+      "returns the %s fallback_reason",
+      async (fallback_reason) => {
+        mockFetch(async () => jsonResponse({ side_b_tracks: tracks, reason: null, fallback_reason }));
+        expect((await recommendSideB(request)).fallback_reason).toBe(fallback_reason);
+      },
+    );
+
+    it.each([["something_new"], [null], [3], [{}], [undefined]])(
+      "reads an unknown fallback_reason (%j) as none",
+      async (fallback_reason) => {
+        mockFetch(async () => jsonResponse({ side_b_tracks: tracks, reason: null, fallback_reason }));
+        expect((await recommendSideB(request)).fallback_reason).toBe("none");
+      },
+    );
   });
 
   it.each([
@@ -118,6 +204,8 @@ describe("recommendSideB", () => {
       side_b_tracks: [],
       reason,
       profile_match: makeProfileMatch({ exact: 0, ignored: 1 }),
+      source_mix: { live: 0, catalog: 0 },
+      fallback_reason: "none",
     });
   });
 

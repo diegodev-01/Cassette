@@ -88,16 +88,29 @@ describe("saveTape and loadTape", () => {
   it("keeps the origin of Side B entries through save and load", async () => {
     const tape = makeMixtape({
       side_b: [
-        { track_id: "dz_3", explainability_note: "Fresh pick: more from Artist 1.", origin: "discovery" },
+        { track_id: "dz_3", explainability_note: "More from Artist 1.", origin: "live" },
         { track_id: "dz_4", explainability_note: "Similar mood.", origin: "catalog" },
       ],
     });
     await saveTape(tape, [track("1"), track("2"), track("3"), track("4")]);
 
-    expect((await loadTape(tape.id))?.tape.side_b.map((e) => e.origin)).toEqual(["discovery", "catalog"]);
-    expect((await listTapes()).tapes[0].side_b.map((e) => e.origin)).toEqual(["discovery", "catalog"]);
+    expect((await loadTape(tape.id))?.tape.side_b.map((e) => e.origin)).toEqual(["live", "catalog"]);
+    expect((await listTapes()).tapes[0].side_b.map((e) => e.origin)).toEqual(["live", "catalog"]);
     const [stored] = await raw("tapes");
-    expect((stored.side_b as { origin: string }[]).map((e) => e.origin)).toEqual(["discovery", "catalog"]);
+    expect((stored.side_b as { origin: string }[]).map((e) => e.origin)).toEqual(["live", "catalog"]);
+  });
+
+  it("loads a tape saved with the legacy discovery origin as live, without a database upgrade", async () => {
+    await putRaw("tapes", {
+      ...makeMixtape(),
+      side_b: [{ track_id: "dz_3", explainability_note: "Fresh pick: more.", origin: "discovery" }],
+    });
+
+    expect((await loadTape(makeMixtape().id))?.tape.side_b.map((e) => e.origin)).toEqual(["live"]);
+    expect((await listTapes()).tapes[0].side_b.map((e) => e.origin)).toEqual(["live"]);
+    const db = await openMixtapeDB();
+    expect(db.version).toBe(1);
+    db.close();
   });
 
   it("loads a tape saved before origin existed, as catalog, without a database upgrade", async () => {

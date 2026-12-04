@@ -7,7 +7,7 @@ import * as sideBApi from "./api/sideB";
 import App from "./App";
 import { openMixtapeDB } from "./storage/db";
 import { listTapes, loadTape, saveTape } from "./storage/tapes";
-import { TAPE_UUID, makeMixtape, makeProfileMatch, makeTrack } from "./test/fixtures";
+import { TAPE_UUID, makeMixtape, makeProfileMatch, makeSideBResponse, makeTrack } from "./test/fixtures";
 import type { SideBEntry } from "./types/sideB";
 import type { Track } from "./types/track";
 
@@ -59,11 +59,11 @@ beforeEach(() => {
 
 describe("App: Side B", () => {
   it("generates a Side B for Side A, with the capacity of the chosen format", async () => {
-    recommendMock.mockResolvedValue({
+    recommendMock.mockResolvedValue(makeSideBResponse({
       side_b_tracks: [sideBEntry("8", "Similar mood to your Side A.")],
       reason: null,
       profile_match: makeProfileMatch(),
-    });
+    }));
     const user = userEvent.setup();
     render(<App />);
     await addToSideA(user, [track("1", "Around the World")]);
@@ -80,11 +80,11 @@ describe("App: Side B", () => {
   });
 
   it("blocks a smaller format that Side B no longer fits, even if Side A does", async () => {
-    recommendMock.mockResolvedValue({
+    recommendMock.mockResolvedValue(makeSideBResponse({
       side_b_tracks: [sideBEntry("8", "Long one.", 2400)],
       reason: null,
       profile_match: makeProfileMatch(),
-    });
+    }));
     const user = userEvent.setup();
     render(<App />);
     await addToSideA(user, [track("1", "Short", 300)]);
@@ -106,14 +106,14 @@ describe("App: Side B", () => {
   });
 
   it("saves the tape with its Side B and notes, and loads them back", async () => {
-    recommendMock.mockResolvedValue({
+    recommendMock.mockResolvedValue(makeSideBResponse({
       side_b_tracks: [
         sideBEntry("8", "Similar mood to your Side A."),
         sideBEntry("9", "Flips the mood from valence 0.8 to 0.2."),
       ],
       reason: null,
       profile_match: makeProfileMatch(),
-    });
+    }));
     const user = userEvent.setup();
     const first = render(<App />);
     await addToSideA(user, [track("1", "Around the World")]);
@@ -148,28 +148,28 @@ describe("App: Side B", () => {
     expect(sideBList().queryByText("Unavailable")).not.toBeInTheDocument();
   });
 
-  it("keeps fresh picks through save and load, and shows the badge on the loaded tape", async () => {
-    recommendMock.mockResolvedValue({
+  it("keeps live and catalog picks through save and load, and shows the pill on the loaded tape", async () => {
+    recommendMock.mockResolvedValue(makeSideBResponse({
       side_b_tracks: [
-        sideBEntry("8", "Similar mood to your Side A."),
-        { ...sideBEntry("9", "Fresh pick: more from Daft Punk, found outside our mood catalog."), origin: "discovery" },
+        { ...sideBEntry("8", "More from Daft Punk."), origin: "live" },
+        sideBEntry("9", "Similar mood to your Side A."),
       ],
       reason: null,
       profile_match: makeProfileMatch(),
-    });
+    }));
     const user = userEvent.setup();
     const first = render(<App />);
     await addToSideA(user, [track("1", "Around the World")]);
     await user.click(screen.getByRole("button", { name: "Generate Side B" }));
     await screen.findByRole("list", { name: "Side B tracklist" });
-    expect(sideBList().getAllByText("Fresh pick")).toHaveLength(1);
+    expect(sideBList().getAllByText("Catalog pick")).toHaveLength(1);
     await user.click(screen.getByRole("button", { name: "Save tape" }));
     await screen.findByText("Tape saved on this device.");
 
     const { tapes } = await listTapes();
     expect(tapes[0].side_b.map((e) => [e.track_id, e.origin])).toEqual([
-      ["dz_8", "catalog"],
-      ["dz_9", "discovery"],
+      ["dz_8", "live"],
+      ["dz_9", "catalog"],
     ]);
 
     first.unmount();
@@ -178,12 +178,31 @@ describe("App: Side B", () => {
     await user.click(await screen.findByRole("button", { name: /^load/i }));
     await screen.findByText("Tape loaded.");
 
-    const [catalog, fresh] = sideBList().getAllByRole("listitem");
-    expect(within(catalog).queryByText("Fresh pick")).not.toBeInTheDocument();
-    expect(within(fresh).getByText("Fresh pick")).toBeInTheDocument();
+    const [live, catalog] = sideBList().getAllByRole("listitem");
+    expect(within(live).queryByText("Catalog pick")).not.toBeInTheDocument();
+    expect(within(catalog).getByText("Catalog pick")).toBeInTheDocument();
   });
 
-  it("loads a saved tape from before origin existed, with no fresh pick badge", async () => {
+  it("loads a tape saved with the legacy discovery origin as a live pick, with no pill", async () => {
+    await saveTape(makeMixtape(), [track("1"), track("2")]);
+    const db = await openMixtapeDB();
+    await db.put("tapes", {
+      ...makeMixtape(),
+      side_b: [{ track_id: "dz_3", explainability_note: "Fresh pick: more.", origin: "discovery" }],
+    } as never);
+    db.close();
+    vi.spyOn(window.navigator, "onLine", "get").mockReturnValue(false);
+    const user = userEvent.setup();
+    render(<App />);
+
+    await user.click(await screen.findByRole("button", { name: /^load/i }));
+
+    expect(await screen.findByRole("list", { name: "Side B tracklist" })).toBeInTheDocument();
+    expect(sideBList().getByText("Fresh pick: more.")).toBeInTheDocument();
+    expect(sideBList().queryByText("Catalog pick")).not.toBeInTheDocument();
+  });
+
+  it("loads a saved tape from before origin existed, as a catalog pick", async () => {
     await saveTape(makeMixtape(), [track("1"), track("2")]);
     // The record as an older version wrote it: no `origin` on the Side B entry.
     const db = await openMixtapeDB();
@@ -200,16 +219,16 @@ describe("App: Side B", () => {
 
     expect(await screen.findByRole("list", { name: "Side B tracklist" })).toBeInTheDocument();
     expect(sideBList().getByText("Deep cut note.")).toBeInTheDocument();
-    expect(sideBList().queryByText("Fresh pick")).not.toBeInTheDocument();
+    expect(sideBList().getByText("Catalog pick")).toBeInTheDocument();
   });
 
   it("loads a tape without Side B as a tape without Side B", async () => {
     await saveTape(makeMixtape(), [track("1"), track("2")]);
-    recommendMock.mockResolvedValue({
+    recommendMock.mockResolvedValue(makeSideBResponse({
       side_b_tracks: [sideBEntry("8", "note")],
       reason: null,
       profile_match: makeProfileMatch(),
-    });
+    }));
     // The tape on screen has unsaved changes, so loading asks first.
     vi.spyOn(window, "confirm").mockReturnValue(true);
     const user = userEvent.setup();

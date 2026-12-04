@@ -15,17 +15,25 @@ describe("parseMixtape", () => {
     expect(parseMixtape(JSON.parse(JSON.stringify(tape)))).toEqual(tape);
   });
 
-  it("keeps a discovery origin through JSON", () => {
+  it("keeps a live origin through JSON", () => {
     const tape = makeMixtape({
       side_b: [
-        { track_id: "dz_8", explainability_note: "Fresh pick: more.", origin: "discovery" },
+        { track_id: "dz_8", explainability_note: "Live pick.", origin: "live" },
         { track_id: "dz_9", explainability_note: "Similar mood.", origin: "catalog" },
       ],
     });
     expect(parseMixtape(JSON.parse(JSON.stringify(tape)))?.side_b.map((e) => e.origin)).toEqual([
-      "discovery",
+      "live",
       "catalog",
     ]);
+  });
+
+  it("reads the legacy discovery origin as live", () => {
+    const old = {
+      ...makeMixtape(),
+      side_b: [{ track_id: "dz_8", explainability_note: "Fresh pick: more.", origin: "discovery" }],
+    };
+    expect(parseMixtape(old)?.side_b[0].origin).toBe("live");
   });
 
   it("reads an older tape without origin as catalog", () => {
@@ -38,7 +46,7 @@ describe("parseMixtape", () => {
     ]);
   });
 
-  it.each([["Discovery"], ["fresh"], [""], [null], [1], [{}], [["discovery"]]])(
+  it.each([["Discovery"], ["Live"], ["fresh"], [""], [null], [1], [{}], [["live"]], [["discovery"]]])(
     "reads an unknown origin (%j) as catalog",
     (origin) => {
       const tape = {

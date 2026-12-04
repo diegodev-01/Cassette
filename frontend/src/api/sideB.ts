@@ -1,15 +1,18 @@
 import { config } from "../config";
 import { parseOrigin } from "../domain/sideBOrigin";
 import type {
+  FallbackReason,
   ProfileMatch,
   RecommendSideBRequest,
   RecommendSideBResponse,
   SideBEntry,
   SideBReason,
+  SourceMix,
 } from "../types/sideB";
 import type { Track } from "../types/track";
 
 export type {
+  FallbackReason,
   Intent,
   ProfileMatch,
   RecommendSideBRequest,
@@ -17,6 +20,7 @@ export type {
   SideBEntry,
   SideBOrigin,
   SideBReason,
+  SourceMix,
 } from "../types/sideB";
 
 export interface RecommendOptions {
@@ -85,10 +89,48 @@ function parseProfileMatch(value: unknown): ProfileMatch | null {
   return { exact, estimated, ignored, estimated_by: { artist, genre, default: byDefault } };
 }
 
-function isEntry(value: unknown): value is SideBEntry {
+const FALLBACK_REASONS: readonly FallbackReason[] = [
+  "none",
+  "too_few_live",
+  "live_timeout",
+  "live_rate_limited",
+  "live_error",
+  "live_disabled",
+];
+
+/** Reads `fallback_reason`. A missing or unknown value (an older backend) is `none`. */
+function parseFallbackReason(value: unknown): FallbackReason {
+  return FALLBACK_REASONS.find((known) => known === value) ?? "none";
+}
+
+/**
+ * Reads `source_mix`. A missing or malformed one, or one that does not add up to the number of
+ * entries, is derived from the entries' origins.
+ */
+function parseSourceMix(value: unknown, entries: readonly SideBEntry[]): SourceMix {
+  if (isRecord(value)) {
+    const { live, catalog } = value;
+    if (isCount(live) && isCount(catalog) && live + catalog === entries.length) {
+      return { live, catalog };
+    }
+  }
+  const catalog = entries.filter((entry) => entry.origin === "catalog").length;
+  return { live: entries.length - catalog, catalog };
+}
+
+function isEntry(value: unknown): boolean {
   if (typeof value !== "object" || value === null) return false;
   const entry = value as Partial<SideBEntry>;
   return isTrackLike(entry.track) && typeof entry.explainability_note === "string";
+}
+
+/**
+ * An entry as the backend sent it, with a clean `origin`: `live` (or the legacy `discovery`) is
+ * `live`, and a missing or unknown value (an older backend) is `catalog`.
+ */
+function readEntry(value: unknown): SideBEntry {
+  const entry = value as SideBEntry;
+  return { ...entry, origin: parseOrigin((value as { origin?: unknown }).origin) };
 }
 
 /**
@@ -96,8 +138,10 @@ function isEntry(value: unknown): value is SideBEntry {
  * When `side_b_tracks` is empty, `reason` says why. An unknown reason becomes `null`.
  * A missing or malformed `profile_match` (an older backend) counts every Side A track as exact, so
  * no profile line is shown. The older `{matched, ignored}` shape is read as `exact` and `ignored`.
- * An aborted request rejects with the original `AbortError`. Each entry's `origin` is `catalog`
- * unless the backend says `discovery`: a missing or unknown value maps to `catalog`.
+ * An aborted request rejects with the original `AbortError`. Each entry's `origin` is `live` when
+ * the backend says `live` (or the legacy `discovery`), and `catalog` for a missing or unknown
+ * value. `source_mix` is derived from the entries when it is missing, and an unknown
+ * `fallback_reason` is `none`.
  */
 export async function recommendSideB(
   request: RecommendSideBRequest,
@@ -118,7 +162,13 @@ export async function recommendSideB(
 
   if (!response.ok) throw new SideBUnavailableError();
 
-  type Body = { side_b_tracks?: unknown; reason?: unknown; profile_match?: unknown };
+  type Body = {
+    side_b_tracks?: unknown;
+    reason?: unknown;
+    profile_match?: unknown;
+    source_mix?: unknown;
+    fallback_reason?: unknown;
+  };
   let body: Body;
   try {
     body = (await response.json()) as Body;
@@ -137,10 +187,12 @@ export async function recommendSideB(
     ignored: 0,
     estimated_by: { artist: 0, genre: 0, default: 0 },
   };
-  // A missing or unknown `origin` (an older backend) is a catalog pick.
-  const side_b_tracks = body.side_b_tracks.map((entry) => ({
-    ...entry,
-    origin: parseOrigin((entry as { origin?: unknown }).origin),
-  }));
-  return { side_b_tracks, reason, profile_match };
+  const side_b_tracks = body.side_b_tracks.map(readEntry);
+  return {
+    side_b_tracks,
+    reason,
+    profile_match,
+    source_mix: parseSourceMix(body.source_mix, side_b_tracks),
+    fallback_reason: parseFallbackReason(body.fallback_reason),
+  };
 }

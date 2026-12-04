@@ -6,10 +6,11 @@ import { isPlaceholder } from "../domain/trackMeta";
 import {
   INTENT_OPTIONS,
   SIDE_B_UNAVAILABLE_MESSAGE,
+  fallbackMessage,
   profileMatchMessage,
   sideBReasonMessage,
 } from "../lib/sideBMessages";
-import type { Intent, ProfileMatch, SideBEntry } from "../types/sideB";
+import type { FallbackReason, Intent, ProfileMatch, SideBEntry } from "../types/sideB";
 import type { Track } from "../types/track";
 import { CapacityBar } from "./CapacityBar";
 import { SideBList } from "./SideBList";
@@ -33,6 +34,8 @@ const BUTTON =
 interface GeneratedProfile {
   entries: SideBEntry[];
   match: ProfileMatch;
+  /** Why the catalog filled in part of these entries. */
+  fallback: FallbackReason;
 }
 
 export const SIDE_B_STALE_MESSAGE = "Side A changed since Side B was generated — regenerate?";
@@ -65,8 +68,13 @@ export function SideBPanel({
   const loading = request.kind === "loading";
   const canGenerate = usable.length > 0 && !loading;
   // Tied to the entries it came from: a Side B loaded or replaced elsewhere has no profile note.
-  const profileNote =
-    generated !== null && generated.entries === sideB ? profileMatchMessage(generated.match) : null;
+  const current = generated !== null && generated.entries === sideB ? generated : null;
+  const profileNote = current !== null ? profileMatchMessage(current.match) : null;
+  // Only explains catalog picks that are on screen: all-live results need no excuse.
+  const fallbackNote =
+    current !== null && sideB.some((entry) => entry.origin === "catalog")
+      ? fallbackMessage(current.fallback)
+      : null;
 
   const generate = async () => {
     if (!canGenerate) return;
@@ -87,7 +95,11 @@ export function SideBPanel({
         setRequest({ kind: "message", text: sideBReasonMessage(response.reason) });
         return;
       }
-      setGenerated({ entries: response.side_b_tracks, match: response.profile_match });
+      setGenerated({
+        entries: response.side_b_tracks,
+        match: response.profile_match,
+        fallback: response.fallback_reason,
+      });
       onGenerated(response.side_b_tracks);
       setRequest({ kind: "idle" });
     } catch {
@@ -170,6 +182,9 @@ export function SideBPanel({
         <>
           {profileNote !== null && (
             <p className="font-mono text-xs text-stone-400">{profileNote}</p>
+          )}
+          {fallbackNote !== null && (
+            <p className="font-mono text-xs text-stone-400">{fallbackNote}</p>
           )}
           <CapacityBar format={format} tracks={sideB.map((entry) => entry.track)} label="Side B" />
           <SideBList entries={sideB} />

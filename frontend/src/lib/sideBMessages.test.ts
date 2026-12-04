@@ -3,6 +3,7 @@ import { makeProfileMatch } from "../test/fixtures";
 import {
   SIDE_B_GENERAL_MIX_MESSAGE,
   SIDE_B_REASON_MESSAGES,
+  fallbackMessage,
   profileMatchMessage,
   sideBReasonMessage,
 } from "./sideBMessages";
@@ -70,5 +71,26 @@ describe("sideBReasonMessage", () => {
       "We couldn't use these Side A tracks to build a mood profile — try adding a different track.",
     );
     expect(SIDE_B_REASON_MESSAGES.insufficient_audio_features).not.toMatch(/mood catalog/i);
+  });
+});
+
+describe("fallbackMessage", () => {
+  it("explains too few live tracks", () => {
+    expect(fallbackMessage("too_few_live")).toBe(
+      "Live search found only a few tracks, so we topped up from our mood catalog.",
+    );
+  });
+
+  it.each(["live_timeout", "live_rate_limited", "live_error"] as const)(
+    "uses one wording for %s",
+    (reason) => {
+      expect(fallbackMessage(reason)).toBe(
+        "Live search was slow or busy, so these come from our mood catalog.",
+      );
+    },
+  );
+
+  it.each(["none", "live_disabled"] as const)("has no line for %s", (reason) => {
+    expect(fallbackMessage(reason)).toBeNull();
   });
 });
