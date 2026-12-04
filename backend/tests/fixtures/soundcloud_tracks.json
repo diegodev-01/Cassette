@@ -1,0 +1,23 @@
+[
+  {
+    "id": 9847123,
+    "title": "Night Drive",
+    "duration": 215000,
+    "genre": "Synthwave",
+    "tag_list": "retro \"night drive\" 80s",
+    "artwork_url": "https://i1.sndcdn.com/artworks-abc-large.jpg",
+    "streamable": true,
+    "access": "playable",
+    "stream_url": "https://api.soundcloud.com/tracks/9847123/stream",
+    "user": {"id": 1, "username": "Neon Dreams"}
+  },
+  {
+    "id": 5,
+    "title": "Preview only",
+    "duration": 100000,
+    "streamable": false,
+    "access": "preview",
+    "stream_url": "https://api.soundcloud.com/tracks/5/stream",
+    "user": {"username": "Someone"}
+  }
+]

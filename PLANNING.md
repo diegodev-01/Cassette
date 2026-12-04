@@ -5,7 +5,7 @@
 # 📼 PLANNING.md — Project: *Mixtape Resurrection* (Codename)
 
 **Concept:** *Your Side A, our Side B.*
-**Resurrection (IrDA → QR/NFC):** Revives the direct, private, friction-free exchange of the infrared (IrDA) era combined with the physical culture of gifting mixtapes. Each digital tape contains a hand-curated **Side A**, a Machine Learning-discovered **Side B**, and a local `.vcf` contact card embedded in the same QR code.
+**Resurrection (IrDA → QR/NFC):** Revives the direct, private, friction-free exchange of the infrared (IrDA) era combined with the physical culture of gifting mixtapes. Each digital tape contains a hand-curated **Side A**, a Machine Learning-discovered **Side B**, and, when applicable, a local `.vcf` contact card embedded in the same QR code. Side B is optional: a tape may contain only Side A.
 
 ## 1. Overview and Concept ("Resurrection")
 
@@ -24,17 +24,17 @@ To maximize catalog availability without depending on restrictions or outages fr
 ### Connected Sources (by priority and availability)
 
 1. **SoundCloud (Primary source):** Open catalog ideal for independent tracks, remixes, mixes, and rich metadata.
-2. **Spotify (Optional / Live if quota allows + Base dataset):** Queried live when credentials and API rate limits respond properly; also feeds the static offline dataset used to train and power the recommender.
+2. **Spotify (post-MVP, optional / live if quota allows):** Out of the MVP because of API restrictions for new apps and developer-terms limits on using Spotify data for ML. When enabled, it will be queried live if credentials and API rate limits respond properly. The MVP dataset does not use Spotify-derived data for training.
 3. **Deezer & iTunes Search API:** Fast search without complex OAuth, great for high-resolution cover art and 30s audio previews.
 4. **Jamendo & Audius:** Open, independent catalogs with direct streaming, fitting the alternative discovery spirit of Side B.
-5. **Local Dataset (CSV/Parquet/JSON in S3):** Static base with audio features (tempo, energy, valence, genre) ensuring the Side B recommender always works even without external APIs.
+5. **Local Dataset (local CSV/JSON; S3/Parquet optional):** Not a search source, because its rows have no playable URL. It is a static base with audio features (tempo, energy, valence, genre) used to enrich `audio_features` and to discover Side B candidates. The Side B recommendation works offline against the local dataset, but playback requires resolving each recommendation to a playable external source.
 
 ### Aggregator Rules
 
 - **Parallel queries with short timeout (1.5s–2s):** All active sources are queried simultaneously.
 
 - **Automatic error hiding:** If a source returns an error (`401`, `403`, `429`), times out, or lacks a valid link/audio stream (e.g., Spotify restrictions), it is silently skipped without showing errors to the user or slowing down the response.
-- **Visible source badge (`source_badge`):** Every track on the Side A and Side B tracklist displays a clear label showing its actual origin (`via SoundCloud`, `via Spotify`, `via Audius`, `via Deezer`, `via Jamendo`, `via Dataset`), adding transparency and a handmade compilation feel.
+- **Visible source badge (`source_badge`):** Every track on the Side A and Side B tracklist displays a clear label showing its actual origin (`via SoundCloud`, `via Audius`, `via Deezer`, `via iTunes`, `via Jamendo`; `via Spotify` is post-MVP and `via Dataset` is not used in search, because the dataset only enriches tracks and supplies Side B candidates), adding transparency and a handmade compilation feel.
 
 ---
 
@@ -53,12 +53,12 @@ To maximize catalog availability without depending on restrictions or outages fr
 - **API & Logic:** FastAPI (Python) — ideal for serving both REST endpoints and the recommendation model in one place.
 - **Database:** PostgreSQL or Supabase (to store created mixtapes, visual configs, and stats) + ChromaDB / FAISS (for fast vector similarity search of music).
 - **ML Engine (Side B):**
-  - **Approach 1 (Content-Based Filtering):** Vectorization of acoustic features (`valence`, `energy`, `tempo`, `danceability`) + Cosine Similarity to preserve Side A's "vibe."
+  - **Approach 1 (Content-Based Filtering):** Vectorization of acoustic features (`valence`, `energy`, `tempo`, `danceability`) + L2 (Euclidean) distance to preserve Side A's "vibe." L2 is used because it keeps the level of each feature, while cosine treats a calm track and an intense one with the same proportions as identical.
   - **Approach 2 (Smart Transitions):** Ordering Side B tracks by smoothing BPM (tempo) shifts so it feels like a mix made by a DJ or a thoughtful friend.
 
 ### Sharing and Exchange (IrDA / Tangibility Inspiration)
 
-- **Dynamic QR / Compact Payload:** High-density QR generation (`qrcode.react`) pointing to `yourapp.com/tape/{id}` or encoding a lightweight version of the mixtape (track IDs + visual theme) directly into the URL using LZ-String compression (works even without a database!).
+- **Dynamic QR / Compact Payload:** High-density QR generation (`qrcode.react`) pointing to `yourapp.com/tape/{id}` or encoding a lightweight version of the mixtape (track IDs + visual theme) directly into the URL using LZ-String compression (works even without a database!). On load, the client first resolves the IDs from local IndexedDB and, if that fails, looks them up through the backend (`POST /tracks/resolve`). When a shared tape is loaded or played online, the client always resolves fresh playback URLs through `POST /tracks/resolve`; IndexedDB caches metadata, and offline playback uses only audio already cached by the Service Worker.
 - **Web NFC API:** On supported Android devices (Chrome), let two phones tap together to physically "pass the cassette."
 
 ### Normalized Track Model (`Track`)
@@ -85,14 +85,19 @@ All sources map to a common structure before reaching the frontend or recommenda
     "tempo": 92.0
   }
 }
+```
+
+`audio_features` can be `null` until it is enriched from the dataset. `external_only` exists in the model, but the aggregator discards those tracks.
 
 ### Recommendation Engine Flow — Side B (Update enrichment step)
 
 ```markdown
 ### Side B Pipeline (ML + Multi-Source)
 1. **Side A profile extraction:** Extract tags, genres, and audio features from user-selected tracks (matching API metadata against the local dataset).
-2. **Similarity scoring:** A lightweight Python model (cosine similarity / KNN on features and tags) picks candidate tracks that match the Side A vibe while introducing discovery.
-3. **Multi-source resolution:** Each candidate is queried in parallel across SoundCloud, Spotify (when active), Deezer, iTunes, Audius, and Jamendo. Keep the first playable version and attach its `source_badge` on the Side B sleeve.
+2. **Similarity scoring:** A lightweight Python model (L2 distance / KNN on features and tags; L2 keeps the level of each feature, which cosine ignores) picks candidate tracks that match the Side A vibe while introducing discovery.
+3. **Multi-source resolution:** Each candidate is queried in parallel across SoundCloud, Spotify (post-MVP), Deezer, iTunes, Audius, and Jamendo. Keep the first playable version and attach its `source_badge` on the Side B sleeve.
+```
+
 ---
 
 ## 4. Core Features (MVP)
@@ -128,10 +133,10 @@ All sources map to a common structure before reaching the frontend or recommenda
 
 ## 5. Development Roadmap (4 Steps)
 
-- **1: Foundations and Audio.** Project setup, Deezer/iTunes API integration, basic Web Audio API player, and animated CSS/SVG cassette visual design.
+- **1: Foundations and Audio.** Project setup, Deezer/iTunes API integration, basic Web Audio API player, and animated CSS/SVG cassette visual design. *Note:* full retro-deck playback, animations, and flip are delivered in MVP Phase 4 (see section 4); Phase 1 only builds the tape builder (search, capacity, reordering).
 - **2: ML Engine (Side B).** Music dataset cleanup, Python script (Scikit-Learn / FAISS) for vector similarity, and exposing the `/recommend-side-b` endpoint.
-- **3: Customization Studio.** Label editor, shell selection, per-tape minute limits, and data persistence.
-- **4: Sharing, NFC/QR, and Polish.** Compressed URLs + QR implementation, experimental Web NFC support, mechanical sound effects, and production deployment.
+- **3: Customization Studio.** Label editor, shell selection, per-tape minute limits.
+- **4: Sharing, NFC/QR, and Polish.** Local persistence (IndexedDB), compressed URLs + QR implementation, experimental Web NFC support, mechanical sound effects, and production deployment.
 
 ---
 

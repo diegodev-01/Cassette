@@ -1,0 +1,89 @@
+{
+  "data": [
+    {
+      "id": 3427618681,
+      "title": "NO CRY",
+      "title_short": "NO CRY",
+      "duration": 166,
+      "rank": 520435,
+      "explicit_lyrics": false,
+      "type": "track",
+      "preview": "https://cdnt-preview.dzcdn.net/api/1/1/6/8/a/0/68aebe64df56cd99e5ef2d135b2b61a6.mp3?hdnea=exp=9999999999~acl=/fake/preview.mp3*~hmac=fake0000",
+      "artist": {
+        "id": 144602552,
+        "name": "Kapo",
+        "type": "artist"
+      },
+      "album": {
+        "id": 777147761,
+        "title": "POR SI ALGUIEN NOS ESCUCHA",
+        "cover_medium": "https://cdn-images.dzcdn.net/images/cover/a64519d132b907f104c706aca2c417cc/250x250-000000-80-0-0.jpg",
+        "type": "album"
+      }
+    },
+    {
+      "id": 4369478431,
+      "title": "Agradece",
+      "title_short": "Agradece",
+      "duration": 151,
+      "rank": 402424,
+      "explicit_lyrics": false,
+      "type": "track",
+      "preview": "https://cdnt-preview.dzcdn.net/api/1/1/a/d/6/0/ad6f01bace99a267c2f1e7f61067116b.mp3?hdnea=exp=9999999999~acl=/fake/preview.mp3*~hmac=fake0000",
+      "artist": {
+        "id": 140557342,
+        "name": "Nico Salas",
+        "type": "artist"
+      },
+      "album": {
+        "id": 1129873721,
+        "title": "Nico Salas",
+        "cover_medium": "https://cdn-images.dzcdn.net/images/cover/2ec81b31c862ac922e14e61d864da4dd/250x250-000000-80-0-0.jpg",
+        "type": "album"
+      }
+    },
+    {
+      "id": 4274744732,
+      "title": "COMPA COLETO (uy_como)",
+      "title_short": "COMPA COLETO (uy_como)",
+      "duration": 200,
+      "rank": 812625,
+      "explicit_lyrics": false,
+      "type": "track",
+      "preview": "https://cdnt-preview.dzcdn.net/api/1/1/0/e/5/0/0e59e0659a2ceef64ef1759bc97be3df.mp3?hdnea=exp=9999999999~acl=/fake/preview.mp3*~hmac=fake0000",
+      "artist": {
+        "id": 57340572,
+        "name": "Aria Vega",
+        "type": "artist"
+      },
+      "album": {
+        "id": 1074303472,
+        "title": "COMPA COLETO (uy_como)",
+        "cover_medium": "https://cdn-images.dzcdn.net/images/cover/6b5f0fe26ea243ad25df802e49c8c458/250x250-000000-80-0-0.jpg",
+        "type": "album"
+      }
+    },
+    {
+      "id": 4083918231,
+      "title": "amoureux",
+      "title_short": "amoureux",
+      "duration": 133,
+      "rank": 643057,
+      "explicit_lyrics": false,
+      "type": "track",
+      "preview": "",
+      "artist": {
+        "id": 119913392,
+        "name": "alleh",
+        "type": "artist"
+      },
+      "album": {
+        "id": 1004448361,
+        "title": "amoureux",
+        "cover_medium": "https://cdn-images.dzcdn.net/images/cover/89ac35f6cdc706ec9ba2f23bd57060cb/250x250-000000-80-0-0.jpg",
+        "type": "album"
+      }
+    }
+  ],
+  "total": 4
+}

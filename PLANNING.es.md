@@ -5,7 +5,7 @@
 # 📼 PLANNING.md — Proyecto: *Mixtape Resurrection* (Nombre clave)
 
 **Concepto:** *Tu Lado A, nuestro Lado B.*
-**Resurrección (IrDA → QR/NFC):** Revive el intercambio directo, privado y sin fricciones de la era infrarroja (IrDA) combinado con la cultura física de regalar mixtapes. Cada cinta digital contiene un **Lado A** curado a mano, un **Lado B** descubierto mediante Machine Learning y una tarjeta de contacto `.vcf` local incrustada en el mismo código QR.
+**Resurrección (IrDA → QR/NFC):** Revive el intercambio directo, privado y sin fricciones de la era infrarroja (IrDA) combinado con la cultura física de regalar mixtapes. Cada cinta digital contiene un **Lado A** curado a mano, un **Lado B** descubierto mediante Machine Learning y, cuando aplica, una tarjeta de contacto `.vcf` local incrustada en el mismo código QR. El Lado B es opcional: una cinta puede contener solo el Lado A.
 
 ## 1. Resumen y Concepto ("Resurrección")
 
@@ -24,16 +24,16 @@ Para maximizar la disponibilidad del catálogo sin depender de restricciones o c
 ### Fuentes conectadas (por prioridad y disponibilidad)
 
 1. **SoundCloud (Fuente principal):** Catálogo abierto ideal para temas independientes, remixes, mixes y metadatos enriquecidos.
-2. **Spotify (Opcional / En vivo si la cuota lo permite + Dataset base):** Se consulta en vivo cuando las credenciales y los límites de tasa de la API responden correctamente; también alimenta el dataset estático offline usado para entrenar y potenciar el recomendador.
+2. **Spotify (post-MVP, opcional / en vivo si la cuota lo permite):** Fuera del MVP por las restricciones de la API para apps nuevas y los límites de los términos de desarrollador sobre el uso de datos de Spotify para ML. Cuando se active, se consultará en vivo si las credenciales y los límites de tasa responden correctamente. El dataset del MVP no usa datos derivados de Spotify para entrenar.
 3. **Deezer e iTunes Search API:** Búsqueda rápida sin OAuth complejo, ideal para portadas en alta resolución y previews de audio de 30s.
 4. **Jamendo y Audius:** Catálogos abiertos e independientes con streaming directo, acordes con el espíritu de descubrimiento alternativo del Lado B.
-5. **Dataset local (CSV/Parquet/JSON en S3):** Base estática con características de audio (tempo, energía, valencia, género) que garantiza que el recomendador del Lado B siempre funcione incluso sin APIs externas.
+5. **Dataset local (CSV/JSON local; S3/Parquet opcional):** No es una fuente de búsqueda, porque sus filas no tienen URL reproducible. Es una base estática con características de audio (tempo, energía, valencia, género) que enriquece `audio_features` y permite descubrir candidatas del Lado B. La recomendación del Lado B funciona sin conexión contra el dataset local, aunque la reproducción exige resolver cada recomendación a una fuente externa reproducible.
 
 ### Reglas del agregador
 
 - **Consultas en paralelo con timeout corto (1.5s–2s):** Todas las fuentes activas se consultan de forma simultánea.
 - **Ocultamiento automático de errores:** Si una fuente devuelve un error (`401`, `403`, `429`), agota el tiempo de espera o carece de un enlace/stream de audio válido (por ejemplo, restricciones de Spotify), se omite silenciosamente sin mostrar errores al usuario ni ralentizar la respuesta.
-- **Insignia de origen visible (`source_badge`):** Cada pista en el tracklist del Lado A y del Lado B muestra una etiqueta clara con su procedencia real (`via SoundCloud`, `via Spotify`, `via Audius`, `via Deezer`, `via Jamendo`, `via Dataset`), aportando transparencia y sensación de compilación artesanal.
+- **Insignia de origen visible (`source_badge`):** Cada pista en el tracklist del Lado A y del Lado B muestra una etiqueta clara con su procedencia real (`via SoundCloud`, `via Audius`, `via Deezer`, `via iTunes`, `via Jamendo`; `via Spotify` es post-MVP y `via Dataset` no se usa en la búsqueda, porque el dataset solo enriquece pistas y aporta candidatas del Lado B), aportando transparencia y sensación de compilación artesanal.
 
 ---
 
@@ -52,12 +52,12 @@ Para maximizar la disponibilidad del catálogo sin depender de restricciones o c
 - **API y Lógica:** FastAPI (Python) — ideal para servir tanto los endpoints REST como el modelo de recomendación en un mismo lugar.
 - **Base de datos:** PostgreSQL o Supabase (para almacenar mixtapes creados, configuraciones visuales y estadísticas) + ChromaDB / FAISS (para búsqueda rápida de similitud vectorial musical).
 - **Motor de ML (Lado B):**
-  - **Enfoque 1 (Filtrado basado en contenido):** Vectorización de características acústicas (`valence`, `energy`, `tempo`, `danceability`) + Similitud del Coseno para preservar la "vibra" del Lado A.
+  - **Enfoque 1 (Filtrado basado en contenido):** Vectorización de características acústicas (`valence`, `energy`, `tempo`, `danceability`) + distancia L2 (euclidiana) para preservar la "vibra" del Lado A. Se usa L2 porque conserva el nivel de cada característica, mientras que el coseno trata como idénticas una pista calmada y una intensa con las mismas proporciones.
   - **Enfoque 2 (Transiciones inteligentes):** Ordenar las pistas del Lado B suavizando los cambios de BPM (tempo) para que se sienta como un mix hecho por un DJ o un amigo atento.
 
 ### Compartir e Intercambio (Inspiración IrDA / Tangibilidad)
 
-- **QR dinámico / Payload compacto:** Generación de QR de alta densidad (`qrcode.react`) apuntando a `tuapp.com/tape/{id}` o codificando una versión ligera del mixtape (IDs de pistas + tema visual) directamente en la URL mediante compresión LZ-String (¡funciona incluso sin base de datos!).
+- **QR dinámico / Payload compacto:** Generación de QR de alta densidad (`qrcode.react`) apuntando a `tuapp.com/tape/{id}` o codificando una versión ligera del mixtape (IDs de pistas + tema visual) directamente en la URL mediante compresión LZ-String (¡funciona incluso sin base de datos!). Al cargar, el cliente resuelve primero los IDs desde IndexedDB local y, si no puede, los consulta al backend (`POST /tracks/resolve`). Cuando un casete compartido se carga o se reproduce con conexión, el cliente siempre resuelve URLs de reproducción nuevas mediante `POST /tracks/resolve`; IndexedDB solo guarda metadatos en caché, y la reproducción sin conexión usa únicamente el audio ya cacheado por el Service Worker.
 - **Web NFC API:** En dispositivos Android compatibles (Chrome), permitir que dos teléfonos se toquen para "pasar el casete" físicamente.
 
 ### Modelo de Pista Normalizado (`Track`)
@@ -86,13 +86,15 @@ Todas las fuentes se mapean a una estructura común antes de llegar al frontend 
 }
 ```
 
+`audio_features` puede ser `null` hasta que se enriquezca desde el dataset. `external_only` existe en el modelo, pero el agregador descarta esas pistas.
+
 ### Flujo del Motor de Recomendación — Lado B (Con paso de enriquecimiento)
 
 ```markdown
 ### Pipeline del Lado B (ML + Multi-Fuente)
 1. **Extracción del perfil del Lado A:** Extraer etiquetas, géneros y características de audio de las pistas seleccionadas por el usuario (emparejando los metadatos de la API con el dataset local).
-2. **Puntuación de similitud:** Un modelo ligero en Python (similitud del coseno / KNN sobre características y etiquetas) selecciona pistas candidatas que encajan con la vibra del Lado A e incorporan descubrimiento.
-3. **Resolución multi-fuente:** Cada candidata se consulta en paralelo en SoundCloud, Spotify (cuando esté activo), Deezer, iTunes, Audius y Jamendo. Se conserva la primera versión reproducible y se adjunta su `source_badge` en el inserto/funda del Lado B.
+2. **Puntuación de similitud:** Un modelo ligero en Python (distancia L2 / KNN sobre características y etiquetas; L2 conserva el nivel de cada característica, que el coseno ignora) selecciona pistas candidatas que encajan con la vibra del Lado A e incorporan descubrimiento.
+3. **Resolución multi-fuente:** Cada candidata se consulta en paralelo en SoundCloud, Spotify (post-MVP), Deezer, iTunes, Audius y Jamendo. Se conserva la primera versión reproducible y se adjunta su `source_badge` en el inserto/funda del Lado B.
 ```
 
 ---
@@ -130,10 +132,10 @@ Todas las fuentes se mapean a una estructura común antes de llegar al frontend 
 
 ## 5. Roadmap de Desarrollo (4 Pasos)
 
-- **1: Fundamentos y Audio.** Configuración del proyecto, integración con la API de Deezer/iTunes, reproductor básico con Web Audio API y diseño visual animado del casete en CSS/SVG.
+- **1: Fundamentos y Audio.** Configuración del proyecto, integración con la API de Deezer/iTunes, reproductor básico con Web Audio API y diseño visual animado del casete en CSS/SVG. *Nota:* la reproducción completa con deck retro, las animaciones y el volteo se entregan en la Fase 4 del MVP (ver sección 4); la Fase 1 solo construye el creador de cintas (búsqueda, capacidad, reordenamiento).
 - **2: Motor de ML (Lado B).** Limpieza del dataset musical, script en Python (Scikit-Learn / FAISS) para similitud vectorial y exposición del endpoint `/recommend-side-b`.
-- **3: Estudio de Personalización.** Editor de etiquetas, selección de carcasa, límites de minutos por cinta y persistencia de datos.
-- **4: Compartir, NFC/QR y Pulido.** URLs comprimidas + implementación de QR, soporte experimental de Web NFC, efectos de sonido mecánicos y despliegue en producción.
+- **3: Estudio de Personalización.** Editor de etiquetas, selección de carcasa, y límites de minutos por cinta.
+- **4: Compartir, NFC/QR y Pulido.** Persistencia local (IndexedDB), URLs comprimidas + implementación de QR, soporte experimental de Web NFC, efectos de sonido mecánicos y despliegue en producción.
 
 ---
 

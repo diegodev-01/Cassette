@@ -1,0 +1,33 @@
+{
+  "data": [
+    {
+      "id": "bVrd2zW",
+      "track_id": 435333991,
+      "title": "Daft Punk - One More Time (Sury Have Dubz Remix)",
+      "duration": 332,
+      "genre": "Dubstep",
+      "mood": "Energizing",
+      "is_streamable": true,
+      "is_unlisted": false,
+      "is_delete": false,
+      "access": {"stream": true, "download": true},
+      "artwork": {
+        "150x150": "https://audius.rickyrombo.com/content/01JX3JV9C26ZRD7NF4YTQ6RKE6/150x150.jpg",
+        "480x480": "https://audius.rickyrombo.com/content/01JX3JV9C26ZRD7NF4YTQ6RKE6/480x480.jpg",
+        "1000x1000": "https://audius.rickyrombo.com/content/01JX3JV9C26ZRD7NF4YTQ6RKE6/1000x1000.jpg"
+      },
+      "user": {"id": "abc", "name": "Sury Have", "handle": "suryhave"}
+    },
+    {
+      "id": "zzTop1",
+      "title": "Gated track",
+      "duration": 100,
+      "genre": "Electronic",
+      "mood": null,
+      "is_streamable": false,
+      "access": {"stream": false, "download": false},
+      "artwork": null,
+      "user": {"name": "Someone"}
+    }
+  ]
+}

@@ -1,0 +1,32 @@
+{
+  "data": [
+    {
+      "id": 67238732,
+      "readable": true,
+      "title": "Instant Crush (feat. Julian Casablancas)",
+      "title_short": "Instant Crush",
+      "duration": 337,
+      "preview": "https://cdnt-preview.dzcdn.net/api/1/1/d/6/b/0/d6bc80aadfa1d7625d59a6620f229371.mp3?hdnea=exp=1796325601~acl=/api/1/1/d/6/b/0/d6bc80aadfa1d7625d59a6620f229371.mp3*~hmac=307fb06a",
+      "artist": {"id": 27, "name": "Daft Punk", "type": "artist"},
+      "album": {
+        "id": 6575789,
+        "title": "Random Access Memories",
+        "cover": "https://api.deezer.com/album/6575789/image",
+        "cover_medium": "https://cdn-images.dzcdn.net/images/cover/311bba0fc112d15f72c8b5a65f0456c1/250x250-000000-80-0-0.jpg",
+        "type": "album"
+      },
+      "type": "track"
+    },
+    {
+      "id": 3135556,
+      "title": "Harder, Better, Faster, Stronger",
+      "duration": 224,
+      "preview": "",
+      "artist": {"id": 27, "name": "Daft Punk", "type": "artist"},
+      "album": {"id": 1, "title": "Discovery", "cover_medium": "https://cdn-images.dzcdn.net/images/cover/x/250x250-000000-80-0-0.jpg"},
+      "type": "track"
+    },
+    {"id": 99, "title": "Broken item without artist or duration", "type": "track"}
+  ],
+  "total": 3
+}

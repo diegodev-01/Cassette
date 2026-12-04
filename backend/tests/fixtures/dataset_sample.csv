@@ -1,0 +1,33 @@
+track_id,artist,title,energy,valence,tempo,danceability,tags,duration_sec,popularity
+ds1,Velvet Comet,Glass Hours,0.82,0.64,124.0,0.71,synthwave|night drive,215,72
+ds2,The Paper Lanterns,Slow Orbit,0.35,0.28,86.5,0.42,dream pop|chill,243,35
+ds3,Quartz Avenue,Static Bloom (feat. Mira Voss),0.91,0.77,140.0,0.83,Electronic|dance,198,81
+ds4,Hollow Pines,Last Train Home,0.48,0.35,102.0,,folk|Indie,267,
+ds5,Marble Echo,Paper Moons,0.66,0.52,118.0,0.6,,,40
+ds6,Marble Echo,Paper Moons - Remastered 2011,0.64,0.5,117.0,0.58,remaster,230,
+ds7,Nova Tide,Salt Light,0.57,0.81,96.0,0.69,pop|summer,205,88
+ds8,Copper Fields,Late Bloom,0.12,0.2,70.0,0.15,ambient|Chill,310,
+ds9,Velvet Comet,Neon Rain,0.8,0.6,122.0,0.7,synthwave,221,65
+ds10,Velvet Comet,Chrome Heart,0.78,0.58,126.0,0.68,synthwave|retro,208,60
+ds11,Velvet Comet,Afterglow,0.74,0.7,120.0,0.66,synthwave,233,58
+ds12,Nova Tide,Citrus Days,0.6,0.85,100.0,0.72,pop|summer,198,85
+ds13,Nova Tide,Sun Coast,0.62,0.88,104.0,0.75,pop,190,
+ds14,Quartz Avenue,Pulse Garden,0.88,0.72,138.0,0.8,Electronic,204,77
+ds15,Lunar Static,Iron Lullaby,0.86,0.22,150.0,0.55,metal|dark,250,12
+ds16,Ash & Ember,Burnt Letters,0.79,0.18,132.0,0.5,rock|dark,240,20
+ds17,Ghost Harbor,Fog Signals,0.3,0.15,78.0,0.3,ambient|dark,300,8
+ds18,Tiny Orchard,Kitchen Radio,0.45,0.78,110.0,0.74,indie|folk,187,15
+ds19,Salt Flats Club,Dusty Roads,0.52,0.66,108.0,0.62,country|folk,224,30
+ds20,Midnight Arcade,Coin Slot,0.84,0.7,128.0,0.78,synthwave|chiptune,190,10
+ds21,Pale Meridian,Soft Static,0.25,0.4,82.0,0.35,dream pop,270,5
+ds22,Rooftop Choir,Sunday Bells,0.4,0.85,92.0,0.55,gospel|soul,215,
+ds23,Bronze Tide,Low Tide Waltz,0.2,0.55,65.0,0.25,jazz,280,18
+ds24,Echo Parade,Sirens,0.93,0.3,160.0,0.45,punk,150,45
+ds25,Mono Garden,Pastel,0.55,0.5,118.0,0.58,indie,210,22
+ds26,Glass Orchid,Polaroid Summer,0.68,0.72,114.0,0.71,indie pop,202,55
+ds27,Night Bus,Last Stop,0.38,0.3,98.0,0.48,lo-fi,195,11
+ds28,Solar Choir,Daybreak,0.72,0.9,130.0,0.8,dance|pop,212,70
+ds29,Dune Radio,Half Time,0.5,0.45,62.0,0.5,desert rock,260,14
+ds30,Dune Radio,Heat Haze,0.56,0.48,112.0,0.52,desert rock,245,9
+ds31,Frost Signal,Cold Open,0.65,0.25,125.0,0.6,electro,230,28
+ds32,Frost Signal,Black Ice,0.7,0.2,128.0,0.58,electro,226,

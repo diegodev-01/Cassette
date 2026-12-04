@@ -1,0 +1,349 @@
+@startuml class-diagram
+title Clases: Dominio de Mixtape Resurrection, Agregador y ML
+
+skinparam classAttributeIconSize 0
+
+enum TapeFormat {
+    C60
+    C90
+}
+
+note right of TapeFormat
+  C60 y C90 se serializan como "C-60" y "C-90".
+end note
+
+enum SideLabel {
+    SIDE_A
+    SIDE_B
+}
+
+enum SideBIntent {
+    SAME_VIBE
+    DEEP_CUT_DISCOVERY
+    PLOT_TWIST
+}
+
+enum PlaybackType {
+    STREAM
+    PREVIEW
+    EMBED
+    EXTERNAL_ONLY
+}
+
+note right of PlaybackType
+  Se serializa en minúsculas:
+  stream | preview | embed | external_only.
+  EXTERNAL_ONLY existe en el modelo,
+  pero el agregador descarta esas pistas.
+end note
+
+enum SourceName {
+    SOUNDCLOUD
+    SPOTIFY
+    DEEZER
+    ITUNES
+    JAMENDO
+    AUDIUS
+    DATASET
+}
+
+note right of SourceName
+  Al serializar, las constantes se mapean a:
+  SoundCloud, Spotify, Deezer, iTunes,
+  Jamendo, Audius, Dataset.
+  source_badge = "via " + source.
+  SPOTIFY es post-MVP.
+  DATASET nunca lo emite la búsqueda.
+  Ambos se mantienen en el enum por compatibilidad.
+end note
+
+class AudioFeatures {
+    +float energy
+    +float valence
+    +float tempo
+    +float danceability
+}
+
+note right of AudioFeatures
+  danceability es solo del dataset
+  y no forma parte del contrato Track
+  (Track expone energy, valence, tempo).
+end note
+
+class PlaybackInfo {
+    +PlaybackType type
+    +string url
+}
+
+class Track {
+    +string track_id
+    +SourceName source
+    +string source_badge
+    +string title
+    +string artist
+    +string album_art_url
+    +int duration_sec
+    +PlaybackInfo playback
+    +string[] tags
+    +AudioFeatures audio_features
+}
+
+note right of Track
+  track_id es único global:
+  <prefix>_<native_id>, prefijo en minúsculas:
+  sc, sp, dz, it, jm, au, ds
+  (ej. dz_3135556). Se separa en el primer "_".
+  explainability_note NO pertenece a Track
+  (ver SideBEntry).
+end note
+
+class SideBEntry {
+    +Track track
+    +string explainability_note
+    +string origin
+    +string? language
+}
+
+note right of SideBEntry
+  origin es "live" o "catalog".
+  live: pista encontrada en un catálogo externo
+  (Deezer, Audius, iTunes) para esta petición.
+  catalog: candidato del dataset resuelto a una
+  pista reproducible (fallback).
+  language: idioma detectado (código ISO 639-1 o
+  null), no forma parte de Track.
+end note
+
+enum ShellStyle {
+    CLEAR_90S
+    MATTE_BLACK
+    BONE_WHITE
+    NEON
+    GOLD
+}
+
+note right of ShellStyle
+  Se serializa en snake_case minúsculas:
+  clear_90s | matte_black | bone_white | neon | gold.
+  Valor por defecto: clear_90s.
+end note
+
+enum LabelTypography {
+    MARKER
+    TYPEWRITER
+    PENCIL
+    PRINTED
+}
+
+note right of LabelTypography
+  Se serializa en minúsculas:
+  marker | typewriter | pencil | printed.
+  printed usa la pila de fuentes del sistema
+  (sin archivo de fuente).
+end note
+
+enum LabelTemplate {
+    CLASSIC_LINED
+    MINIMAL
+    RETRO_STRIPE
+    TYPEWRITER_CARD
+}
+
+note right of LabelTemplate
+  Se serializa en minúsculas:
+  classic_lined | minimal | retro_stripe | typewriter_card.
+  Valor por defecto: classic_lined.
+end note
+
+enum InkColor {
+    BLACK
+    BLUE
+    RED
+    GREEN
+}
+
+note right of InkColor
+  Paleta fija. Se serializa en minúsculas:
+  black | blue | red | green.
+end note
+
+class LabelStyle {
+    +LabelTypography typography
+    +InkColor ink
+}
+
+class JCardLabel {
+    +string title
+}
+
+class StickerLabel {
+    +string text
+}
+
+class SpineLabel {
+    +string text
+}
+
+class SideNotes {
+    +string a
+    +string b
+}
+
+LabelStyle <|-- JCardLabel
+LabelStyle <|-- StickerLabel
+LabelStyle <|-- SpineLabel
+
+note right of JCardLabel
+  title: máx. 30 puntos de código.
+end note
+
+note right of StickerLabel
+  text: máx. 20 puntos de código, una sola línea.
+end note
+
+note right of SpineLabel
+  text: máx. 24 puntos de código, una sola línea.
+  Es el lomo del estuche (J-Card); no se dibuja en el
+  cassette. Tipografía por defecto: printed.
+end note
+
+note right of SideNotes
+  a, b: máx. 24 puntos de código cada una, una sola
+  línea. "" significa sin nota. Se imprimen en la cara
+  del cassette de ese lado (la B se ve en la cara
+  trasera al girar y cuando el deck está en B).
+end note
+
+class TapeDesign {
+    +int schema_version
+    +ShellStyle shell
+    +LabelTemplate label_template
+    +JCardLabel j_card
+    +StickerLabel center_sticker
+    +SpineLabel spine
+    +SideNotes side_notes
+    +string dedication
+}
+
+note right of TapeDesign
+  schema_version = 2. Es la config visual del payload
+  compartido (no existe un concepto "theme" aparte).
+  parseTapeDesign acepta v1 y lo migra a v2 con valores
+  por defecto (classic_lined, spine vacío con tipografía
+  printed, notas vacías); rechaza otras versiones.
+  serializeTapeDesign siempre escribe v2. El sobre del
+  payload sigue en v = 1 y los IDs de almacenamiento
+  (Mixtape.schema_version, versión de IndexedDB) no cambian.
+  dedication: máx. 80 puntos de código y 4 líneas;
+  "" significa sin dedicatoria. Los datos guardados con
+  límites anteriores (40/24/140) se recortan al parsear.
+  Post-MVP (backlog), fuera del esquema y sin campos
+  en esta clase: no_track_skipping (boolean) y
+  tape_wear_level (float).
+end note
+
+TapeDesign "1" *-- "1" JCardLabel
+TapeDesign "1" *-- "1" StickerLabel
+TapeDesign "1" *-- "1" SpineLabel
+TapeDesign "1" *-- "1" SideNotes
+TapeDesign --> ShellStyle
+TapeDesign --> LabelTemplate
+LabelStyle --> LabelTypography
+LabelStyle --> InkColor
+
+class TapeSide {
+    +SideLabel label
+    +int max_duration_sec
+    +Track[] tracks
+    +int totalDurationSec()
+    +int remainingDurationSec()
+    +boolean canAddTrack(Track t)
+}
+
+note right of TapeSide
+  canAddTrack devuelve ok o un motivo de rechazo:
+  over_capacity | duplicate.
+  Un ajuste exacto a la capacidad restante se permite.
+  duplicate compara track_id en ambos lados (A y B): un
+  track_id puede estar una sola vez en la cinta. La capacidad
+  se comprueba por lado. Los duplicados entre fuentes se
+  eliminan antes en GET /search.
+end note
+
+class Mixtape {
+    +string id
+    +string title
+    +TapeFormat format
+    +TapeSide side_a
+    +TapeSide side_b
+    +string[]? side_b_languages
+    +TapeDesign design
+    +string toCompactPayload()
+}
+
+note right of Mixtape
+  El payload compacto (LZ-String) contiene
+  track_id + config visual, no datos completos de Track.
+  side_b_languages (opcional; vacío o ausente = cualquier
+  idioma) se guarda con la cinta y no va en el payload.
+  El receptor resuelve IDs: IndexedDB local y luego
+  POST /tracks/resolve.
+end note
+
+interface MusicSourceAdapter {
+    +SourceName source_name
+    +int timeout_ms
+    +Track[] search(string query)
+    +Track? resolveCandidate(string title, string artist)
+}
+
+class ParallelAggregator {
+    -MusicSourceAdapter[] adapters
+    +Track[] searchAll(string query)
+    +Track? resolveFirstPlayable(string title, string artist)
+}
+
+note right of ParallelAggregator
+  Descarta pistas external_only y sin stream/preview válido.
+  Deduplica por (artist, title) normalizado
+  conservando la fuente de mayor prioridad.
+end note
+
+interface SideBStrategy {
+    +Track[] recommend(Track[] side_a, int target_count)
+}
+
+class SideBRecommender {
+    -SideBStrategy strategy
+    +SideBEntry[] generateSideB(Track[] side_a, SideBIntent intent, int max_side_sec)
+    +Track[] smoothBpmTransitions(Track[] tracks)
+}
+
+class ShareService {
+    +EncodeResult encodeShareUrl(Mixtape tape, Contact? contact, string baseUrl)
+    +SharePayloadV1? decodeSharePayload(string hash)
+    +string buildVCard(Contact contact)
+    +boolean isNfcSupported()
+}
+
+Mixtape "1" *-- "1..2" TapeSide
+note on link
+  Side B es opcional: una cinta puede tener solo Side A
+  (side_b es nulo). La cardinalidad 1..2 refleja eso.
+end note
+Mixtape "1" *-- "1" TapeDesign
+TapeSide "1" o-- "*" Track
+Track "1" *-- "1" PlaybackInfo
+Track "1" *-- "0..1" AudioFeatures
+note on link
+  audio_features es null hasta el
+  enriquecimiento con el dataset (Fase 2).
+end note
+ParallelAggregator "1" o-- "*" MusicSourceAdapter
+SideBRecommender "1" --> "1" SideBStrategy
+SideBEntry "1" *-- "1" Track : envuelve
+TapeSide "1" o-- "*" SideBEntry : solo Side B
+SideBRecommender ..> SideBEntry : recomienda
+ParallelAggregator ..> Track : normaliza
+ShareService ..> Mixtape : serializa
+@enduml

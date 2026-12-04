@@ -1,0 +1,198 @@
+/*
+ * The share link bar: a slim strip of the chassis attached to the bottom edge of the header. It
+ * is the divider between the header and the workspace. 34px tall (28px on mobile). Its buttons
+ * are drawn small (`.ui-sharebar-btn-face`), but the button itself is a hit area of at least
+ * 44px on touch devices and small screens: it overhangs the strip by the difference, over empty
+ * header padding above and the workspace padding below, where nothing else can be pressed.
+ */
+.ui-sharebar {
+  --sharebar-h: 2.125rem;
+  position: relative;
+  display: flex;
+  height: var(--sharebar-h);
+  align-items: center;
+  gap: 0.75rem;
+  border-bottom: 1px solid var(--color-line);
+  background: linear-gradient(180deg, #17191c, #121315);
+  padding-inline: 0.75rem;
+  font-family: ui-monospace, "SFMono-Regular", Menlo, monospace;
+  font-size: 0.75rem;
+  color: var(--color-ink-soft);
+  box-shadow:
+    inset 0 1px 0 rgb(0 0 0 / 0.55),
+    inset 0 -1px 0 rgb(255 255 255 / 0.04),
+    0 6px 12px -8px rgb(0 0 0 / 0.9);
+}
+@media (min-width: 768px) {
+  .ui-sharebar {
+    padding-inline: 1rem;
+  }
+}
+@media (min-width: 1024px) {
+  .ui-sharebar {
+    padding-inline: 1.5rem;
+  }
+}
+.ui-sharebar[data-variant="mobile"] {
+  --sharebar-h: 1.75rem;
+  gap: 0.5rem;
+}
+/* With no link text, the status takes the free space and pushes the rest to the right. */
+.ui-sharebar[data-variant="mobile"] .ui-sharebar-status {
+  flex: 1 1 0;
+}
+
+/* The status LED: a lit disc, or an empty ring when there is nothing to share. */
+.ui-sharebar-status {
+  --led: var(--color-vfd);
+  --led-glow: rgb(109 255 207 / 0.7);
+  display: inline-flex;
+  min-width: 0;
+  flex: 0 1 auto;
+  align-items: center;
+  gap: 0.375rem;
+  white-space: nowrap;
+  color: var(--color-ink);
+}
+.ui-sharebar-status[data-tone="warning"] {
+  --led: var(--color-accent);
+  --led-glow: rgb(255 176 46 / 0.75);
+}
+.ui-sharebar-status[data-tone="over"] {
+  --led: var(--color-rec);
+  --led-glow: rgb(255 77 64 / 0.75);
+}
+.ui-sharebar-led {
+  box-sizing: border-box;
+  width: 0.625rem;
+  height: 0.625rem;
+  flex: none;
+  border-radius: 999px;
+  border: 2px solid var(--led);
+  background: var(--led);
+  box-shadow:
+    0 0 6px 1px var(--led-glow),
+    inset 0 -1px 1px rgb(0 0 0 / 0.3);
+}
+.ui-sharebar-status[data-tone="off"] .ui-sharebar-led {
+  border-color: var(--color-ink-faint);
+  background: transparent;
+  box-shadow: none;
+}
+.ui-sharebar-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* The link in VFD digits: one line, cut with an ellipsis, selectable. */
+.ui-sharebar-url {
+  min-width: 0;
+  flex: 1 1 0;
+  overflow: hidden;
+  border: 1px solid #000;
+  border-radius: 0.25rem;
+  background: var(--color-vfd-bg);
+  padding: 0 0.5rem;
+  font-family: var(--font-vfd);
+  font-size: 1.0625rem;
+  line-height: 1.375rem;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  color: var(--color-vfd);
+  text-shadow: 0 0 5px rgb(109 255 207 / 0.55);
+  box-shadow: inset 0 1px 4px rgb(0 0 0 / 0.9);
+}
+.ui-sharebar-url:empty {
+  visibility: hidden;
+}
+
+/* The size: "✓ 742 / 1000". Coloured by state, and the icon says it without colour. */
+.ui-sharebar-size {
+  flex: none;
+  white-space: nowrap;
+  color: var(--color-ink-soft);
+}
+.ui-sharebar-size[data-state="warning"] {
+  color: var(--color-accent);
+}
+.ui-sharebar-size[data-state="over"] {
+  color: var(--color-danger);
+}
+
+/* A button: a small raised key (the face), inside a hit area. */
+.ui-sharebar-btn {
+  display: inline-flex;
+  min-height: 1.625rem;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  border: 0;
+  background: transparent;
+  padding: 0;
+  font: inherit;
+  color: var(--color-ink);
+  cursor: pointer;
+}
+.ui-sharebar-btn-face {
+  display: inline-flex;
+  height: 1.625rem;
+  align-items: center;
+  border: 1px solid var(--color-line-strong);
+  border-radius: 0.375rem;
+  background: linear-gradient(180deg, #34383e, var(--color-surface-raised) 55%, #1f2226);
+  padding-inline: 0.625rem;
+  white-space: nowrap;
+  box-shadow: var(--shadow-key);
+  transition: transform var(--duration-key) ease-out;
+}
+.ui-sharebar-btn:hover:not(:disabled) .ui-sharebar-btn-face {
+  border-color: var(--color-accent);
+  color: var(--color-accent-strong);
+}
+.ui-sharebar-btn:active:not(:disabled) .ui-sharebar-btn-face {
+  transform: translateY(var(--travel-key));
+  box-shadow: var(--shadow-key-pressed);
+}
+.ui-sharebar-btn:disabled {
+  cursor: not-allowed;
+}
+.ui-sharebar-btn:disabled .ui-sharebar-btn-face {
+  border-color: var(--color-line);
+  color: var(--color-ink-faint);
+}
+
+/* "Copied!": a small tag under the bar, over the workspace, for a couple of seconds. */
+.ui-sharebar-feedback {
+  position: absolute;
+  top: calc(100% + 0.375rem);
+  right: 0.75rem;
+  z-index: 30;
+  max-width: min(22rem, calc(100vw - 1.5rem));
+  border: 1px solid var(--color-line-strong);
+  border-radius: 0.375rem;
+  background: var(--color-surface-inset);
+  padding: 0.25rem 0.5rem;
+  font-size: 0.75rem;
+  color: var(--color-ink);
+  box-shadow: var(--shadow-key);
+}
+.ui-sharebar-feedback[data-visible="failed"] {
+  color: var(--color-accent);
+}
+
+/*
+ * Touch and small screens: the button is a hit area of 44px. The strip stays as thin as it was, so
+ * the hit area overhangs it by half the difference on both sides.
+ */
+@media (max-width: 767.98px), (pointer: coarse) {
+  .ui-sharebar-btn {
+    min-width: 2.75rem;
+    min-height: 2.75rem;
+    margin-block: calc((var(--sharebar-h) - 2.75rem) / 2);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ui-sharebar-btn-face {
+    transition: none;
+  }
+}

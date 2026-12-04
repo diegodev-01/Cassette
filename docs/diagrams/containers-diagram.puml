@@ -1,0 +1,50 @@
+@startuml containers-diagram
+title Diagrama de Contenedores — Mixtape Resurrection
+
+skinparam componentStyle rectangle
+skinparam packageStyle frame
+skinparam defaultFontName sans-serif
+
+actor "Creador" as Creator
+actor "Receptor" as Recipient
+
+package "Dispositivo del Usuario (Cliente / PWA)" {
+  [Frontend Web / PWA\n(React / Next.js + Tailwind,\nWeb Audio API, Framer Motion)] as PWA
+  database "Almacenamiento Local\n(IndexedDB + Cache Storage\n+ copia local de cintas)" as LocalDB
+  component "Hardware / APIs de Intercambio\n(QR generado + escritura\nde etiquetas Web NFC)" as ShareHW
+}
+
+package "Plataforma Backend (FastAPI / Python)" {
+  [API REST y Orquestador\n(Endpoints Mixtape, QR/URL,\nAgregador Paralelo)] as API
+  [Motor de Recomendación Side B\n(Similitud Vectorial / KNN,\nTransiciones BPM, Explicabilidad)] as ML
+}
+
+package "Capa de Persistencia y Vectores" {
+  database "Base de Datos Relacional\n(post-MVP)\n(PostgreSQL / Supabase:\nCintas, Diseños, Stats)" as DB
+  database "Índice Vectorial\n(FAISS / ChromaDB:\nEmbeddings de Pistas)" as VecDB
+  database "Object Storage\n(S3:\nDataset Base CSV/Parquet/JSON)" as S3
+}
+
+package "Servicios y Catálogos Externos" {
+  [SoundCloud, Deezer, iTunes,\nAudius, Jamendo] as ExtSources
+  [Spotify API (post-MVP)\n(Opcional / Sujeto a Cuota)] as SpotifyAPI
+}
+
+Creator --> PWA : Crea Side A, genera Side B,\npersonaliza cinta y comparte
+Recipient --> PWA : Abre el enlace (cámara del teléfono\no etiqueta NFC), inserta cinta y reproduce
+
+PWA <--> LocalDB : Lee/guarda cintas offline\ny resuelve IDs de pistas localmente
+PWA --> ShareHW : Genera el QR (LZ-String: IDs compactos\n+ config visual + .vcf opcional)\ny escribe la URL en una etiqueta NFC (Web NFC).\nNo hay escáner en la app ni transferencia teléfono a teléfono
+
+PWA --> API : HTTPS / JSON\n(CRUD cintas (post-MVP),\nGET /search,\n/recommend-side-b)
+PWA --> API : Resuelve IDs si no están en local\n(POST /tracks/resolve)
+API --> ML : Invoca perfil Side A,\ncálculo de similitud y BPM
+
+API <--> DB : (post-MVP) Lee/escribe mixtapes\ny configuraciones visuales
+ML <--> VecDB : Búsqueda de vecinos más cercanos\npor características acústicas
+ML --> S3 : Carga dataset base\ny features offline
+
+API --> ExtSources : Consultas en paralelo\n(timeout 1.5s - 2s,\ncon source_badge)
+API ..> SpotifyAPI : (post-MVP) Consulta opcional si hay cuota\n(omisión silenciosa en error/429)
+
+@enduml

@@ -1,0 +1,220 @@
+import { useEffect, useMemo, useRef, useState, type ChangeEvent } from "react";
+import { CONTACT_LIMITS, type ContactField } from "../share/contact";
+import { COPIED_MESSAGE, COPIED_RESET_MS, COPY_FAILED_MESSAGE, copyText } from "../share/copy";
+import { shareOverageHint } from "../share/measure";
+import {
+  MAX_SHARE_URL_LENGTH,
+  currentBaseUrl,
+  encodeShareUrl,
+  type EncodeResult,
+  type ShareableTape,
+} from "../share/payload";
+import { OVERAGE_HINTS } from "../share/shareMessages";
+import { useContactForm, type ContactForm } from "../share/useContactForm";
+import { NfcWrite } from "./NfcWrite";
+import { ShareQr } from "./ShareQr";
+import { ShareCard } from "./share/ShareCard";
+import { ShareSend } from "./share/ShareSend";
+
+export const CONTACT_WARNING =
+  "Anyone who scans this code or opens the link can read this contact info.";
+
+export { COPIED_MESSAGE, COPIED_RESET_MS, COPY_FAILED_MESSAGE };
+
+interface SharePanelProps {
+  /** The tape on screen. `null` when it has no Side A track to share. */
+  tape: ShareableTape | null;
+  /** The address the link points to. Defaults to this page without its fragment. */
+  baseUrl?: string;
+  /**
+   * The contact form state, when the page owns it (so the share bar can read it too).
+   * Without it, the panel keeps its own.
+   */
+  contactForm?: ContactForm;
+}
+
+const BUTTON = "ui-button ui-button-sm";
+
+const INPUT = "ui-field px-2 py-1 font-mono text-sm";
+
+const HEADING = "font-display text-lg text-accent";
+
+const BLOCKED_REASON_ID = "share-blocked-reason";
+
+const FIELDS: { field: ContactField; label: string; type: string; autoComplete: string }[] = [
+  { field: "fn", label: "Name", type: "text", autoComplete: "off" },
+  { field: "email", label: "Email", type: "email", autoComplete: "off" },
+  { field: "tel", label: "Phone", type: "tel", autoComplete: "off" },
+];
+
+function tooLargeMessage(length: number, hasContact: boolean): string {
+  const what = hasContact
+    ? "Remove the contact info or some tracks"
+    : "Remove some tracks";
+  return `This tape is too big to share as a link (${length} of ${MAX_SHARE_URL_LENGTH} characters). ${what}, or shorten the labels and dedication, and try again.`;
+}
+
+/**
+ * The content of the Share modal: a card for the tape, an optional contact form and the share
+ * link, with the ways to hand it over (copy, QR code as SVG or PNG, the system share sheet,
+ * mail and messaging apps, an NFC tag). Nothing is cut to fit: a tape that is too big keeps the
+ * actions in view but disabled, with what to remove.
+ */
+export function SharePanel({ tape, baseUrl, contactForm }: SharePanelProps) {
+  const ownForm = useContactForm();
+  const { fields, setFields, contact } = contactForm ?? ownForm;
+  const [copyStatus, setCopyStatus] = useState<{ ok: boolean; text: string } | null>(null);
+  const linkInput = useRef<HTMLInputElement>(null);
+  const resetTimer = useRef<number | null>(null);
+
+  const base = baseUrl ?? currentBaseUrl();
+  const share: EncodeResult | null = useMemo(() => {
+    if (!tape || !contact.ok) return null;
+    return encodeShareUrl(tape, contact.contact ?? undefined, base);
+  }, [tape, contact, base]);
+
+  const clearResetTimer = () => {
+    if (resetTimer.current !== null) window.clearTimeout(resetTimer.current);
+    resetTimer.current = null;
+  };
+  useEffect(() => clearResetTimer, []);
+
+  const onChange = (field: ContactField) => (event: ChangeEvent<HTMLInputElement>) => {
+    clearResetTimer();
+    setCopyStatus(null);
+    setFields((current) => ({ ...current, [field]: event.target.value }));
+  };
+
+  const copy = async () => {
+    if (!share?.ok) return;
+    clearResetTimer();
+    const copied = await copyText(share.url, linkInput.current);
+    setCopyStatus(copied ? { ok: true, text: COPIED_MESSAGE } : { ok: false, text: COPY_FAILED_MESSAGE });
+    if (copied) {
+      resetTimer.current = window.setTimeout(() => {
+        resetTimer.current = null;
+        setCopyStatus(null);
+      }, COPIED_RESET_MS);
+    }
+  };
+
+  const contactError = contact.ok ? null : contact.error;
+  const hasContact = contact.ok && contact.contact !== null;
+  const tooLarge = share?.ok === false && share.reason === "too_large" ? share : null;
+  const overageHint =
+    tape && tooLarge ? shareOverageHint(tape, contact.ok ? (contact.contact ?? undefined) : undefined, base) : null;
+
+  return (
+    <section aria-label="Share" className="flex flex-col gap-5">
+      {tape && <ShareCard tape={tape} />}
+
+      <fieldset className="ui-well flex flex-col gap-2 p-3">
+        <legend className="px-1 font-mono text-sm text-ink-soft">Contact info (optional)</legend>
+        <p id="contact-warning" className="font-mono text-xs text-accent">
+          {CONTACT_WARNING}
+        </p>
+        {FIELDS.map(({ field, label, type, autoComplete }) => {
+          const invalid = contactError?.field === field;
+          const errorId = `contact-${field}-error`;
+          return (
+            <div key={field} className="flex flex-col gap-1">
+              <label htmlFor={`contact-${field}`} className="font-mono text-sm text-ink-soft">
+                {label}
+              </label>
+              <input
+                id={`contact-${field}`}
+                type={type}
+                value={fields[field]}
+                maxLength={CONTACT_LIMITS[field] * 2}
+                autoComplete={autoComplete}
+                aria-invalid={invalid}
+                aria-describedby={invalid ? `${errorId} contact-warning` : "contact-warning"}
+                onChange={onChange(field)}
+                className={INPUT}
+              />
+              {invalid && (
+                <p id={errorId} role="alert" className="font-mono text-xs text-danger">
+                  {contactError.message}
+                </p>
+              )}
+            </div>
+          );
+        })}
+      </fieldset>
+
+      {!tape ? (
+        <p className="font-mono text-sm text-ink-muted">Add a track to Side A to share the tape.</p>
+      ) : contactError ? (
+        <p className="font-mono text-sm text-ink-muted">Fix the contact info to get a link.</p>
+      ) : share?.ok || tooLarge ? (
+        <>
+          {tooLarge && (
+            <div id={BLOCKED_REASON_ID} className="flex flex-col gap-1 font-mono text-sm text-accent">
+              <p role="status">{tooLargeMessage(tooLarge.length, hasContact)}</p>
+              {overageHint && <p className="text-xs">{OVERAGE_HINTS[overageHint]}</p>}
+            </div>
+          )}
+
+          <div className="flex flex-col gap-2">
+            <h3 className={HEADING}>Link</h3>
+            {share?.ok && (
+              <>
+                <label htmlFor="share-link" className="font-mono text-sm text-ink-soft">
+                  Share link
+                </label>
+                <input
+                  id="share-link"
+                  ref={linkInput}
+                  readOnly
+                  value={share.url}
+                  onFocus={(event) => event.currentTarget.select()}
+                  className={INPUT}
+                />
+              </>
+            )}
+            <div className="flex flex-wrap items-center gap-3">
+              <button
+                type="button"
+                disabled={!share?.ok}
+                aria-describedby={share?.ok ? undefined : BLOCKED_REASON_ID}
+                onClick={() => void copy()}
+                className={BUTTON}
+              >
+                Copy link
+              </button>
+              {share?.ok && (
+                <p className="font-mono text-xs text-ink-muted">
+                  {share.length} of {MAX_SHARE_URL_LENGTH} characters
+                </p>
+              )}
+            </div>
+            {copyStatus && (
+              <p
+                role="status"
+                className={`font-mono text-sm ${copyStatus.ok ? "text-ink-soft" : "text-accent"}`}
+              >
+                {copyStatus.text}
+              </p>
+            )}
+          </div>
+
+          <div className="flex flex-col gap-2">
+            <h3 className={HEADING}>QR code</h3>
+            <ShareQr url={share?.ok ? share.url : null} blockedReasonId={BLOCKED_REASON_ID} />
+          </div>
+
+          <div className="flex flex-col gap-2">
+            <h3 className={HEADING}>Send</h3>
+            <ShareSend
+              url={share?.ok ? share.url : null}
+              design={tape.design}
+              blockedReasonId={BLOCKED_REASON_ID}
+            />
+          </div>
+
+          {share?.ok && <NfcWrite url={share.url} />}
+        </>
+      ) : null}
+    </section>
+  );
+}

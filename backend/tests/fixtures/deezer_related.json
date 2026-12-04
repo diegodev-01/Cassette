@@ -1,0 +1,29 @@
+{
+  "data": [
+    {
+      "id": 1327,
+      "name": "KoЯn",
+      "nb_fan": 2635894,
+      "type": "artist"
+    },
+    {
+      "id": 935,
+      "name": "Drowning Pool",
+      "nb_fan": 454085,
+      "type": "artist"
+    },
+    {
+      "id": 406,
+      "name": "Avenged Sevenfold",
+      "nb_fan": 1940822,
+      "type": "artist"
+    },
+    {
+      "id": 2127,
+      "name": "Disturbed",
+      "nb_fan": 1516161,
+      "type": "artist"
+    }
+  ],
+  "total": 4
+}
