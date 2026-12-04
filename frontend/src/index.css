@@ -493,6 +493,8 @@ textarea {
     color: var(--color-ink-muted);
   }
   .ui-dialog-body {
+    /* The containing block of sr-only text, so it is clipped with the body and cannot stretch it. */
+    position: relative;
     min-height: 0;
     flex: 1 1 auto;
     overflow-y: auto;

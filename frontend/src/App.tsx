@@ -196,8 +196,11 @@ function Console({ playerDeps }: AppProps) {
   const [studioSeen, setStudioSeen] = useState(false);
   if (shownPanel === "studio" && !studioSeen) setStudioSeen(true);
 
+  // Every scroll container below is `relative`. Visually hidden (`sr-only`) text is absolutely
+  // positioned, and `overflow: hidden` or `auto` only clips an absolute child when the container is
+  // its containing block. Without it the labels of the lower rows stretched the page past the screen.
   return (
-    <div className="flex min-h-[100dvh] flex-col text-ink max-md:h-[100dvh] max-md:overflow-hidden lg:h-[100dvh] lg:overflow-hidden">
+    <div className="relative flex min-h-[100dvh] flex-col text-ink max-md:h-[100dvh] max-md:overflow-hidden lg:h-[100dvh] lg:overflow-hidden">
       <a
         href="#workbench"
         className="ui-skip-link"
@@ -233,7 +236,7 @@ function Console({ playerDeps }: AppProps) {
       )}
 
       <main className="flex min-h-0 flex-1 flex-col gap-3 p-3 md:gap-4 md:p-4 lg:grid lg:grid-cols-[minmax(0,11fr)_minmax(0,9fr)] lg:gap-6 lg:p-6">
-        <div className="flex flex-col gap-4 lg:min-h-0 lg:overflow-y-auto lg:pr-1">
+        <div className="relative flex flex-col gap-4 lg:min-h-0 lg:overflow-y-auto lg:pr-1">
           <Player player={player} design={design} format={state.format} compact={mode !== "desktop"} />
           {!mobile && capacityBar}
           <ShareSizeMeter tape={shareTape} contact={shareContact} />
@@ -244,7 +247,7 @@ function Console({ playerDeps }: AppProps) {
           ref={workbenchRef}
           tabIndex={-1}
           aria-label="Workbench"
-          className="flex min-h-0 flex-1 flex-col overflow-hidden ui-panel rounded-panel focus:outline-none md:min-h-[28rem] lg:min-h-0"
+          className="relative flex min-h-0 flex-1 flex-col overflow-hidden ui-panel rounded-panel focus:outline-none md:min-h-[28rem] lg:min-h-0"
         >
           <Tabs
             label="Workbench panels"
@@ -255,7 +258,7 @@ function Console({ playerDeps }: AppProps) {
             className="flex min-h-0 flex-1 flex-col"
             listClassName="ui-tab-list flex shrink-0 border-b border-line"
             tabClassName="ui-tab"
-            panelClassName="min-h-0 flex-1 overflow-y-auto overscroll-contain p-4"
+            panelClassName="relative min-h-0 flex-1 overflow-y-auto overscroll-contain p-4"
             tabs={[
               {
                 id: "sideA",

@@ -135,6 +135,23 @@ describe("Console layout: desktop", () => {
   });
 });
 
+describe("Console layout: page height", () => {
+  // `sr-only` text is absolutely positioned. A container with `overflow` clips it only when the
+  // container is its containing block, so every scroll container must be `relative`. If not, the
+  // hidden labels of rows below the fold stretch the page past the screen (measured: 241 px at
+  // 1280x800). jsdom has no layout, so this pins the rule that fixes it.
+  it("makes the page and every scroll container a containing block for sr-only text", () => {
+    const { container } = render(<App />);
+    const root = container.firstElementChild!;
+    expect(root.className).toContain("lg:overflow-hidden");
+    expect(root.className.split(" ")).toContain("relative");
+    const workbench = screen.getByRole("region", { name: "Workbench" });
+    expect(workbench.className.split(" ")).toContain("relative");
+    expect(screen.getByRole("tabpanel", { name: "Side A" }).className.split(" ")).toContain("relative");
+    expect(screen.getByRole("region", { name: "Player" }).parentElement!.className.split(" ")).toContain("relative");
+  });
+});
+
 describe("Console layout: Workbench tabs", () => {
   it("has Side A, Side B and Studio tabs, with Side A selected", () => {
     render(<App />);
