@@ -1,4 +1,10 @@
-import { useEffect, useRef, type KeyboardEvent, type PointerEvent, type ReactNode } from "react";
+import {
+  useEffect,
+  useRef,
+  type KeyboardEvent,
+  type PointerEvent,
+  type ReactNode,
+} from "react";
 import type { TapeDesign } from "../domain/design";
 import type { TapeFormat } from "../domain/tape";
 import { deckInfo, deckReadout } from "../lib/deckDisplay";
@@ -8,14 +14,22 @@ import { usePlayer, type UsePlayerResult } from "../player/usePlayer";
 import { useOnlineStatus } from "../player/useOnlineStatus";
 import type { Track } from "../types/track";
 import { useToast } from "./ui/Toast";
-import { ForwardIcon, NextIcon, PauseIcon, PlayIcon, PreviousIcon, RewindIcon } from "./icons";
+import {
+  ForwardIcon,
+  NextIcon,
+  PauseIcon,
+  PlayIcon,
+  PreviousIcon,
+  RewindIcon,
+} from "./icons";
 import { DeckDisplay, PREVIEW_LABEL } from "./deck/DeckDisplay";
 import { TapeTimeBar } from "./deck/TapeTimeBar";
 import { DeckLeds } from "./deck/DeckLeds";
 import { TapeEq } from "./TapeEq";
 import { TapePreview } from "./TapePreview";
 
-export const OFFLINE_MESSAGE = "Playback needs a connection — your tapes and labels are still here.";
+export const OFFLINE_MESSAGE =
+  "Playback needs a connection — your tapes and labels are still here.";
 export { PREVIEW_LABEL };
 
 interface PlayerBaseProps {
@@ -66,7 +80,14 @@ interface ScrubButtonProps {
  * the focused button. A click with no pointer or key behind it (an assistive technology
  * activating the button) moves one step.
  */
-function ScrubButton({ engine, direction, label, icon, active, disabled }: ScrubButtonProps) {
+function ScrubButton({
+  engine,
+  direction,
+  label,
+  icon,
+  active,
+  disabled,
+}: ScrubButtonProps) {
   const keyHeld = useRef(false);
   /** The scrub this button started and has not stopped. Shared scrub state belongs to the engine. */
   const scrub = useRef<ScrubToken | null>(null);
@@ -155,9 +176,20 @@ function OwnedPlayer({
   format,
   compact,
   deps,
-}: PlayerBaseProps & { sideA: readonly Track[]; sideB?: readonly Track[]; deps?: PlayerDeps }) {
+}: PlayerBaseProps & {
+  sideA: readonly Track[];
+  sideB?: readonly Track[];
+  deps?: PlayerDeps;
+}) {
   const player = usePlayer(sideA, sideB, deps);
-  return <PlayerView design={design} format={format} player={player} compact={compact} />;
+  return (
+    <PlayerView
+      design={design}
+      format={format}
+      player={player}
+      compact={compact}
+    />
+  );
 }
 
 function PlayerView({
@@ -184,7 +216,11 @@ function PlayerView({
   const hasTracks = state.queueLength > 0;
   const running = state.status === "playing" || state.status === "loading";
   const canScrub = state.status === "playing" || state.status === "paused";
-  const toggleState = running ? "playing" : state.status === "paused" ? "paused" : "stopped";
+  const toggleState = running
+    ? "playing"
+    : state.status === "paused"
+      ? "paused"
+      : "stopped";
   const readout = deckReadout(state, format, online);
   const info = deckInfo(state);
 
@@ -197,7 +233,9 @@ function PlayerView({
       }}
       className="ui-button ui-button-sm shrink-0"
     >
-      {state.hasSideB ? `Flip to Side ${state.side === "A" ? "B" : "A"}` : "No Side B"}
+      {state.hasSideB
+        ? `Flip to Side ${state.side === "A" ? "B" : "A"}`
+        : "No Side B"}
     </button>
   );
 
@@ -220,20 +258,30 @@ function PlayerView({
       </p>
     )
   ) : (
-    <div role="status" aria-label="Connection" className="font-mono text-sm text-ink-muted">
+    <div
+      role="status"
+      aria-label="Connection"
+      className="font-mono text-sm text-ink-muted"
+    >
       {!online && <p id="player-offline">{OFFLINE_MESSAGE}</p>}
     </div>
   );
 
   const emptyHint = !state.track && (
-    <p className="font-mono text-sm text-ink-muted">Add a track to Side A to play it.</p>
+    <p className="font-mono text-sm text-ink-muted">
+      Add a track to Side A to play it.
+    </p>
   );
 
   // The tape window: the cassette, and the time bar along its bottom edge.
   const tapeWindow = (
     <div className="deck-window">
       <TapePreview design={design} engine={engine} compact={compact} />
-      <TapeTimeBar side={state.side} elapsed={state.sideElapsed} length={state.sideLength} />
+      <TapeTimeBar
+        side={state.side}
+        elapsed={state.sideElapsed}
+        length={state.sideLength}
+      />
     </div>
   );
 
@@ -249,7 +297,12 @@ function PlayerView({
 
       {/* The faceplate: screws, engraving and LEDs. Decoration only. */}
       {(["tl", "tr", "bl", "br"] as const).map((pos) => (
-        <span key={pos} aria-hidden="true" className="deck-screw" data-pos={pos} />
+        <span
+          key={pos}
+          aria-hidden="true"
+          className="deck-screw"
+          data-pos={pos}
+        />
       ))}
       <div aria-hidden="true" className="deck-strip">
         <span className="deck-engraving">CASSETTE DECK</span>
@@ -264,16 +317,29 @@ function PlayerView({
               {tapeWindow}
               <div className="flex min-w-0 flex-1 flex-col gap-2 font-mono">
                 {state.track && (
-                  <div aria-hidden="true" className="flex min-w-0 flex-col gap-1">
-                    <p className="truncate font-bold text-ink" title={state.track.title}>
+                  <div
+                    aria-hidden="true"
+                    className="flex min-w-0 flex-col gap-1"
+                  >
+                    <p
+                      className="truncate font-bold text-ink"
+                      title={state.track.title}
+                    >
                       {state.track.title}
                     </p>
-                    <p className="truncate text-sm text-ink-muted" title={state.track.artist}>
+                    <p
+                      className="truncate text-sm text-ink-muted"
+                      title={state.track.artist}
+                    >
                       {state.track.artist}
                     </p>
                     <p className="flex flex-wrap items-center gap-2 text-xs text-ink-muted">
-                      <span className="ui-chip ui-chip-source">{state.track.source_badge}</span>
-                      {state.isPreview && <span className="text-ink-soft">{PREVIEW_LABEL}</span>}
+                      <span className="ui-chip ui-chip-source">
+                        {state.track.source_badge}
+                      </span>
+                      {state.isPreview && (
+                        <span className="text-ink-soft">{PREVIEW_LABEL}</span>
+                      )}
                     </p>
                   </div>
                 )}
@@ -292,11 +358,13 @@ function PlayerView({
             <div className="deck-side">
               <DeckDisplay readout={readout} info={info} variant="panel" />
               {emptyHint}
+            </div>
+            <div className="flex flex-col gap-2 font-mono w-full col-span-2 row-start-2">
               <div className="flex flex-wrap items-center gap-x-3 gap-y-2 font-mono">
                 {flipButton}
                 {hissToggle}
               </div>
-              <TapeEq engine={engine} running={state.status === "playing"} compact />
+              <TapeEq engine={engine} running={state.status === "playing"} />
               {offline}
             </div>
           </div>
